@@ -404,9 +404,17 @@ export function createApp() {
 
   function canAccessProperty(req: AuthedRequest, propertyId: string | null): boolean {
     if (!req.user) return false;
-    if (req.user.role === 'super_admin' || !req.user.propertyId) return true;
-    if (!propertyId) return false;
+    if (req.user.role === 'super_admin') return true;
+    // Managers and receptionists are always bound to one property. An account without
+    // one has access to nothing (it never means "all properties").
+    if (!req.user.propertyId || !propertyId) return false;
     return req.user.propertyId === propertyId;
+  }
+
+  /** Property filter for list endpoints: null = all (super admin only). */
+  function scopeFilter(req: AuthedRequest): string | null {
+    if (req.user?.role === 'super_admin') return null;
+    return req.user?.propertyId || '__no_property__';
   }
 
   function bearerToken(req: express.Request): string {
@@ -912,7 +920,7 @@ export function createApp() {
 
   // Display Templates & Screen Overrides
   app.get('/api/admin/templates', requireAuth(), (req: AuthedRequest, res) => {
-    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    const propFilter = scopeFilter(req);
     res.json({ templates: listDisplayTemplates(propFilter) });
   });
 
@@ -929,6 +937,10 @@ export function createApp() {
         req.user?.role === 'super_admin'
           ? req.body?.propertyId || null
           : req.user?.propertyId || null;
+      if (!propertyId && req.user?.role !== 'super_admin') {
+        res.status(403).json({ error: 'Your account is not assigned to a property' });
+        return;
+      }
       const tpl = createDisplayTemplate({
         propertyId,
         name,
@@ -972,7 +984,7 @@ export function createApp() {
   );
 
   app.get('/api/admin/overrides', requireAuth(), (req: AuthedRequest, res) => {
-    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    const propFilter = scopeFilter(req);
     const roomIds = listRooms(propFilter).map((r) => r.id);
     res.json({ overrides: listScreenOverrides(roomIds) });
   });
@@ -1041,7 +1053,7 @@ export function createApp() {
   app.get('/api/state', requireAuth(), (req: AuthedRequest, res) => {
     const allProps = listProperties();
     const visibleProps =
-      req.user?.role === 'super_admin' || !req.user?.propertyId
+      req.user?.role === 'super_admin'
         ? allProps
         : allProps.filter((p) => p.id === req.user?.propertyId);
 
@@ -1076,7 +1088,7 @@ export function createApp() {
 
   // Strict property-scoped Guest Requests (DEF-002 FIX)
   app.get('/api/admin/requests', requireAuth(), (req: AuthedRequest, res) => {
-    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    const propFilter = scopeFilter(req);
     res.json({ requests: listServiceRequests(propFilter) });
   });
 
@@ -1108,7 +1120,7 @@ export function createApp() {
 
   // Strict property-scoped Staff Management (DEF-002 FIX)
   app.get('/api/admin/users', requireAuth(['super_admin', 'manager']), (req: AuthedRequest, res) => {
-    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    const propFilter = scopeFilter(req);
     res.json({ users: listUsers(propFilter) });
   });
 
@@ -1123,12 +1135,23 @@ export function createApp() {
       res.status(400).json({ error: 'Name, valid email, and password (6+ chars) are required' });
       return;
     }
+    if (!['super_admin', 'manager', 'receptionist'].includes(role)) {
+      res.status(400).json({ error: 'Role must be super_admin, manager or receptionist' });
+      return;
+    }
     if (req.user?.role === 'manager') {
       if (role === 'super_admin') {
         res.status(403).json({ error: 'Managers cannot create Super Admin accounts' });
         return;
       }
       propertyId = req.user.propertyId;
+    }
+    if (role === 'super_admin') {
+      propertyId = null;
+    } else if (!propertyId || !getPropertyById(propertyId)) {
+      // Managers and receptionists must belong to exactly one existing property.
+      res.status(400).json({ error: 'Managers and receptionists must be assigned to an existing property' });
+      return;
     }
 
     try {
@@ -1177,13 +1200,13 @@ export function createApp() {
 
   // Strict property-scoped Audit Logs (DEF-002 FIX)
   app.get('/api/admin/audit', requireAuth(), (req: AuthedRequest, res) => {
-    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    const propFilter = scopeFilter(req);
     res.json({ logs: getRecentAuditLogs(40, propFilter) });
   });
 
   // Guests & Reservations (with conflict prevention)
   app.get('/api/admin/guests', requireAuth(), (req: AuthedRequest, res) => {
-    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    const propFilter = scopeFilter(req);
     res.json({ guests: listGuests(propFilter) });
   });
 
@@ -1209,7 +1232,7 @@ export function createApp() {
   });
 
   app.get('/api/admin/reservations', requireAuth(), (req: AuthedRequest, res) => {
-    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    const propFilter = scopeFilter(req);
     res.json({ reservations: listReservations(propFilter) });
   });
 
@@ -1412,7 +1435,7 @@ export function createApp() {
 
   // Special occasions (REQ-018, AUD-015/016)
   app.get('/api/admin/occasions', requireAuth(), (req: AuthedRequest, res) => {
-    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    const propFilter = scopeFilter(req);
     res.json({ occasions: listSpecialOccasions(propFilter) });
   });
 
@@ -1474,7 +1497,7 @@ export function createApp() {
 
   // Display schedules (REQ-028, AUD-015/016)
   app.get('/api/admin/schedules', requireAuth(), (req: AuthedRequest, res) => {
-    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    const propFilter = scopeFilter(req);
     res.json({ schedules: listDisplaySchedules(propFilter) });
   });
 
@@ -1569,7 +1592,7 @@ export function createApp() {
 
   // Device Pairing & Revocation (DEF-008 FIX)
   app.get('/api/admin/devices', requireAuth(), (req: AuthedRequest, res) => {
-    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    const propFilter = scopeFilter(req);
     res.json({ devices: listDevices(propFilter) });
   });
 
@@ -2019,6 +2042,10 @@ export function createApp() {
       }
       const requestedPropertyId = req.body?.propertyId ? String(req.body.propertyId) : null;
       const propertyId = room?.propertyId || requestedPropertyId || req.user?.propertyId || null;
+      if (!propertyId && req.user?.role !== 'super_admin') {
+        rejectUpload(403, 'Your account is not assigned to a property');
+        return;
+      }
       if (propertyId && (!getPropertyById(propertyId) || !canAccessProperty(req, propertyId))) {
         rejectUpload(404, 'Property not found or unauthorized');
         return;

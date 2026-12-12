@@ -451,6 +451,7 @@ export function TvDisplay() {
                 <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-lg font-bold tracking-tight text-white backdrop-blur-md">
                   {property.logoUrl && !failedImages.has(property.logoUrl) ? (
                     <img
+                      data-testid="tv-property-logo"
                       src={property.logoUrl}
                       alt=""
                       onError={() => markImageFailed(property.logoUrl!)}

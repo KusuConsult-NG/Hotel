@@ -782,9 +782,9 @@ export function AdminDashboard() {
                       </tr>
                     ) : (
                       auditLogs.map((log) => (
-                        <tr key={log.id}>
-                          <td className="px-4 py-2.5 text-white/55">
-                            {new Date(log.timestamp).toLocaleTimeString()}
+                        <tr key={log.id} data-testid="audit-row" data-action={log.action} data-property={log.propertyId ?? ''}>
+                          <td className="px-4 py-2.5 text-white/55" title={log.timestamp}>
+                            {new Date(log.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
                           </td>
                           <td className="px-4 py-2.5 font-mono text-white/80">{log.actor}</td>
                           <td className="px-4 py-2.5 font-semibold text-amber-300">{log.action}</td>
