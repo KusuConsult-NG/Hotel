@@ -1701,6 +1701,8 @@ export function cancelReservation(reservationId: string, actor = 'system'): Rese
     propertyId: current.propertyId,
     details: `Cancelled reservation ${reservationId} (${current.checkInDate} → ${current.checkOutDate})`,
   });
+  // A guest whose only booking is cancelled is erased too (DEC-031).
+  eraseGuestAfterStay(current.guestId, actor, [], 'cancellation');
   return getReservationDetails(reservationId)!;
 }
 
@@ -1748,7 +1750,12 @@ function escapeRegExp(v: string): string {
  * they stayed in. Reservation dates, rooms and the audit trail of actions are kept,
  * pointing at the guest id only.
  */
-export function eraseGuestAfterStay(guestId: string | undefined, actor = 'system', extraNames: string[] = []): boolean {
+export function eraseGuestAfterStay(
+  guestId: string | undefined,
+  actor = 'system',
+  extraNames: string[] = [],
+  reason: 'checkout' | 'cancellation' | 'clean-up' = 'checkout'
+): boolean {
   if (!guestId) return false;
   const guest = getGuestById(guestId);
   if (!guest) return false;
@@ -1823,9 +1830,30 @@ export function eraseGuestAfterStay(guestId: string | undefined, actor = 'system
     actor,
     action: 'ERASE_GUEST_DATA',
     propertyId: guest.propertyId,
-    details: `Erased personal data of guest ${guestId} after checkout`,
+    details: `Erased personal data of guest ${guestId} (${reason === 'clean-up' ? 'clean-up of past guests' : `after ${reason}`})`,
   });
   return true;
+}
+
+/**
+ * One-off clean-up for guests whose stays ended before erase-at-checkout existed
+ * (DEC-031): every guest with at least one reservation, none of them open, and personal
+ * data still on file is erased. Idempotent; runs at server start. Profiles without any
+ * reservation (created ahead of a booking) are left alone.
+ */
+export function erasePastGuests(actor = 'system:retention-cleanup'): number {
+  const rows = getDb()
+    .prepare(
+      `SELECT g.id FROM guests g
+        WHERE (g.first_name != 'Erased guest' OR g.last_name != '' OR g.email IS NOT NULL
+               OR g.phone IS NOT NULL OR g.photo_asset_id IS NOT NULL)
+          AND EXISTS (SELECT 1 FROM reservations r WHERE r.guest_id = g.id)
+          AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.guest_id = g.id AND r.status IN ('created', 'checked_in'))`
+    )
+    .all() as Array<{ id: string }>;
+  let erased = 0;
+  for (const r of rows) if (eraseGuestAfterStay(r.id, actor, [], 'clean-up')) erased++;
+  return erased;
 }
 
 /** Minimal lookup used for authorization BEFORE any mutation (AUD-001). */

@@ -1,0 +1,12 @@
+[
+  {
+    "id": "ERASE-STARTUP-CLEANUP",
+    "pass": true,
+    "detail": "startupLog=\"Erased personal data of 2 past guest\" past=\"Erased guest\" cancelled=\"Erased guest\" upcomingKept=true unbookedKept=true leaked=[]"
+  },
+  {
+    "id": "ERASE-CANCEL-UI",
+    "pass": true,
+    "detail": "rowVisibleBefore=true reservation=cancelled guest=\"Erased guest\" email=null phone=null nameInDashboard=false erasedGuestBookable=false pageErrors=[]"
+  }
+]

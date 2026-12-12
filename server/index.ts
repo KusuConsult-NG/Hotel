@@ -29,6 +29,7 @@ import {
   createDisplaySchedule,
   deleteDisplaySchedule,
   deleteGuest,
+  erasePastGuests,
   deleteRoom,
   archiveProperty,
   restoreProperty,
@@ -1256,6 +1257,11 @@ export function createApp() {
       res.status(400).json({ error: 'Guest not found in this property' });
       return;
     }
+    if (guest.firstName === 'Erased guest' && !guest.lastName && !guest.email && !guest.phone) {
+      // DEC-031: an erased profile has no identity left to welcome; register the guest again.
+      res.status(400).json({ error: 'This guest profile was erased. Register the guest again.' });
+      return;
+    }
     const isoDate = /^\d{4}-\d{2}-\d{2}$/;
     if (!isoDate.test(checkInDate) || !isoDate.test(checkOutDate) ||
         Number.isNaN(Date.parse(`${checkInDate}T00:00:00Z`)) || Number.isNaN(Date.parse(`${checkOutDate}T00:00:00Z`))) {
@@ -2104,6 +2110,9 @@ const isMainModule =
 if (isMainModule) {
   const PORT = Number(process.env.PORT || 3001);
   const { app, broadcastRoomUpdate, announceDeviceStatus } = createApp();
+  // Erase personal data of guests whose stays ended before erase-at-checkout (DEC-031).
+  const erasedPastGuests = erasePastGuests();
+  if (erasedPastGuests > 0) console.log(`Erased personal data of ${erasedPastGuests} past guest(s)`);
   startBackgroundScheduler(broadcastRoomUpdate, { onDeviceOffline: announceDeviceStatus });
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Smart Hotel TV API listening on http://localhost:${PORT}`);

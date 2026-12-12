@@ -250,3 +250,23 @@ New tests — all three **fail on the previous code** (run against the stashed c
 Browser (`VERIFY-CHECKOUT-PURGE-E2E`, now requiring erasure): the guest (with email, phone, photo, a birthday occasion and a concierge request "Extra towels for Ifeoma") is checked out from the dashboard. The TV dropped the name in ≈47 ms; portrait 404; concierge 401; the guest now reads "Erased guest" with no email/phone/photo; none of first name, surname, email or phone appears in the admin guests, reservations, requests or audit APIs, nor in the dashboard's audit log or guests view (screenshot verify-10 shows `Checked in guest gst-…` and `Extra towels for guest gst-…`).
 
 **REQ-020 → VERIFIED.** Matrix: 40/45 VERIFIED, 0 IMPLEMENTED — NOT VERIFIED, 0 FAILED, 5 BLOCKED.
+
+## Erasure for cancelled and past guests (2026-12-12)
+Owner decision DEC-032 ("Erase both too"). Evidence: `docs/audit-evidence/2026-12-12-erase-past-and-cancelled/`.
+
+| Gate | Result |
+| :--- | :--- |
+| `npm run typecheck` | exit 0 |
+| `npm test` | **72/72 pass** (70 + ERASE-d, ERASE-e) |
+| `npm run test:audit` | 31/31 pass |
+| `npm run build` | exit 0 |
+| `npm audit` | 0 vulnerabilities |
+| `erase-e2e.mjs` (new; owns its server) | **2/2 pass** |
+| `verify-e2e.mjs` and regression suites | verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass |
+
+- ERASE-d: cancelling a guest's only booking erases them ("after cancellation" in the audit entry); a guest with another booking keeps the profile. Fails on the previous code.
+- ERASE-e: `erasePastGuests` erases a checked-out and a cancelled-only guest left from before the change (profile, welcome note, audit lines), keeps a guest with an upcoming booking and a profile with no booking, and erases nothing on a second run. Fails on the previous code.
+- ERASE-a now also checks that an erased profile cannot be booked again (400).
+- `ERASE-STARTUP-CLEANUP`: legacy rows written into a seeded database before the server starts; on start the server logged "Erased personal data of 2 past guest(s)"; both legacy guests read "Erased guest" with no contact data; names, emails and phones appear nowhere in the audit, reservations or guests APIs; the upcoming and unbooked profiles are untouched.
+- `ERASE-CANCEL-UI`: a booking cancelled from the dashboard's Cancel button left the guest erased, the name absent from the page, and "Erased guest" not offered in the booking form (screenshots erase-01/02).
+- Test change: R23-b used to book the same guest again after cancelling their booking; it now registers a new guest, as staff must after erasure.

@@ -80,3 +80,6 @@ All admin routes need a staff JWT and check `canAccessProperty` for the resource
 
 ## Guest data erased at checkout (REQ-020, DEC-031, 2026-12-12)
 `POST /api/admin/reservations/:reservationId/checkout`, `POST /api/admin/rooms/:roomId/checkout`, the checkout-deadline scheduler and PMS checkout all end in `eraseGuestAfterStay`: once the guest has no other `created`/`checked_in` reservation, `GET /api/admin/guests` returns them as `firstName: "Erased guest"`, `lastName: ""`, no `email`/`phone`/`photoAssetId`; their reservations have no welcome note or greeting name; `GET /api/admin/requests` shows `guestName: "Erased guest"`; audit details for their rooms read `guest <guestId>` in place of the name or contact. A new audit action `ERASE_GUEST_DATA` records the erasure.
+- `POST /api/admin/reservations/:reservationId/cancel` erases the guest the same way when it was their only open booking (DEC-032).
+- `POST /api/admin/reservations` returns **400** "This guest profile was erased. Register the guest again." for an erased profile.
+- At server start, guests with bookings but none open and personal data still on file are erased (`ERASE_GUEST_DATA`, "clean-up of past guests"); the server logs `Erased personal data of N past guest(s)`.

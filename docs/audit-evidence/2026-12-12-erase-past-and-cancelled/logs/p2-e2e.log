@@ -1,0 +1,9 @@
+(node:6745) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"id":"P2-TV-LOCAL-IMAGES","pass":true,"detail":"hero={\"src\":\"/backgrounds/welcome-suite.svg\",\"loaded\":true} externalImageRequests=[] externalNonImageHosts=[\"fonts.googleapis.com\",\"fonts.gstatic.com\"]"}
+{"id":"P2-TV-HERO-FALLBACK","pass":true,"detail":"fallback=true heroImgPresent=false"}
+{"id":"P2-TV-NO-TOKEN-URLS","pass":true,"detail":"requests=11 leaking=[] stream=http://localhost:3211/api/tv/dev-apartments-p2-tpzo-1-q18/stream?platform=smart-tv&ticket=… heartbeat=true"}
+{"id":"P2-TV-PORTRAIT-SIGNED","pass":true,"detail":"h1=Happy Birthday, Portrait src=/api/media/med-mxkyttr2-1ogr?exp=1797156449&sig=… loaded=true"}
+{"id":"P2-ADMIN-FLEET-OFFLINE","pass":true,"detail":"api=offline after 20065 ms; badge offline=offline → after TV opened=online"}
+{"id":"P2-ADMIN-GUEST-PROFILE-UI","pass":true,"detail":"photo=true (src=/api/media/med-mxkyukt5-1rr9?exp=1797113884&sig=…) edit=true deleted=true rowGone=true pageErrors=[]"}
+{"id":"P2-ADMIN-NO-TOKEN-URLS","pass":true,"detail":"requests=48 leaking=0 stream=/api/admin/stream?ticket=…"}

@@ -16,6 +16,8 @@ import {
 } from '../../lib/api';
 import { AdminMediaImg } from './AdminMediaImg';
 
+const ERASED_GUEST_NAME = 'Erased guest';
+
 interface ReservationsPanelProps {
   property: Property;
   rooms: AdminRoom[];
@@ -148,7 +150,9 @@ export function ReservationsPanel({
   async function handleCreateReservation(e: React.FormEvent) {
     e.preventDefault();
     const targetRoomId = roomId || rooms[0]?.id;
-    const targetGuestId = guestId || guests[0]?.id;
+    const targetGuestId =
+      (guestId && guests.find((g) => g.id === guestId && g.firstName !== ERASED_GUEST_NAME)?.id) ||
+      guests.find((g) => g.propertyId === property.id && g.firstName !== ERASED_GUEST_NAME)?.id;
     if (!targetRoomId || !targetGuestId) {
       setError('Select both a room and a registered guest first');
       return;
@@ -200,6 +204,8 @@ export function ReservationsPanel({
   }
 
   const propGuests = guests.filter((g) => g.propertyId === property.id);
+  // Erased guests (DEC-031) stay in the history but cannot be booked again.
+  const bookableGuests = propGuests.filter((g) => g.firstName !== ERASED_GUEST_NAME);
   const propReservations = reservations.filter((r) => r.propertyId === property.id);
 
   return (
@@ -289,14 +295,14 @@ export function ReservationsPanel({
               ))}
             </select>
             <select
-              value={guestId || propGuests[0]?.id || ''}
+              value={(bookableGuests.some((g) => g.id === guestId) ? guestId : bookableGuests[0]?.id) || ''}
               onChange={(e) => setGuestId(e.target.value)}
               className="rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-sm text-white"
             >
-              {propGuests.length === 0 ? (
+              {bookableGuests.length === 0 ? (
                 <option value="">Register a guest first</option>
               ) : (
-                propGuests.map((g) => (
+                bookableGuests.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.firstName} {g.lastName}
                   </option>
@@ -332,7 +338,7 @@ export function ReservationsPanel({
           />
           <button
             type="submit"
-            disabled={busy || propGuests.length === 0}
+            disabled={busy || bookableGuests.length === 0}
             className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-semibold text-neutral-950 hover:bg-amber-300 disabled:opacity-40"
           >
             Create Reservation
