@@ -1,5 +1,17 @@
 # Known Issues, Defects & Blockers
 
+> **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
+
+> **P0 stop-ship remediation — 2026-12-12 (after the audit).** Fixed and re-verified: AUD-001, 002, 003, 004, 005, 010, 012, 013, 014, 018, 021, 022, 023, 024, 025, 028, 035. Also fixed in passing: AUD-006, 007, 008, 011, 039, and the analytics-spoofing and non-constant-time-compare parts of AUD-040. Config-only: AUD-029 (paid Render plan + disk, pending owner approval). Current matrix: **20/45 VERIFIED (44.4 %)**, 5 implemented-not-verified, 15 FAILED, 5 BLOCKED. **The application is not complete:** P1–P3 items remain (see `docs/KNOWN_ISSUES.md` and §6 of the audit report). Evidence: `docs/audit-evidence/2026-12-12-p0-fixes/`.
+
+## Open defects after the P0 remediation (2026-12-12)
+Authoritative list: `docs/INDEPENDENT_AUDIT_2026-12-12.md` §3 and §6. Still open:
+- **S2:** AUD-009 (stay extension not synced to the reservation), AUD-015 (reservation checkout/edit/cancel, guest edit/delete, room delete, schedules endpoints missing), AUD-016 (special_occasions/display_schedules unused), AUD-017 (duplicate room numbers), AUD-019 (upload content sniffing), AUD-020 (Wi-Fi security type/hidden SSID), AUD-027 (60 s mode-change push added but not browser-verified), AUD-030 (device status), AUD-031 (guest photos), AUD-032 (remote default images, no local fallback), AUD-042 (retention policy — owner decision).
+- **S3:** AUD-033 (admin JWT in admin SSE/media URLs), AUD-034 (TV cache TTL), AUD-036 (occasion window timezone in the editor), AUD-037 (Enter on non-app guide cards), AUD-038 (simulated HDMI OSD), the remaining AUD-040 items, AUD-041 (Android app).
+- **Blocked:** live MET Norway / iCal / PMS endpoints (sandbox network), reference video (REQ-043), physical hardware (REQ-044), Docker daemon / Render (REQ-045).
+- **Operational:** the earlier Render deployment ran with `DEFAULT_ADMIN_PASSWORD: ChangeMeNow123!` committed in git and `REQUIRE_DEVICE_TOKEN=false`. Rotate `JWT_SECRET`, reset all staff passwords, re-pair all TVs and generate per-property PMS secrets on that deployment.
+
+## Historical section (pre-audit claims, superseded)
 ## All Software Defects Resolved (`DEF-001` – `DEF-013`)
 - **DEF-001 – DEF-006, DEF-008, DEF-009:** Resolved & verified in Phase 1 (`tests/phase1.test.ts`).
 - **DEF-007, DEF-011:** Resolved & verified in Phases 2 & 3 (`tests/phase2_3.test.ts`, `MainActivity.kt`, `GuestGuideModal.tsx`).

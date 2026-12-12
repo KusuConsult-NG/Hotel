@@ -17,6 +17,7 @@ RUN npm ci --omit=dev && npm install -g tsx
 COPY --from=builder /app/dist ./dist
 COPY server ./server
 COPY db ./db
+COPY scripts ./scripts
 
 RUN mkdir -p /app/data/uploads
 EXPOSE 3001

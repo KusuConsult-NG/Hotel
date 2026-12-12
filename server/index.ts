@@ -4,12 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
+import crypto from 'node:crypto';
 import {
   issueDeviceToken,
+  issuePreviewToken,
   issueUserToken,
   requireAuth,
   verifyDeviceToken,
   verifyPassword,
+  verifyPreviewToken,
   verifyUserToken,
   type AuthedRequest,
 } from './auth.js';
@@ -34,6 +37,12 @@ import {
   getAnalyticsSummary,
   getDb,
   getDeviceById,
+  getDisplayTemplateById,
+  getGuestById,
+  getIntegrationSecretInfo,
+  getReservationById,
+  getStayCheckoutDeadline,
+  isStayPastCheckoutDeadline,
   getMediaAssetById,
   getPropertyById,
   getRecentAuditLogs,
@@ -55,7 +64,9 @@ import {
   recordAnalyticsEvent,
   registerDeviceSession,
   resolveRoomMode,
+  resolveIntegrationSecret,
   revokeDevice,
+  rotateIntegrationSecret,
   saveRoom,
   setRoomMaintenance,
   updateProperty,
@@ -68,6 +79,7 @@ import { runMaintenanceCycle, startBackgroundScheduler } from './scheduler.js';
 import type {
   MediaAsset,
   PairingSession,
+  Room,
   ServiceRequestStatus,
   ServiceRequestType,
   Stay,
@@ -77,14 +89,21 @@ import type {
 import { getWeatherForecast } from './weather.js';
 
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const ALLOWED_UPLOAD_CATEGORIES = new Set<MediaAsset['category']>([
+  'logo',
+  'background',
+  'guest_photo',
+  'occasion_photo',
+  'other',
+]);
 const PAIRING_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const LOGIN_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const LOGIN_MAX_FAILURES = 10;
 
 export function createApp() {
   const app = express();
-  const PMS_WEBHOOK_SECRET = process.env.PMS_WEBHOOK_SECRET || 'demo-pms-secret';
-  const REQUIRE_DEVICE_TOKEN = process.env.REQUIRE_DEVICE_TOKEN === 'true';
+  // Device tokens are always required for TV endpoints (AUD-004/005); there is no opt-out flag.
+  // PMS webhook secrets are per property and stored hashed (AUD-003); there is no global secret.
 
   app.use(cors());
   app.use(express.json({ limit: '10mb' }));
@@ -119,6 +138,8 @@ export function createApp() {
 
   // Active SSE connections per roomId & per admin client
   const roomClients = new Map<string, Set<Response>>();
+  /** Admin preview streams: receive updates but are not physical displays. */
+  const previewResponses = new WeakSet<Response>();
   const adminClients = new Set<{ res: Response; propertyId: string | null; role: UserRole }>();
   const pairingSessions = new Map<string, PairingSession & { expiresAt: number }>();
   const loginFailures = new Map<string, { count: number; resetAt: number }>();
@@ -152,28 +173,68 @@ export function createApp() {
     return `${part(3)}-${part(3)}`;
   }
 
+  const GUEST_FACING_MODES = new Set(['welcome', 'occasion', 'checkout']);
+
+  /**
+   * Build the TV payload. Guest data is minimised (AUD-004): the stay is removed in
+   * vacant/maintenance modes or after the checkout deadline, the guest token and
+   * internal ids are never included, and integration settings (iCal URLs carry
+   * secrets) are stripped. The concierge QR target is provided as a path instead.
+   */
   async function buildTvPayload(roomId: string): Promise<TvPayload | null> {
-    const room = getRoomById(roomId);
-    if (!room) return null;
-    const property = getPropertyById(room.propertyId);
+    const fullRoom = getRoomById(roomId);
+    if (!fullRoom) return null;
+    const property = getPropertyById(fullRoom.propertyId);
     if (!property) return null;
 
     const weather = await getWeatherForecast(
       property.latitude,
       property.longitude,
-      property.locationLabel
+      property.locationLabel,
+      property.timezone
     );
+
+    const now = new Date();
+    const resolvedMode = resolveRoomMode(fullRoom, property, now);
+    const stay = fullRoom.stay;
+    const showStay =
+      !!stay &&
+      stay.status === 'active' &&
+      GUEST_FACING_MODES.has(resolvedMode) &&
+      !isStayPastCheckoutDeadline(stay, property, now);
+
+    let conciergePath: string | null = null;
+    let publicStay: Room['stay'] = null;
+    if (showStay && stay) {
+      const { guestToken, guestId: _g, reservationId: _r, externalBookingId: _e, ...rest } = stay;
+      publicStay = rest;
+      if (guestToken) {
+        conciergePath = `/guest/${encodeURIComponent(fullRoom.id)}?t=${encodeURIComponent(guestToken)}`;
+      }
+    }
+    const {
+      icalUrl: _ical,
+      pmsRoomId: _pms,
+      lastIcalSyncAt: _ls,
+      lastIcalSyncStatus: _lss,
+      wifiSsidOverride: _ws,
+      wifiPasswordOverride: _wp,
+      ...roomRest
+    } = fullRoom;
+    const deadline = showStay && stay ? getStayCheckoutDeadline(stay, property) : null;
 
     return {
       property,
-      room,
-      resolvedMode: resolveRoomMode(room, property),
+      room: { ...roomRest, stay: publicStay },
+      resolvedMode,
       effectiveWifi: {
-        ssid: room.wifiSsidOverride || property.wifiSsid,
-        password: room.wifiPasswordOverride || property.wifiPassword,
+        ssid: fullRoom.wifiSsidOverride || property.wifiSsid,
+        password: fullRoom.wifiPasswordOverride || property.wifiPassword,
       },
       weather,
-      serverTime: new Date().toISOString(),
+      serverTime: now.toISOString(),
+      conciergePath,
+      checkoutDeadline: deadline ? deadline.toISOString() : null,
     };
   }
 
@@ -204,12 +265,50 @@ export function createApp() {
     return req.user.propertyId === propertyId;
   }
 
-  function checkDeviceAccess(roomId: string, token?: string): boolean {
-    if (token) {
-      // If a token is supplied, always verify signature AND non-revoked session
-      return Boolean(verifyDeviceToken(token, roomId)) && isDeviceSessionActive(token, roomId);
-    }
-    return !REQUIRE_DEVICE_TOKEN;
+  function bearerToken(req: express.Request): string {
+    const authHeader = req.headers.authorization || '';
+    return authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  }
+
+  function safeEqual(a: string, b: string): boolean {
+    const ab = Buffer.from(a);
+    const bb = Buffer.from(b);
+    return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+  }
+
+  /** A paired, non-revoked device token for exactly this room. */
+  function hasValidDeviceToken(roomId: string, token: string): boolean {
+    return Boolean(token) && Boolean(verifyDeviceToken(token, roomId)) && isDeviceSessionActive(token, roomId);
+  }
+
+  /** A preview token minted for this room by a user who still has access to its property. */
+  function hasValidPreviewToken(roomId: string, token: string): boolean {
+    if (!token) return false;
+    const preview = verifyPreviewToken(token, roomId);
+    if (!preview) return false;
+    const user = getUserById(preview.sub);
+    const room = getRoomById(roomId);
+    if (!user || !room) return false;
+    return user.role === 'super_admin' || !user.propertyId || user.propertyId === room.propertyId;
+  }
+
+  type TvAccess = 'device' | 'preview' | 'admin';
+
+  /** TV read access: paired device token, admin preview token, or an admin Bearer header. */
+  function resolveTvAccess(req: express.Request, roomId: string): TvAccess | null {
+    const deviceToken = String(req.query.token || req.headers['x-device-token'] || '');
+    if (hasValidDeviceToken(roomId, deviceToken)) return 'device';
+    const previewToken = String(req.query.preview || req.headers['x-preview-token'] || '');
+    if (hasValidPreviewToken(roomId, previewToken)) return 'preview';
+    const bearer = bearerToken(req);
+    const user = bearer ? verifyUserToken(bearer) : null;
+    const room = getRoomById(roomId);
+    if (user && room && canAccessProperty({ user } as AuthedRequest, room.propertyId)) return 'admin';
+    return null;
+  }
+
+  function physicalDisplays(roomId: string): Response[] {
+    return Array.from(roomClients.get(roomId) ?? []).filter((r) => !previewResponses.has(r));
   }
 
   // ---------- HEALTH & AUTH ENDPOINTS ----------
@@ -218,7 +317,7 @@ export function createApp() {
     res.json({
       ok: true,
       uptimeSeconds: Math.round(process.uptime()),
-      activeDisplays: Array.from(roomClients.values()).reduce((sum, s) => sum + s.size, 0),
+      activeDisplays: Array.from(roomClients.keys()).reduce((sum, id) => sum + physicalDisplays(id).length, 0),
       timestamp: new Date().toISOString(),
     });
   });
@@ -274,9 +373,7 @@ export function createApp() {
     }
 
     if (asset.isPrivate) {
-      const authHeader = req.headers.authorization || '';
-      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-      const adminToken = bearer || String(req.query.authToken || '');
+      const adminToken = bearerToken(req) || String(req.query.authToken || '');
       const deviceToken = String(req.query.token || req.headers['x-device-token'] || '');
       const guestToken = String(req.query.t || req.headers['x-guest-token'] || '');
 
@@ -287,19 +384,13 @@ export function createApp() {
           !adminUser!.propertyId ||
           adminUser!.propertyId === asset.propertyId);
 
-      const validDevice =
-        Boolean(asset.roomId) &&
-        Boolean(deviceToken) &&
-        Boolean(verifyDeviceToken(deviceToken, asset.roomId!)) &&
-        isDeviceSessionActive(deviceToken, asset.roomId!);
-
-      const room = asset.roomId ? getRoomById(asset.roomId) : null;
+      const previewToken = String(req.query.preview || req.headers['x-preview-token'] || '');
+      const validDevice = Boolean(asset.roomId) && hasValidDeviceToken(asset.roomId!, deviceToken);
+      const validPreview = Boolean(asset.roomId) && hasValidPreviewToken(asset.roomId!, previewToken);
       const validGuest =
-        Boolean(guestToken) &&
-        Boolean(room?.stay?.guestToken) &&
-        room!.stay!.guestToken === guestToken;
+        Boolean(asset.roomId) && Boolean(guestToken) && !('error' in verifyGuestStayToken(asset.roomId!, guestToken));
 
-      if (!validAdmin && !validDevice && !validGuest) {
+      if (!validAdmin && !validDevice && !validPreview && !validGuest) {
         res.status(401).json({ error: 'Authorization required to access private guest media' });
         return;
       }
@@ -318,11 +409,11 @@ export function createApp() {
   // ---------- TV CLIENT ENDPOINTS ----------
 
   app.get('/api/tv/:roomId', async (req, res) => {
-    const token = String(req.query.token || req.headers['x-device-token'] || '');
-    if (!checkDeviceAccess(req.params.roomId, token)) {
-      res.status(401).json({ error: 'Valid non-revoked room device token required' });
+    if (!resolveTvAccess(req, req.params.roomId)) {
+      res.status(401).json({ error: 'Valid non-revoked room device token required', code: 'DEVICE_TOKEN_REQUIRED' });
       return;
     }
+    res.setHeader('Cache-Control', 'no-store');
     const payload = await buildTvPayload(req.params.roomId);
     if (!payload) {
       res.status(404).json({ error: 'Room not found' });
@@ -333,9 +424,9 @@ export function createApp() {
 
   app.get('/api/tv/:roomId/stream', async (req, res) => {
     const { roomId } = req.params;
-    const token = String(req.query.token || '');
-    if (!checkDeviceAccess(roomId, token)) {
-      res.status(401).json({ error: 'Valid non-revoked room device token required' });
+    const access = resolveTvAccess(req, roomId);
+    if (!access) {
+      res.status(401).json({ error: 'Valid non-revoked room device token required', code: 'DEVICE_TOKEN_REQUIRED' });
       return;
     }
 
@@ -354,8 +445,9 @@ export function createApp() {
       roomClients.set(roomId, new Set());
     }
     roomClients.get(roomId)!.add(res);
+    if (access !== 'device') previewResponses.add(res);
 
-    const room = getRoomById(roomId);
+    const room = access === 'device' ? getRoomById(roomId) : null;
     if (room) {
       const platform =
         req.query.platform === 'mini-pc'
@@ -375,7 +467,7 @@ export function createApp() {
 
     const heartbeat = setInterval(() => {
       res.write(': ping\n\n');
-      const r = getRoomById(roomId);
+      const r = access === 'device' ? getRoomById(roomId) : null;
       if (r?.deviceInfo) {
         r.deviceInfo.lastSeenAt = new Date().toISOString();
         saveRoom(r);
@@ -428,6 +520,16 @@ export function createApp() {
       res.status(404).json({ error: 'Room not found' });
       return;
     }
+    const access = resolveTvAccess(req, room.id);
+    if (!access) {
+      res.status(401).json({ error: 'Valid non-revoked room device token required' });
+      return;
+    }
+    if (access !== 'device') {
+      // Admin previews must not inflate guest analytics.
+      res.json({ ok: true, recorded: false });
+      return;
+    }
     const type = req.body?.eventType;
     if (type === 'tv_wake' || type === 'guide_open') {
       recordAnalyticsEvent(room.propertyId, room.id, type);
@@ -446,8 +548,12 @@ export function createApp() {
     if (!room.stay || room.stay.status !== 'active' || !room.stay.guestToken) {
       return { error: 'No active guest stay for this room', status: 401 };
     }
-    if (!providedToken || providedToken !== room.stay.guestToken) {
+    if (!providedToken || !safeEqual(providedToken, room.stay.guestToken)) {
       return { error: 'Valid in-room QR session token required', status: 401 };
+    }
+    const property = getPropertyById(room.propertyId);
+    if (property && isStayPastCheckoutDeadline(room.stay, property)) {
+      return { error: 'This stay has ended', status: 401 };
     }
     return { room };
   }
@@ -523,12 +629,13 @@ export function createApp() {
 
   app.post('/api/integrations/pms/webhook', async (req, res) => {
     const secret = String(req.headers['x-pms-webhook-secret'] || '');
-    if (secret !== PMS_WEBHOOK_SECRET) {
+    const propertyId = resolveIntegrationSecret(secret, 'pms_webhook');
+    if (!propertyId) {
       res.status(401).json({ error: 'Invalid X-PMS-Webhook-Secret header' });
       return;
     }
     try {
-      const result = processPmsWebhook(req.body as PmsWebhookPayload);
+      const result = processPmsWebhook(req.body as PmsWebhookPayload, propertyId);
       await broadcastRoomUpdate(result.room.id, 'update');
       res.json({ ok: true, roomId: result.room.id, action: result.action });
     } catch (err) {
@@ -600,11 +707,26 @@ export function createApp() {
     '/api/admin/templates/:templateId',
     requireAuth(['super_admin', 'manager']),
     (req: AuthedRequest, res) => {
-      const ok = deleteDisplayTemplate(req.params.templateId);
-      if (!ok) {
+      const tpl = getDisplayTemplateById(req.params.templateId);
+      if (!tpl) {
         res.status(404).json({ error: 'Template not found' });
         return;
       }
+      // Global templates (no property) belong to the platform: super admins only (AUD-002).
+      const allowed = tpl.propertyId
+        ? canAccessProperty(req, tpl.propertyId)
+        : req.user?.role === 'super_admin';
+      if (!allowed) {
+        res.status(403).json({ error: 'Not authorized for this template' });
+        return;
+      }
+      deleteDisplayTemplate(tpl.id);
+      logAudit({
+        actor: req.user!.email,
+        action: 'DELETE_TEMPLATE',
+        propertyId: tpl.propertyId,
+        details: `Deleted template ${tpl.name}`,
+      });
       res.json({ ok: true });
     }
   );
@@ -676,7 +798,7 @@ export function createApp() {
 
     const roomsWithStatus = rooms.map((room) => {
       const property = visibleProps.find((p) => p.id === room.propertyId)!;
-      const onlineCount = roomClients.get(room.id)?.size ?? 0;
+      const onlineCount = physicalDisplays(room.id).length;
       return {
         ...room,
         online: onlineCount > 0,
@@ -690,9 +812,12 @@ export function createApp() {
       properties: visibleProps,
       rooms: roomsWithStatus,
       analytics: getAnalyticsSummary(visibleIdsArray),
-      pmsWebhookSecret:
+      // Only metadata (last 4 chars, rotation time); the secret itself is never returned here.
+      integrationSecrets:
         req.user?.role === 'super_admin' || req.user?.role === 'manager'
-          ? PMS_WEBHOOK_SECRET
+          ? Object.fromEntries(
+              visibleProps.map((p) => [p.id, getIntegrationSecretInfo(p.id, 'pms_webhook')])
+            )
           : undefined,
     });
   });
@@ -850,6 +975,18 @@ export function createApp() {
       res.status(403).json({ error: 'Not authorized for this property' });
       return;
     }
+    const guest = guestId ? getGuestById(guestId) : null;
+    if (!guest || guest.propertyId !== room.propertyId) {
+      // AUD-010: a reservation may only reference a guest profile of the same property.
+      res.status(400).json({ error: 'Guest not found in this property' });
+      return;
+    }
+    const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+    if (!isoDate.test(checkInDate) || !isoDate.test(checkOutDate) ||
+        Number.isNaN(Date.parse(`${checkInDate}T00:00:00Z`)) || Number.isNaN(Date.parse(`${checkOutDate}T00:00:00Z`))) {
+      res.status(400).json({ error: 'checkInDate and checkOutDate must be valid YYYY-MM-DD dates' });
+      return;
+    }
     try {
       const reservation = createReservation({
         propertyId: room.propertyId,
@@ -874,16 +1011,23 @@ export function createApp() {
     '/api/admin/reservations/:reservationId/checkin',
     requireAuth(),
     async (req: AuthedRequest, res) => {
+      // AUD-001: authorize against the reservation's property BEFORE any mutation.
+      const reservation = getReservationById(req.params.reservationId);
+      if (!reservation) {
+        res.status(404).json({ error: 'Reservation not found' });
+        return;
+      }
+      if (!canAccessProperty(req, reservation.propertyId)) {
+        res.status(403).json({ error: 'Not authorized for this property' });
+        return;
+      }
       try {
-        const result = checkInReservation(req.params.reservationId, req.user!.email);
-        if (!canAccessProperty(req, result.room.propertyId)) {
-          res.status(403).json({ error: 'Not authorized for this property' });
-          return;
-        }
+        const result = checkInReservation(reservation.id, req.user!.email);
         await broadcastRoomUpdate(result.room.id, 'update');
         res.json(result);
       } catch (err) {
-        res.status(400).json({ error: err instanceof Error ? err.message : 'Check-in failed' });
+        const status = err instanceof ConflictError ? 409 : 400;
+        res.status(status).json({ error: err instanceof Error ? err.message : 'Check-in failed' });
       }
     }
   );
@@ -942,8 +1086,8 @@ export function createApp() {
         return;
       }
       const revoked = revokeDevice(existing.id)!;
-      const clients = roomClients.get(existing.roomId);
-      if (clients) {
+      const clients = physicalDisplays(existing.roomId);
+      if (clients.length) {
         for (const client of clients) {
           sendSseEvent(client, 'revoke', { deviceId: existing.id, roomId: existing.roomId });
         }
@@ -958,6 +1102,39 @@ export function createApp() {
       res.json({ ok: true, device: revoked });
     }
   );
+
+  // Per-property PMS webhook secret rotation. The plaintext is returned once, here only.
+  app.post(
+    '/api/admin/properties/:propertyId/pms-secret',
+    requireAuth(['super_admin', 'manager']),
+    (req: AuthedRequest, res) => {
+      const property = getPropertyById(req.params.propertyId);
+      if (!property || !canAccessProperty(req, property.id)) {
+        res.status(404).json({ error: 'Property not found or unauthorized' });
+        return;
+      }
+      const { secret, info } = rotateIntegrationSecret(property.id, req.user!.email, 'pms_webhook');
+      logAudit({
+        actor: req.user!.email,
+        action: 'ROTATE_PMS_SECRET',
+        propertyId: property.id,
+        details: `Rotated PMS webhook secret (…${info.last4})`,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(201).json({ secret, info });
+    }
+  );
+
+  // Short-lived read-only preview token for the admin TV preview iframe.
+  app.post('/api/admin/rooms/:roomId/preview-token', requireAuth(), (req: AuthedRequest, res) => {
+    const room = getRoomById(req.params.roomId);
+    if (!room || !canAccessProperty(req, room.propertyId)) {
+      res.status(404).json({ error: 'Room not found or unauthorized' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(issuePreviewToken(room.id, req.user!.sub));
+  });
 
   // Properties & Rooms
   app.post('/api/admin/properties', requireAuth(['super_admin']), (req: AuthedRequest, res) => {
@@ -1063,7 +1240,8 @@ export function createApp() {
       return;
     }
     const stay = req.body as Stay | null;
-    const updated = updateRoomStay(req.params.roomId, stay);
+    if (stay) delete (stay as Partial<Stay>).guestToken; // server-controlled
+    const updated = updateRoomStay(req.params.roomId, stay, req.user!.email);
     if (!updated) {
       res.status(404).json({ error: 'Room not found' });
       return;
@@ -1147,8 +1325,8 @@ export function createApp() {
       res.status(404).json({ error: 'Room not found or unauthorized' });
       return;
     }
-    const clients = roomClients.get(req.params.roomId);
-    if (clients) {
+    const clients = physicalDisplays(req.params.roomId);
+    if (clients.length) {
       for (const client of clients) {
         sendSseEvent(client, 'wake', {
           source: 'keycard',
@@ -1159,7 +1337,7 @@ export function createApp() {
       }
     }
     await broadcastRoomUpdate(req.params.roomId, 'update');
-    res.json({ ok: true, notifiedDisplays: clients?.size ?? 0 });
+    res.json({ ok: true, notifiedDisplays: clients.length });
   });
 
   app.post('/api/admin/rooms/:roomId/reload', requireAuth(), (req: AuthedRequest, res) => {
@@ -1168,8 +1346,8 @@ export function createApp() {
       res.status(404).json({ error: 'Room not found or unauthorized' });
       return;
     }
-    const clients = roomClients.get(req.params.roomId);
-    if (clients) {
+    const clients = physicalDisplays(req.params.roomId);
+    if (clients.length) {
       for (const client of clients) {
         sendSseEvent(client, 'reload', { timestamp: new Date().toISOString() });
       }
@@ -1179,9 +1357,9 @@ export function createApp() {
       action: 'REMOTE_RELOAD',
       roomId: existing.id,
       propertyId: existing.propertyId,
-      details: `Sent remote reload to ${clients?.size ?? 0} display(s)`,
+      details: `Sent remote reload to ${clients.length} display(s)`,
     });
-    res.json({ ok: true, notifiedDisplays: clients?.size ?? 0 });
+    res.json({ ok: true, notifiedDisplays: clients.length });
   });
 
   app.post(
@@ -1203,11 +1381,33 @@ export function createApp() {
         res.status(400).json({ error: 'No image file uploaded' });
         return;
       }
-      const category = (String(req.body?.category || 'occasion_photo') as MediaAsset['category']);
+      const rejectUpload = (status: number, error: string) => {
+        fs.rm(req.file!.path, { force: true }, () => undefined);
+        res.status(status).json({ error });
+      };
+      const category = String(req.body?.category || 'occasion_photo') as MediaAsset['category'];
+      if (!ALLOWED_UPLOAD_CATEGORIES.has(category)) {
+        rejectUpload(400, 'Invalid upload category');
+        return;
+      }
       const roomId = req.body?.roomId ? String(req.body.roomId) : null;
       const room = roomId ? getRoomById(roomId) : null;
-      const propertyId = room?.propertyId || req.user?.propertyId || null;
+      // AUD-018: the room (or property) must exist and be inside the caller's scope.
+      if (roomId && (!room || !canAccessProperty(req, room.propertyId))) {
+        rejectUpload(404, 'Room not found or unauthorized');
+        return;
+      }
       const isPrivate = category === 'guest_photo' || category === 'occasion_photo';
+      if (isPrivate && !room) {
+        rejectUpload(400, 'Guest and occasion photos must be uploaded for a specific room');
+        return;
+      }
+      const requestedPropertyId = req.body?.propertyId ? String(req.body.propertyId) : null;
+      const propertyId = room?.propertyId || requestedPropertyId || req.user?.propertyId || null;
+      if (propertyId && (!getPropertyById(propertyId) || !canAccessProperty(req, propertyId))) {
+        rejectUpload(404, 'Property not found or unauthorized');
+        return;
+      }
 
       const asset = createMediaAsset({
         propertyId,

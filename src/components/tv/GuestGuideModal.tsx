@@ -27,7 +27,8 @@ interface GuestGuideModalProps {
   onClose: () => void;
   property: Property;
   roomId: string;
-  guestToken?: string;
+  /** Server-issued concierge path for the active stay (absent when no guest is shown). */
+  conciergePath?: string | null;
   inactivityTimeoutMs?: number;
 }
 
@@ -76,8 +77,8 @@ export function GuestGuideModal({
   open,
   onClose,
   property,
-  roomId,
-  guestToken,
+  roomId: _roomId,
+  conciergePath,
   inactivityTimeoutMs = 120_000,
 }: GuestGuideModalProps) {
   const [activeTabIdx, setActiveTabIdx] = useState(0);
@@ -96,9 +97,7 @@ export function GuestGuideModal({
 
   const itemCount = activeTab === 'apps' ? STREAMING_APPS.length : filteredItems.length;
 
-  const conciergeUrl = guestToken
-    ? `${window.location.origin}/guest/${encodeURIComponent(roomId)}?t=${encodeURIComponent(guestToken)}`
-    : '';
+  const conciergeUrl = conciergePath ? `${window.location.origin}${conciergePath}` : '';
 
   function activateStreamingApp(app: (typeof STREAMING_APPS)[number]) {
     if (app.androidPackage && window.AndroidBridge?.launchApp) {

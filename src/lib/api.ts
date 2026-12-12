@@ -28,7 +28,25 @@ export interface AdminState {
   properties: Property[];
   rooms: AdminRoom[];
   analytics?: AnalyticsSummary;
-  pmsWebhookSecret?: string;
+  /** Per-property PMS secret metadata (never the secret itself). */
+  integrationSecrets?: Record<string, PmsSecretInfo | null>;
+}
+
+export interface PmsSecretInfo {
+  propertyId: string;
+  kind: 'pms_webhook';
+  last4: string;
+  createdAt: string;
+  createdBy?: string;
+}
+
+export class TvAccessError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.name = 'TvAccessError';
+  }
 }
 
 const AUTH_TOKEN_KEY = 'smart_hotel_tv_auth_token';
@@ -142,14 +160,54 @@ export async function loginApi(email: string, password: string): Promise<{ token
 
 // ---------- TV CLIENT ----------
 
-export async function fetchTvPayload(roomId: string): Promise<TvPayload> {
-  const devToken = getDeviceToken(roomId);
-  const qs = devToken ? `?token=${encodeURIComponent(devToken)}` : '';
-  const res = await fetch(`/api/tv/${encodeURIComponent(roomId)}${qs}`);
-  if (!res.ok) throw new Error('Room not found');
+/**
+ * Fetch the TV payload. Access requires a paired device token or, for the admin
+ * preview, a short-lived preview token (never stored, never cached).
+ */
+export async function fetchTvPayload(roomId: string, previewToken?: string | null): Promise<TvPayload> {
+  const devToken = previewToken ? null : getDeviceToken(roomId);
+  const qs = previewToken
+    ? `?preview=${encodeURIComponent(previewToken)}`
+    : devToken
+      ? `?token=${encodeURIComponent(devToken)}`
+      : '';
+  const res = await fetch(`/api/tv/${encodeURIComponent(roomId)}${qs}`, { cache: 'no-store' });
+  if (res.status === 401 || res.status === 403) {
+    throw new TvAccessError(res.status, 'This screen is not paired (or its pairing was revoked)');
+  }
+  if (!res.ok) throw new TvAccessError(res.status, 'Room not found');
   const data = (await res.json()) as TvPayload;
-  setCachedTvPayload(roomId, data);
+  if (!previewToken) setCachedTvPayload(roomId, data);
   return data;
+}
+
+export async function fetchPreviewToken(roomId: string): Promise<{ token: string; expiresAt: string }> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}/preview-token`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error('Could not create a preview session for this room');
+  return res.json();
+}
+
+export async function rotatePmsSecretApi(
+  propertyId: string
+): Promise<{ secret: string; info: PmsSecretInfo }> {
+  const res = await authedFetch(`/api/admin/properties/${encodeURIComponent(propertyId)}/pms-secret`, {
+    method: 'POST',
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to rotate PMS secret');
+  }
+  return res.json();
+}
+
+export function clearCachedTvPayload(roomId: string): void {
+  try {
+    localStorage.removeItem(`${TV_CACHE_PREFIX}${roomId}`);
+  } catch {
+    // ignore
+  }
 }
 
 // ---------- ADMIN ----------
@@ -245,12 +303,13 @@ export async function runMaintenanceApi(): Promise<{
 
 export async function uploadImage(
   file: File,
-  opts?: { roomId?: string; category?: string }
+  opts?: { roomId?: string; propertyId?: string; category?: string }
 ): Promise<{ url: string; assetId?: string }> {
   const form = new FormData();
-  form.append('file', file);
   if (opts?.roomId) form.append('roomId', opts.roomId);
+  if (opts?.propertyId) form.append('propertyId', opts.propertyId);
   if (opts?.category) form.append('category', opts.category);
+  form.append('file', file);
   const res = await authedFetch('/api/admin/upload', {
     method: 'POST',
     body: form,
@@ -354,10 +413,18 @@ export async function claimPairingApi(code: string, roomId: string): Promise<voi
   }
 }
 
-export function sendTvEventApi(roomId: string, eventType: 'tv_wake' | 'guide_open'): void {
+export function sendTvEventApi(
+  roomId: string,
+  eventType: 'tv_wake' | 'guide_open',
+  previewToken?: string | null
+): void {
+  // Previews never record guest analytics; unpaired screens cannot post events.
+  if (previewToken) return;
+  const devToken = getDeviceToken(roomId);
+  if (!devToken) return;
   fetch(`/api/tv/${encodeURIComponent(roomId)}/event`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-device-token': devToken },
     body: JSON.stringify({ eventType }),
   }).catch(() => {
     // non-critical telemetry

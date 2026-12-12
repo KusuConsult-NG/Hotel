@@ -1,10 +1,17 @@
 import { useState } from 'react';
 import { CalendarSync, Check, Copy, RefreshCw, Webhook, X } from 'lucide-react';
-import { saveRoomIntegrationsApi, syncRoomIcalApi, type AdminRoom } from '../../lib/api';
+import {
+  rotatePmsSecretApi,
+  saveRoomIntegrationsApi,
+  syncRoomIcalApi,
+  type AdminRoom,
+  type PmsSecretInfo,
+} from '../../lib/api';
 
 interface IntegrationsModalProps {
   room: AdminRoom;
-  pmsWebhookSecret?: string;
+  /** Metadata of this property's PMS webhook secret (the secret itself is never sent to the browser). */
+  pmsSecretInfo?: PmsSecretInfo | null;
   canEdit: boolean;
   onClose: () => void;
   onUpdated: (msg: string) => void;
@@ -12,7 +19,7 @@ interface IntegrationsModalProps {
 
 export function IntegrationsModal({
   room,
-  pmsWebhookSecret,
+  pmsSecretInfo,
   canEdit,
   onClose,
   onUpdated,
@@ -29,6 +36,31 @@ export function IntegrationsModal({
   const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Plaintext secret exists only in memory, only right after a rotation (shown once).
+  const [freshSecret, setFreshSecret] = useState<string | null>(null);
+  const [secretInfo, setSecretInfo] = useState<PmsSecretInfo | null>(pmsSecretInfo ?? null);
+  const [rotating, setRotating] = useState(false);
+
+  async function handleRotateSecret() {
+    if (
+      secretInfo &&
+      !window.confirm('Rotating replaces the current secret. Your PMS must be updated with the new value. Continue?')
+    ) {
+      return;
+    }
+    setRotating(true);
+    setError(null);
+    try {
+      const { secret, info } = await rotatePmsSecretApi(room.propertyId);
+      setFreshSecret(secret);
+      setSecretInfo(info);
+      onUpdated('PMS webhook secret rotated — copy it now, it will not be shown again');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Rotation failed');
+    } finally {
+      setRotating(false);
+    }
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -84,8 +116,8 @@ export function IntegrationsModal({
 
   const webhookCurl = `curl -X POST ${window.location.origin}/api/integrations/pms/webhook \\
   -H "Content-Type: application/json" \\
-  -H "X-PMS-Webhook-Secret: ${pmsWebhookSecret || 'YOUR_SECRET'}" \\
-  -d '{"provider":"cloudbeds","event":"check_in","pmsRoomId":"${pmsRoomId || room.id}","guestName":"Amaka","checkIn":"${new Date().toISOString().slice(0, 10)}","checkOut":"${new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)}"}'`;
+  -H "X-PMS-Webhook-Secret: ${freshSecret || 'YOUR_PROPERTY_PMS_SECRET'}" \\
+  -d '{"provider":"cloudbeds","event":"check_in","bookingId":"BOOKING-ID","pmsRoomId":"${pmsRoomId || room.id}","guestName":"Guest","checkIn":"${new Date().toISOString().slice(0, 10)}","checkOut":"${new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)}"}'`;
 
   function copyCurl() {
     navigator.clipboard.writeText(webhookCurl).then(() => {
@@ -195,7 +227,38 @@ export function IntegrationsModal({
               />
             </div>
 
-            {pmsWebhookSecret && (
+            {canEdit && (
+              <div className="rounded-xl border border-white/10 bg-black/40 p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-white/70">
+                    Property webhook secret:{' '}
+                    {secretInfo ? (
+                      <span className="font-mono text-white">…{secretInfo.last4}</span>
+                    ) : (
+                      <span className="text-amber-300">not configured — webhooks are rejected</span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRotateSecret}
+                    disabled={rotating}
+                    className="rounded-lg border border-amber-300/40 px-2.5 py-1 font-medium text-amber-200 hover:bg-amber-300/10 disabled:opacity-50"
+                  >
+                    {rotating ? 'Generating…' : secretInfo ? 'Rotate secret' : 'Generate secret'}
+                  </button>
+                </div>
+                {freshSecret && (
+                  <p className="mt-2 break-all rounded-lg bg-emerald-950/60 p-2 font-mono text-emerald-200">
+                    {freshSecret}
+                    <span className="mt-1 block font-sans text-[11px] text-emerald-300/80">
+                      Copy this into your PMS now. It is stored hashed and will not be shown again.
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
+
+            {canEdit && (
               <div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-white/65">Sample PMS Check-In Webhook</span>

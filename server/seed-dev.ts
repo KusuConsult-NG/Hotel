@@ -29,6 +29,17 @@ function isoOffset(days: number): string {
 
 getDb();
 
+// Development-only super admin (the production bootstrap admin never has a known password).
+if (!findUserByEmail('dev-admin@demo.local')) {
+  createUser({
+    email: 'dev-admin@demo.local',
+    name: 'Dev Super Admin',
+    password: 'dev-admin-pass-123',
+    role: 'super_admin',
+    propertyId: null,
+  });
+}
+
 const today = isoOffset(0);
 const inTwoDays = isoOffset(2);
 const twoDaysAgo = isoOffset(-2);

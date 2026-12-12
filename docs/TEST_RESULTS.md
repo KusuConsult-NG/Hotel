@@ -56,3 +56,49 @@
 - `REQ-045` (Docker `docker compose up` runtime check): **IMPLEMENTED — NOT VERIFIED** (Docker daemon not run in sandbox)
 - `REQ-009` (Live external MET Norway API) & `REQ-038` (Live external Airbnb/Cloudbeds credentials): **BLOCKED** in sandbox (unit & offline fallbacks verified)
 - `REQ-044` (Physical Smart TV & Mini PC remote/HDMI-CEC hardware): **BLOCKED** (no physical hardware attached)
+
+
+---
+
+## Independent Audit Execution — 2026-12-12 (commit `f9ffbe1`)
+
+Executed in a Linux container (Node 22.23.5, Chromium/Playwright). Full logs: `docs/audit-evidence/2026-12-12/logs/`.
+
+| Command | Exit | Result |
+| :--- | :---: | :--- |
+| `npm ci` | 0 | 0 vulnerabilities |
+| `npm run typecheck` | 0 | PASS |
+| `npm test` | 0 | 15 / 15 pass (DB-function tests only; no HTTP coverage) |
+| `npm run build` | 0 | PASS |
+| `npm run test:audit` | **1** | **30 tests: 7 pass, 23 fail** (each failure = confirmed defect AUD-xxx) |
+| `node tests/e2e/audit-e2e.mjs` (1920×1080) | **1** | **21 checks: 15 pass, 6 fail** (`TV-WEATHER-PROVENANCE`, `TV-INACTIVITY-AUTORETURN`, `TV-OFFLINE-CHECKOUT-TRANSITION`, `ADMIN-LOGIN-PREFILL`; `TV-WELCOME-IMAGES` and `TV-WELCOME-CONSOLE` fail because the sandbox blocks images.unsplash.com) |
+| Real-time inactivity run (126 s) | — | Guest guide still open → FAIL |
+| Scheduled occasion on a connected TV | — | Server `occasion`, TV still `Welcome` → FAIL |
+| SSE reconnect after server restart | — | PASS |
+
+Not executable here (**BLOCKED**): live `api.met.no` and Render host (network policy), Docker daemon (not running), Android SDK / physical TV hardware, reference video (absent).
+
+**Corrections to earlier entries in this file:** the "Live 1920×1080 Browser E2E" and "Full Interactive Write-Path" results above reference screenshots on another machine (`/Users/mac/...`) that are not in the repository, so they could not be reproduced. The "120 s inactivity auto-return" and "offline fallback verified" claims are contradicted by AUD-025 and AUD-014.
+
+
+---
+
+## P0 Stop-Ship Remediation — Re-verification (2026-12-12)
+
+Evidence: `docs/audit-evidence/2026-12-12-p0-fixes/` (logs + screenshots 01–14). Environment as in the audit (Node 22, Chromium/Playwright; api.met.no, images.unsplash.com and Render unreachable).
+
+| Gate / suite | Command | Result |
+| :--- | :--- | :--- |
+| Typecheck | `npm run typecheck` | exit 0 |
+| Unit/integration | `npm test` | 24/24 pass (15 original, updated for the new rules + 9 new in `tests/p0_stopship.test.ts`) |
+| Independent audit suite | `npm run test:audit` | 31 tests: 25 pass, **6 fail** — AUD-009, 015, 016, 017, 019, 020 (P1/P2, not addressed) |
+| Production build | `npm run build` | exit 0; bundle grep: no `admin123`, `desk123`, `manager123`, dev password or `pmsWebhookSecret` |
+| Browser E2E | `tests/e2e/audit-e2e.mjs` | 24 checks: 22 pass, **2 fail** — `TV-WELCOME-IMAGES`, `TV-WELCOME-CONSOLE` (Unsplash blocked; AUD-032 open) |
+| Admin browser flows | `tests/e2e/admin-flows-e2e.mjs` | `ADMIN-PREVIEW-IFRAME` PASS, `ADMIN-PMS-SECRET-ROTATE` PASS (run 3; runs 1–2 and the script fix are logged honestly) |
+| Live deadline purge | server audit log | `scheduler:boot:checkout-deadline CHECKOUT_PURGE mini-duplex-3` at boot, stay purged 11:00 deadline |
+
+Now passing (previously failing): AUD-001, 002, 003, 004, 005, 006, 007, 008, 010, 011, 012, 013, 014, 018, 021, 022, 023 (+ new AUD-023b); E2E `TV-WEATHER-PROVENANCE`, `TV-INACTIVITY-AUTORETURN`, `TV-OFFLINE-CHECKOUT-TRANSITION`, `ADMIN-LOGIN-PREFILL`. New checks: `TV-UNPAIRED-REDIRECT`, `TV-ADMIN-PREVIEW`, `TV-VACANT-NO-STAY`.
+
+Test changes made to match the new security model (behaviour asserted is unchanged or stricter): fixtures set `DEFAULT_ADMIN_PASSWORD` instead of relying on `admin123`; TV reads use a device/preview/admin token; AUD-003/013 use a rotated per-property secret; AUD-014 asserts no fabricated values; the priority test uses a fixed clock; the E2E checkout check builds its own stay ending 11:59 PM; AUD-023 uses a strong `JWT_SECRET` because placeholders now abort boot.
+
+Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video.

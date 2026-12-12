@@ -7,9 +7,28 @@ import type { User, UserRole } from './types.js';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const SECRET_FILE = path.join(DATA_DIR, '.jwt_secret');
 
+/** Values that have been published in this repository's configs/docs. */
+const PLACEHOLDER_SECRET_PATTERNS = [/change[-_ ]?me/i, /replace[-_ ]?with/i, /^secret$/i, /example/i, /placeholder/i];
+
+export function validateJwtSecret(secret: string, production: boolean): string | null {
+  if (PLACEHOLDER_SECRET_PATTERNS.some((re) => re.test(secret))) return 'is a published placeholder value';
+  const minLength = production ? 32 : 16;
+  if (secret.length < minLength) return `must be at least ${minLength} characters`;
+  if (new Set(secret).size < 8) return 'has too little variety to be random';
+  return null;
+}
+
 function getJwtSecret(): string {
-  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16) {
-    return process.env.JWT_SECRET;
+  const production = process.env.NODE_ENV === 'production';
+  const fromEnv = process.env.JWT_SECRET;
+  if (fromEnv) {
+    const problem = validateJwtSecret(fromEnv, production);
+    if (!problem) return fromEnv;
+    if (production) {
+      // AUD-028: a known or weak secret lets anyone forge super-admin tokens. Refuse to start.
+      throw new Error(`Refusing to start: JWT_SECRET ${problem}. Generate one with: openssl rand -hex 32`);
+    }
+    console.warn(`[auth] Ignoring JWT_SECRET (${problem}); using a generated local secret instead.`);
   }
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (fs.existsSync(SECRET_FILE)) {
@@ -67,6 +86,16 @@ export interface DeviceTokenPayload {
   exp: number;
 }
 
+/** Short-lived, read-only token that lets an authorized admin preview one room's TV screen. */
+export interface PreviewTokenPayload {
+  roomId: string;
+  sub: string;
+  type: 'preview';
+  exp: number;
+}
+
+export const PREVIEW_TOKEN_TTL_SECONDS = 15 * 60;
+
 function signJwt(payload: object): string {
   const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const body = base64UrlEncode(JSON.stringify(payload));
@@ -117,6 +146,18 @@ export function issueDeviceToken(roomId: string): string {
     exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 365, // 1 year
   };
   return signJwt(payload);
+}
+
+export function issuePreviewToken(roomId: string, userId: string): { token: string; expiresAt: string } {
+  const exp = Math.floor(Date.now() / 1000) + PREVIEW_TOKEN_TTL_SECONDS;
+  const payload: PreviewTokenPayload = { roomId, sub: userId, type: 'preview', exp };
+  return { token: signJwt(payload), expiresAt: new Date(exp * 1000).toISOString() };
+}
+
+export function verifyPreviewToken(token: string, expectedRoomId: string): PreviewTokenPayload | null {
+  const parsed = verifyJwt<PreviewTokenPayload>(token);
+  if (!parsed || parsed.type !== 'preview' || parsed.roomId !== expectedRoomId) return null;
+  return parsed;
 }
 
 export function verifyUserToken(token: string): AuthTokenPayload | null {
