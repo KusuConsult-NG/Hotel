@@ -48,3 +48,6 @@ Resolved by migration 004 (below): `data_json` no longer exists.
 
 ## Migration 005 — property archive (2026-12-12)
 `db/migrations/005_property_archive.sql`: `properties.archived_at`, `properties.archived_by`, index on `archived_at`. Permanent deletion relies on the existing `ON DELETE CASCADE` foreign keys; `media_assets`, `service_requests` and `analytics_events` rows (no cascade) and media files are removed explicitly. `audit_logs` are kept.
+
+## Migration 006 — scoped staff (2026-12-12)
+`db/migrations/006_scoped_staff.sql`: deactivates (`is_active = 0`) every non-super-admin user whose `property_id` is NULL or names a property that no longer exists (AUD-043).

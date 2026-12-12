@@ -316,3 +316,18 @@ Evidence: `docs/audit-evidence/2026-12-12-final-fixes/`; results in `docs/TEST_R
 Also fixed: device tokens could collide when one room was paired twice within a second (random `jti`).
 
 Gates: typecheck exit 0, `npm test` 62/62, `npm run test:audit` 31/31, build exit 0, `npm audit` 0; browser suites final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass. Matrix: **36/45 VERIFIED (80.0 %)**, 4 IMPLEMENTED — NOT VERIFIED (REQ-002, 020, 022, 031), **0 FAILED**, 5 BLOCKED. **The application is not complete**: the four unverified requirements need evidence (REQ-020 also needs the AUD-042 retention decision) and the five blocked ones need hardware, network, credentials or the reference video.
+
+## 11. Verification pass (2026-12-12)
+
+Evidence: `docs/audit-evidence/2026-12-12-verification/`; results in `docs/TEST_RESULTS.md`.
+
+| Requirement | Result |
+| :--- | :--- |
+| REQ-002 | VERIFIED — uploaded logo shown live on the TV (`VERIFY-TV-LOGO-UPLOAD`) |
+| REQ-022 | VERIFIED — manager and receptionist dashboards walked; receptionist checked a guest in (`VERIFY-ROLE-MANAGER-UI`, `VERIFY-ROLE-RECEPTION-UI`) |
+| REQ-031 | VERIFIED — audit log UI shows actor/date/details, scoped per property (`VERIFY-AUDIT-LOG-UI`) |
+| REQ-020 | Purge verified end to end (`VERIFY-CHECKOUT-PURGE-E2E`); stays IMPLEMENTED — NOT VERIFIED because guest profiles and audit details naming the guest are kept after checkout, which is the open owner decision AUD-042 |
+
+New defect **AUD-043 (S1, REQ-033)** found and fixed: managers/receptionists could be created without a property and then had access to every property. Fixed by validation at creation, deny-by-default scoping and migration 006 (deactivates such accounts). Covered by ISO-UNSCOPED-a/b, which fail on the previous code.
+
+Gates: typecheck exit 0, `npm test` 67/67, `npm run test:audit` 31/31, build exit 0, `npm audit` 0; browser suites verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass. Matrix: **39/45 VERIFIED (86.7 %)**, 1 IMPLEMENTED — NOT VERIFIED (REQ-020, owner decision), 0 FAILED, 5 BLOCKED. **The application is not complete.**

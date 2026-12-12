@@ -197,3 +197,34 @@ Browser checks (Chromium; TV 1920×1080, admin 1600×1000):
 - `FINAL-ADMIN-PROPERTY-DELETE-UI` — Delete stays disabled for an empty or wrong name, enables on the exact name; afterwards the property is gone from the dashboard and the API, and its old TV token gets 401.
 
 Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware (incl. physical remote and app launch), reference video. Still **IMPLEMENTED — NOT VERIFIED**: REQ-002, 020, 022, 031.
+
+## Verification pass — REQ-002, REQ-020, REQ-022, REQ-031 (2026-12-12)
+Evidence: `docs/audit-evidence/2026-12-12-verification/` (`logs/`, `screenshots/verify-01…verify-09`, `screenshots/verify-e2e-results.json`).
+
+| Gate | Command | Result |
+| :--- | :--- | :--- |
+| Typecheck | `npm run typecheck` | exit 0 |
+| Unit / integration | `npm test` | **67/67 pass** (62 earlier + 5 new in `tests/verification_pass.test.ts`) |
+| Audit regression suite | `npm run test:audit` | 31/31 pass |
+| Production build | `npm run build` | exit 0 |
+| Dependency audit | `npm audit` | 0 vulnerabilities |
+| Verification browser E2E | `node tests/e2e/verify-e2e.mjs` | **5/5 pass** (`logs/verify-e2e.log`) |
+| Regression browser suites (same build) | final / audit / P1 / P2 / admin flows / SSE reconnect | 6/6, 24/24, 7/7, 7/7, 2/2, pass |
+
+**Defect found and fixed (tenant isolation, S1):** a super admin could create a manager or receptionist without a property (the API accepted a missing `propertyId`), and such an account was treated as having access to every property — `canAccessProperty` returned true and every list endpoint, `/api/state` and the audit log were unfiltered for it. Now: managers/receptionists must be assigned an existing property (400 otherwise; roles validated), an account without a property has access to nothing, and migration 006 deactivates any existing unscoped staff account. ISO-UNSCOPED-a/b **fail on the previous code** (checked by running them against the stashed fix) and pass now.
+
+New unit/integration tests (`tests/verification_pass.test.ts`):
+- ISO-UNSCOPED-a: staff without a property, with a missing property or with an unknown role → 400; super admins are stored unscoped; a manager cannot create staff for another property.
+- ISO-UNSCOPED-b: an existing unscoped receptionist sees 0 properties/rooms/audit/guests/reservations/devices/requests and cannot write; migration 006 deactivates it; scoped accounts unaffected.
+- REQ-002: uploaded logo re-encoded, applied by a manager, in the TV payload with name/subtitle, served without credentials as PNG; receptionist cannot change branding (403).
+- REQ-022: role matrix (create property, create room, property settings, staff list, reservations, audit, archive) for super admin / manager / receptionist; each scoped role sees only its property in `/api/state`.
+- REQ-031: room renames by managers of two properties are audited with actor, property and time; each scoped user's audit view holds only its property; logins audited; unauthenticated 401.
+
+Browser checks (Chromium; TV 1920×1080, admin 1600×1000):
+- `VERIFY-TV-LOGO-UPLOAD` — Property Settings → Upload Logo → Save & Broadcast: the already-open TV showed the 256 px logo (loaded) live, src equal to the stored `logoUrl`.
+- `VERIFY-ROLE-MANAGER-UI` — one property tab; Add Room, Property Settings, Team & Staff visible; Add Property and Archive absent; staff list shows the property's receptionist but not the other property's manager or the super admin.
+- `VERIFY-ROLE-RECEPTION-UI` — one property tab; no Add Room / Property Settings / Team & Staff / Archive; Stay / Occasion available; checked a reservation in from the Reservations panel (status `checked_in`).
+- `VERIFY-AUDIT-LOG-UI` — manager's Fleet & Activity Log shows "CHECK_IN … desk-… Checked in Ifeoma (…)" with date and time, 0 rows from the other property; the super admin's view contains both properties.
+- `VERIFY-CHECKOUT-PURGE-E2E` — TV showed "Happy Birthday, Ifeoma" with the portrait (200) and the concierge answered (200). After "Check Out & Purge" in the dashboard the open TV showed the property welcome without the name; portrait 404, concierge 401, name absent from TV page and localStorage, reservation `checked_out` with no greeting name, room stay cleared, guest photo removed. **Kept:** the guest profile (name) and the audit line naming the guest — retention is the open owner decision AUD-042.
+
+REQ-020 therefore stays **IMPLEMENTED — NOT VERIFIED** until AUD-042 is decided. Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video.

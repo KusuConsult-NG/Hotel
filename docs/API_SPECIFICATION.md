@@ -73,3 +73,7 @@ All admin routes need a staff JWT and check `canAccessProperty` for the resource
 - `DELETE /api/admin/properties/:id` (super admin; body `{ "confirmName": "<exact property name>" }`) → `{ ok, deletedRooms, deactivatedUsers }`. 409 unless archived; 400 when the name does not match.
 - While archived, every admin write naming the property, one of its rooms, guests or reservations (path or JSON body), uploads and TV pairing return **409** `{ code: "PROPERTY_ARCHIVED" }`. Reads keep working. `GET /api/state` includes `archivedAt` on properties.
 - Device tokens now include a random `jti`.
+
+## Staff scoping (AUD-043, 2026-12-12)
+- `POST /api/admin/users`: `role` must be `super_admin`, `manager` or `receptionist` (400 otherwise). Managers and receptionists need an existing `propertyId` (400 otherwise); super admins are always stored without one. Managers can only create staff for their own property.
+- A non-super-admin account without a property gets empty lists and 403/404 on every property-scoped call.
