@@ -29,7 +29,30 @@
   7. **Visual Seam Remediation:** Replaced hard right-edge background gradient on left TV hero panel with CSS alpha `mask-image` in `TvDisplay.tsx` to eliminate the subtle vertical seam noted at `x ≈ 845px`.
 - **Host-Verified Final Screenshot:** `/Users/mac/.gemini/antigravity/brain/7b4b999e-72bc-45f8-84d5-8bdd044acd4d/browser_evidence/79115004-94d1-4b4f-8ab4-2046d132b48e/final_step_32.png`
 
-### 5. Remaining Unverified / Blocked Environment Items
+### 5. Full Interactive Write-Path Browser E2E Suite (`http://localhost:3102` — 18 / 19 FULL PASS, 0 FAIL, 1 Sandbox Tool Limit)
+- **Batch 1 (10 / 10 PASS — Host-Verified Origin `http://localhost:3102`, Screenshot `final_step_71.png` & `final_step_81.png`):**
+  1. Invalid login rejection (`401`) & Super Admin login (`admin@smarthoteltv.com`).
+  2. Guest registration (`Zara Bello`), overlapping reservation `409 Conflict` rejection, and valid reservation creation (`created`).
+  3. 1920×1080 Welcome Screen, seamless hero fade, & full D-pad Guest Guide (`ArrowDown` / `ArrowRight` / `ArrowDown` / `Escape`).
+  4. Live Birthday Takeover push (`Admin → TV`: `"Happy Birthday, Tunde!"`).
+  5. Tokenized Mobile Guest Concierge (`401` blocked without `?t=`, valid tokenized request submitted & dispatched `pending → in progress → completed`).
+  6. Room Maintenance Mode priority (`"Display Under Maintenance"` suppressing guest PII).
+  7. Checkout & Privacy Purge (TV reverted to Vacant + old guest token immediately rejected with `401`).
+  8. Display Templates (`"Royal Gold"`) & Time-Limited Screen Overrides (`CHECKOUT`, cleared cleanly).
+  9. Zero-Touch Device Pairing (`3DE-33Q`) & Session Revocation (`revoked`).
+  10. Checkout Day Screen pixel-aligned verification (`y = 158px` 0px top-edge offset, 0px checklist badge center delta).
+- **Batch 2 (8 / 9 FULL PASS, 1 Partial — Host-Verified Origin `http://localhost:3102`, Screenshot `final_step_47.png`):**
+  11. Cross-property RBAC isolation verified live for Receptionist (`frontdesk@demoapartments.local`) and Manager (`manager@grandhorizon.local`).
+  12. Real guest portrait file upload (`test-portrait.png` → `/api/media/med-mxk8mvx1-z5xl`) + unauthenticated `GET /api/media/...` returned `401 Unauthorized`.
+  13. Property Settings (`Amenities & Rules`, `TV Guest Guide`, `Plateau State` `9.8965, 8.8583`) & live broadcast to TV (`24° · Now · Plateau State`).
+  14. Stay extension (`4 nights`) & checkout time (`1:00 PM`) live TV update.
+  15. Airbnb sample `.ics` iCal sync (`Guest: Chinedu`, `ical` badge).
+  16. New room creation (`Penthouse 901`, Room `901`) & Vacant TV screen with zero PII.
+  17. Team & Staff RBAC CRUD (`qa-desk@plateau.test` created & removed).
+  18. Multi-tab real-time SSE push (`Admin → open TV tab` updated to `"Welcome, SSELiveGuest"` without reloading).
+  19. Clean reconnect & 1920×1080 render verified (`HTTP 200`, 0 console errors); direct `localStorage` key read blocked only by sandboxed webview tool restriction.
+
+### 6. Remaining Unverified / Blocked Environment Items
 - `REQ-045` (Docker `docker compose up` runtime check): **IMPLEMENTED — NOT VERIFIED** (Docker daemon not run in sandbox)
 - `REQ-009` (Live external MET Norway API) & `REQ-038` (Live external Airbnb/Cloudbeds credentials): **BLOCKED** in sandbox (unit & offline fallbacks verified)
 - `REQ-044` (Physical Smart TV & Mini PC remote/HDMI-CEC hardware): **BLOCKED** (no physical hardware attached)
