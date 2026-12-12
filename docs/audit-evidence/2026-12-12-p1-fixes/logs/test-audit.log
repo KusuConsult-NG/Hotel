@@ -1,0 +1,51 @@
+
+> smart-hotel-tv@1.0.0 test:audit
+> tsx --test --test-reporter=spec tests/audit/*.test.ts
+
+(node:1734) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+▶ Independent audit — HTTP integration
+  ✔ AUTH-1: valid admin login 200, wrong password 401, unauthenticated admin route 401 (59.039261ms)
+  ✔ AUTH-2: receptionist forbidden from manager-only routes (403) (3.074886ms)
+  ✔ ISO-1: property A manager cannot see property B in /api/state, guests, reservations (3.798571ms)
+  ✔ RES-1: overlapping reservation on the same room returns 409 (13.900754ms)
+  ✔ AUD-001: cross-property check-in must be rejected WITHOUT mutating the other tenant (9.06094ms)
+  ✔ AUD-002: manager of property A must not delete property B display templates (4.696935ms)
+  ✔ AUD-003: tenant manager must not be able to drive another tenant's rooms via the PMS webhook (14.188531ms)
+  ✔ AUD-004: unauthenticated GET /api/tv/:roomId must not expose guest PII or the guest token (shipped config) (71.417558ms)
+  ✔ AUD-005: device revocation must stop the room display from receiving data (shipped config) (24.173812ms)
+  ✔ AUD-006: checking in a second reservation into an occupied room must be rejected (9.719364ms)
+  ✔ AUD-007: a checked-out reservation must not be checkable-in again (17.166981ms)
+  ✔ AUD-008: editing a checked-in stay (Room editor) must keep the reservation link so checkout closes it (21.793043ms)
+  ✔ AUD-009: extending a stay must update the reservation so the extended nights cannot be double-booked (18.15805ms)
+  ✔ AUD-010: reservation must reject a guest belonging to a different property (3.811454ms)
+  ✔ AUD-011: reservation dates must be validated as real ISO dates (3.603132ms)
+  ✔ AUD-012: iCal turnover must never show the previous guest's name or occasion to the next guest (25.99338ms)
+  ✔ AUD-013: PMS check-in of a new guest must not inherit the previous guest's occasion/welcome note (23.814029ms)
+  ✔ AUD-014: weather fallback must not be presented as live MET Norway data (3.366798ms)
+  ✔ AUD-015: documented reservation checkout / edit / cancel and guest edit endpoints must exist (20.223322ms)
+  ✔ AUD-016: scheduled occasions / display schedules must be persisted in their relational tables (0.325091ms)
+  ✔ AUD-017: duplicate room numbers within one property must be rejected (2.491324ms)
+  ✔ AUD-018: receptionist must not upload private media tagged to another property's room (12.090325ms)
+  ✔ AUD-019: upload must reject non-image content even with an image MIME header (4.980321ms)
+✔ Independent audit — HTTP integration (812.090965ms)
+(node:1735) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+▶ Independent audit — lifecycle / realtime / restart / production boot
+  ✔ LIFE-1: full lifecycle via HTTP — create → check-in → welcome payload → checkout → vacant, token revoked (105.52189ms)
+  ✔ SSE-1: TV stream receives a live update containing the newly checked-in guest (37.231383ms)
+  ✔ AUD-020: QR payload escaping follows the WIFI: URI scheme AND security type is configurable (0.378679ms)
+  ✔ AUD-021: after the checkout DEADLINE passes, the departed guest must no longer be displayed (6.904ms)
+  ✔ AUD-022: stays with a manual mode override must still be auto-purged after checkout (13.483831ms)
+  ✔ RESTART-1: device token and reservations survive a full process restart (DB reopen) (9.462272ms)
+  ✔ AUD-023: NODE_ENV=production clean boot must not create a login with a public default password (548.124514ms)
+  ✔ AUD-023b: production refuses a published default admin password and a placeholder JWT secret (767.94333ms)
+✔ Independent audit — lifecycle / realtime / restart / production boot (1652.183596ms)
+ℹ tests 31
+ℹ suites 2
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2008.038476

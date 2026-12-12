@@ -8,6 +8,7 @@ import {
   markStaleDevicesOffline,
   nextModeBoundary,
   resolveRoomMode,
+  isPropertyArchived,
 } from './db.js';
 import { syncRoomIcal } from './integrations.js';
 import type { DeviceRecord, ResolvedScreenMode } from './types.js';
@@ -100,7 +101,7 @@ export async function runMaintenanceCycle(
 
   // Sync any room configured with an Airbnb / Booking.com iCal feed
   for (const room of listRooms()) {
-    if (!room.icalUrl) continue;
+    if (!room.icalUrl || isPropertyArchived(room.propertyId)) continue;
     try {
       const res = await syncRoomIcal(room.id, `${actor}:ical`);
       if (res.updated) {

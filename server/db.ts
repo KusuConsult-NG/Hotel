@@ -578,6 +578,7 @@ function rowToProperty(r: Row): Property {
     type: r.type === 'hotel' ? 'hotel' : 'shortlet',
     logoText: String(r.logo_text ?? ''),
     ...(r.logo_url ? { logoUrl: String(r.logo_url) } : {}),
+    ...(r.archived_at ? { archivedAt: String(r.archived_at), archivedBy: String(r.archived_by ?? '') } : {}),
     latitude: Number(r.latitude ?? 0),
     longitude: Number(r.longitude ?? 0),
     timezone: String(r.timezone ?? 'Africa/Lagos'),
@@ -746,6 +747,7 @@ export function validatePropertyPatch(patch: Partial<Property>): void {
 export function updateProperty(propertyId: string, patch: Partial<Property>): Property | null {
   const current = getPropertyById(propertyId);
   if (!current) return null;
+  assertPropertyActive(propertyId);
   validatePropertyPatch(patch);
   const { id: _ignored, ...safePatch } = patch;
   const updated: Property = { ...current, ...safePatch, id: propertyId };
@@ -757,6 +759,115 @@ export function updateProperty(propertyId: string, patch: Partial<Property>): Pr
     syncNormalizedPropertyTables(updated);
     return getPropertyById(propertyId)!;
   });
+}
+
+// ---------- PROPERTY LIFECYCLE (REQ-023) ----------
+
+export function isPropertyArchived(propertyId: string): boolean {
+  const row = getDb().prepare('SELECT archived_at FROM properties WHERE id = ?').get(propertyId) as Row | undefined;
+  return Boolean(row?.archived_at);
+}
+
+/** Archived properties are read-only; throws ConflictError for any write. */
+export function assertPropertyActive(propertyId: string): void {
+  if (isPropertyArchived(propertyId)) {
+    throw new ConflictError('This property is archived and read-only. Restore it first.');
+  }
+}
+
+function openPropertyActivity(propertyId: string): { openReservations: number; residentRooms: number } {
+  const db = getDb();
+  const open = db
+    .prepare(`SELECT COUNT(*) AS c FROM reservations WHERE property_id = ? AND status IN ('created', 'checked_in')`)
+    .get(propertyId) as { c: number };
+  const resident = listRooms(propertyId).filter((r) => r.stay && r.stay.status === 'active').length;
+  return { openReservations: Number(open.c), residentRooms: resident };
+}
+
+/**
+ * Archive a property: refused while any guest is in residence or any reservation is open.
+ * Revokes every TV in the property (they return to pairing) and blocks further writes.
+ */
+export function archiveProperty(propertyId: string, actor = 'system'): { property: Property; roomIds: string[] } | null {
+  const property = getPropertyById(propertyId);
+  if (!property) return null;
+  if (property.archivedAt) throw new ConflictError('Property is already archived');
+  const { openReservations, residentRooms } = openPropertyActivity(propertyId);
+  if (residentRooms > 0 || openReservations > 0) {
+    throw new ConflictError(
+      `Property has ${residentRooms} occupied room(s) and ${openReservations} open reservation(s). Check out or cancel them first.`
+    );
+  }
+  const roomIds = listRooms(propertyId).map((r) => r.id);
+  const now = new Date().toISOString();
+  inTransaction(() => {
+    const db = getDb();
+    db.prepare('UPDATE properties SET archived_at = ?, archived_by = ?, updated_at = ? WHERE id = ?').run(now, actor, now, propertyId);
+    db.prepare(`UPDATE devices SET status = 'revoked' WHERE property_id = ?`).run(propertyId);
+    db.prepare(
+      `UPDATE device_sessions SET revoked_at = ? WHERE revoked_at IS NULL AND room_id IN (SELECT id FROM rooms WHERE property_id = ?)`
+    ).run(now, propertyId);
+    db.prepare(`DELETE FROM screen_overrides WHERE room_id IN (SELECT id FROM rooms WHERE property_id = ?)`).run(propertyId);
+  });
+  logAudit({ actor, action: 'ARCHIVE_PROPERTY', propertyId, details: `Archived ${property.name}; ${roomIds.length} room display(s) revoked` });
+  return { property: getPropertyById(propertyId)!, roomIds };
+}
+
+export function restoreProperty(propertyId: string, actor = 'system'): Property | null {
+  const property = getPropertyById(propertyId);
+  if (!property) return null;
+  if (!property.archivedAt) throw new ConflictError('Property is not archived');
+  getDb()
+    .prepare('UPDATE properties SET archived_at = NULL, archived_by = NULL, updated_at = ? WHERE id = ?')
+    .run(new Date().toISOString(), propertyId);
+  logAudit({ actor, action: 'RESTORE_PROPERTY', propertyId, details: `Restored ${property.name}; displays must be paired again` });
+  return getPropertyById(propertyId);
+}
+
+/**
+ * Permanently delete an archived property and everything that belongs to it: rooms,
+ * devices, guests (PII), reservations, media files, schedules, templates, secrets,
+ * service requests and analytics. Staff accounts scoped to it are deactivated.
+ * Audit log entries are kept (retention policy: AUD-042 / DEC-014).
+ */
+export function deletePropertyPermanently(
+  propertyId: string,
+  confirmName: string,
+  actor = 'system'
+): { property: Property; roomIds: string[]; deactivatedUsers: number } | null {
+  const property = getPropertyById(propertyId);
+  if (!property) return null;
+  if (!property.archivedAt) throw new ConflictError('Archive the property before deleting it permanently');
+  if (String(confirmName ?? '').trim() !== property.name.trim()) {
+    throw new ValidationError('Type the property name exactly to confirm permanent deletion');
+  }
+  const db = getDb();
+  const roomIds = listRooms(propertyId).map((r) => r.id);
+  const assets = db
+    .prepare(
+      `SELECT id FROM media_assets WHERE property_id = ? OR room_id IN (SELECT id FROM rooms WHERE property_id = ?)`
+    )
+    .all(propertyId, propertyId) as Array<{ id: string }>;
+  for (const a of assets) deleteMediaAssetFile(a.id);
+  let deactivatedUsers = 0;
+  inTransaction(() => {
+    db.prepare(
+      `DELETE FROM media_assets WHERE property_id = ? OR room_id IN (SELECT id FROM rooms WHERE property_id = ?)`
+    ).run(propertyId, propertyId);
+    db.prepare('DELETE FROM service_requests WHERE property_id = ?').run(propertyId);
+    db.prepare('DELETE FROM analytics_events WHERE property_id = ?').run(propertyId);
+    deactivatedUsers = Number(
+      db.prepare(`UPDATE users SET is_active = 0 WHERE property_id = ? AND role != 'super_admin'`).run(propertyId).changes
+    );
+    db.prepare('DELETE FROM properties WHERE id = ?').run(propertyId);
+  });
+  logAudit({
+    actor,
+    action: 'DELETE_PROPERTY',
+    propertyId,
+    details: `Permanently deleted ${property.name}: ${roomIds.length} room(s), ${assets.length} media file(s); ${deactivatedUsers} staff account(s) deactivated`,
+  });
+  return { property, roomIds, deactivatedUsers };
 }
 
 export function addProperty(input: {
@@ -1058,6 +1169,8 @@ export function insertRoomRecord(room: Room): Room {
 }
 
 export function saveRoom(room: Room): Room {
+  // Archived properties accept no new stays; clearing a room is still allowed.
+  if (room.stay) assertPropertyActive(room.propertyId);
   return inTransaction(() => {
     getDb()
       .prepare(`UPDATE rooms SET updated_at = ?, ${ROOM_COLUMNS.map(([c]) => `${c} = ?`).join(', ')} WHERE id = ?`)
@@ -1087,6 +1200,7 @@ function cleanRoomField(value: unknown, label: string, max = 80): string {
 export function addRoom(propertyId: string, name: string, roomNumber: string): Room | null {
   const prop = getPropertyById(propertyId);
   if (!prop) return null;
+  assertPropertyActive(propertyId);
   const cleanName = cleanRoomField(name, 'Room name');
   const cleanNumber = cleanRoomField(roomNumber, 'Room number', 20);
   // AUD-017: room numbers are unique per property (also enforced by a unique index).
@@ -1181,6 +1295,7 @@ export function createGuest(input: {
   phone?: string;
   photoAssetId?: string;
 }): Guest {
+  assertPropertyActive(input.propertyId);
   const db = getDb();
   const now = new Date().toISOString();
   const guest: Guest = {
@@ -1387,6 +1502,7 @@ export function createReservation(input: {
   guestToken?: string;
   status?: 'created' | 'checked_in';
 }): Reservation {
+  assertPropertyActive(input.propertyId);
   assertValidStayDates(input.checkInDate, input.checkOutDate, input.checkoutTime);
   if (hasConflictingReservation(input.roomId, input.checkInDate, input.checkOutDate)) {
     throw new ConflictError(
@@ -1836,6 +1952,7 @@ export function registerDeviceSession(input: {
   platform: 'smart-tv' | 'mini-pc' | 'browser';
   rawToken: string;
 }): DeviceRecord {
+  assertPropertyActive(input.propertyId);
   const db = getDb();
   const now = new Date().toISOString();
   const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();

@@ -1,0 +1,21 @@
+{"check":"OCCASION-SCHEDULE-LIVE","startAt":"2026-12-12T14:02:03.930Z","h1_before":"Welcome, Tunde","h1_12s_after_start":"Welcome, Tunde","serverResolvedModeNow":"occasion","pass":false}
+node:internal/errors:983
+  const err = new Error(message);
+              ^
+
+Error: Command failed: pkill -f 'server/index.ts'
+    at genericNodeError (node:internal/errors:983:15)
+    at wrappedFn (node:internal/errors:537:14)
+    at checkExecSyncError (node:child_process:916:11)
+    at execSync (node:child_process:988:15)
+    at file://<scratch>/e2e/sched-reconnect.mjs:23:1 {
+  status: null,
+  signal: 'SIGTERM',
+  output: [ null, Buffer(0) [Uint8Array] [], Buffer(0) [Uint8Array] [] ],
+  pid: 2370,
+  stdout: Buffer(0) [Uint8Array] [],
+  stderr: Buffer(0) [Uint8Array] []
+}
+
+Node.js v22.23.5
+{"check":"SSE-RECONNECT-AFTER-RESTART","killedPids":["2419","2430"],"indicatorWhileDown":"Offline Cache Mode","h1WhileDown":"Welcome, Tunde","receivedUpdateAfterRestart":true,"pass":true}

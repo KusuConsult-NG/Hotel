@@ -1,0 +1,7 @@
+{"id":"P2-TV-LOCAL-IMAGES","pass":true,"detail":"hero={\"src\":\"/backgrounds/welcome-suite.svg\",\"loaded\":true} externalImageRequests=[] externalNonImageHosts=[\"fonts.googleapis.com\",\"fonts.gstatic.com\"]"}
+{"id":"P2-TV-HERO-FALLBACK","pass":true,"detail":"fallback=true heroImgPresent=false"}
+{"id":"P2-TV-NO-TOKEN-URLS","pass":true,"detail":"requests=11 leaking=[] stream=http://localhost:3211/api/tv/dev-apartments-p2-71ni-1-1pi/stream?platform=smart-tv&ticket=… heartbeat=true"}
+{"id":"P2-TV-PORTRAIT-SIGNED","pass":true,"detail":"h1=Happy Birthday, Portrait src=/api/media/med-mxkp75mn-im4e?exp=1797140275&sig=… loaded=true"}
+{"id":"P2-ADMIN-FLEET-OFFLINE","pass":true,"detail":"api=offline after 25081 ms; badge offline=offline → after TV opened=online"}
+{"id":"P2-ADMIN-GUEST-PROFILE-UI","pass":true,"detail":"photo=true (src=/api/media/med-mxkp80rl-4q4g?exp=1797097715&sig=…) edit=true deleted=true rowGone=true pageErrors=[]"}
+{"id":"P2-ADMIN-NO-TOKEN-URLS","pass":true,"detail":"requests=51 leaking=0 stream=/api/admin/stream?ticket=…"}

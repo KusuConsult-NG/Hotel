@@ -1,0 +1,26 @@
+{"id":"TV-UNPAIRED-REDIRECT","pass":true,"detail":"url=http://localhost:3211/pair anonymous /api/tv status=401"}
+{"id":"TV-ADMIN-PREVIEW","pass":true,"detail":"h1=\"Welcome, Tunde\" localStorage keys=[]"}
+{"id":"TV-WELCOME-RENDER","pass":true,"detail":"h1=\"Welcome, Tunde\""}
+{"id":"TV-NIGHTS","pass":true,"detail":"expected \"2 night(s)\" for 2026-12-12→2026-12-14"}
+{"id":"TV-WIFI-QR-DECODE","pass":true,"detail":"decoded=\"WIFI:T:WPA;S:DemoApartments_5G;P:dev-wifi-password;;\" expected=\"WIFI:T:WPA;S:DemoApartments_5G;P:dev-wifi-password;;\""}
+{"id":"TV-WEATHER-PROVENANCE","pass":true,"detail":"api status=unavailable card status=unavailable text=\"Weather unavailablePlateau State\""}
+{"id":"TV-WELCOME-LAYOUT","pass":true,"detail":"{\"overflow\":false,\"clipped\":[]}"}
+{"id":"TV-WELCOME-IMAGES","pass":true,"detail":"[{\"src\":\"http://localhost:3211/backgrounds/welcome-suite.svg\",\"ok\":true}]"}
+{"id":"TV-WELCOME-CONSOLE","pass":true,"detail":"errors=[] failedRequests=0"}
+{"id":"TV-DPAD-GUIDE","pass":true,"detail":"{\"opened\":true,\"focusedTab1\":\"All Guides\",\"focusedTab2\":\"In-Room\",\"itemFocused\":1,\"closedOnEscape\":true}"}
+{"id":"TV-BACK-KEY","pass":true,"detail":"Backspace closes guide"}
+{"id":"TV-INACTIVITY-AUTORETURN","pass":true,"detail":"guide still open after 130 s of no input = false"}
+{"id":"TV-RENDER-mini-duplex-2","pass":true,"detail":"h1=\"Happy Birthday, Amaka\" overflow=false clipped=[] imgs=[{\"src\":\"http://localhost:3211/backgrounds/occasion-celebration.svg\",\"ok\":true}] errors=0"}
+{"id":"TV-RENDER-dev-apartments-co-32977-ed1","pass":true,"detail":"h1=\"Checkout today by 11:59 PM\" overflow=false clipped=[] imgs=[{\"src\":\"http://localhost:3211/backgrounds/checkout-morning.svg\",\"ok\":true}] errors=0"}
+{"id":"TV-RENDER-exec-suite-402","pass":true,"detail":"h1=\"Welcome, Dr. Bello\" overflow=false clipped=[] imgs=[{\"src\":\"http://localhost:3211/backgrounds/hotel-lobby.svg\",\"ok\":true}] errors=0"}
+{"id":"TV-VACANT-NO-STAY","pass":true,"detail":"{\"stay\":null,\"conciergePath\":null}"}
+{"id":"TV-VACANT","pass":true,"detail":"h1=\"Welcome to Demo Serviced Apartments\""}
+{"id":"TV-MAINTENANCE-LIVE-SSE","pass":true,"detail":"maintenance toggled from admin API; TV updated without reload"}
+{"id":"TV-PAIRING-FLOW","pass":true,"detail":"{\"code\":\"R9S-F57\",\"claim\":200,\"navigated\":true,\"tokenStored\":true}"}
+{"id":"TV-REVOKE-RETURNS-TO-PAIR","pass":true,"detail":"url=http://localhost:3211/pair"}
+{"id":"TV-OFFLINE-EXPIRED-SUPPRESS","pass":true,"detail":"offline cached TV next day after 2026-12-14: guest \"Tunde\" visible=false"}
+{"id":"TV-OFFLINE-CHECKOUT-TRANSITION","pass":true,"detail":"offline at 21:00 on checkout day (deadline 2026-12-14T10:00:00.000Z): h1=\"Welcome to Demo Serviced Apartments\" guest visible=false"}
+{"id":"ADMIN-LOGIN-PREFILL","pass":true,"detail":"login form pre-filled with  / (empty)"}
+{"id":"ADMIN-TABS-NO-ERRORS","pass":true,"detail":"tabs visited=Guests,Templates,Requests,Fleet,Team errors=[]"}
+
+E2E SUMMARY: 24/24 passed

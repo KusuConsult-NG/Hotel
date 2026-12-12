@@ -84,6 +84,8 @@ export interface DeviceTokenPayload {
   roomId: string;
   type: 'device';
   exp: number;
+  /** Random id so two pairings of one room in the same second never share a token. */
+  jti?: string;
 }
 
 /** Short-lived, read-only token that lets an authorized admin preview one room's TV screen. */
@@ -144,6 +146,7 @@ export function issueDeviceToken(roomId: string): string {
     roomId,
     type: 'device',
     exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 365, // 1 year
+    jti: crypto.randomBytes(12).toString('base64url'),
   };
   return signJwt(payload);
 }

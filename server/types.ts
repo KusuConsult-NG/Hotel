@@ -68,6 +68,9 @@ export interface Property {
   houseRules: HouseRuleItem[];
   quietHours: string;
   guestGuide: GuestGuideItem[];
+  /** Set when the property is archived (REQ-023); archived properties are read-only. */
+  archivedAt?: string;
+  archivedBy?: string;
 }
 
 export interface OccasionConfig {

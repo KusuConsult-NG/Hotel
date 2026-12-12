@@ -1,0 +1,2 @@
+open at t=0: true
+open at t=126s (real time, no input): true

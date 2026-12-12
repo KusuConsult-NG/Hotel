@@ -506,6 +506,42 @@ export async function createPropertyApi(input: {
   return (await res.json()) as Property;
 }
 
+async function propertyLifecycle(url: string, init: RequestInit, fallback: string): Promise<unknown> {
+  const res = await authedFetch(url, init);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || fallback);
+  }
+  return res.json();
+}
+
+export async function archivePropertyApi(propertyId: string): Promise<Property> {
+  return (await propertyLifecycle(
+    `/api/admin/properties/${encodeURIComponent(propertyId)}/archive`,
+    { method: 'POST' },
+    'Failed to archive property'
+  )) as Property;
+}
+
+export async function restorePropertyApi(propertyId: string): Promise<Property> {
+  return (await propertyLifecycle(
+    `/api/admin/properties/${encodeURIComponent(propertyId)}/restore`,
+    { method: 'POST' },
+    'Failed to restore property'
+  )) as Property;
+}
+
+export async function deletePropertyApi(
+  propertyId: string,
+  confirmName: string
+): Promise<{ ok: true; deletedRooms: number; deactivatedUsers: number }> {
+  return (await propertyLifecycle(
+    `/api/admin/properties/${encodeURIComponent(propertyId)}`,
+    { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmName }) },
+    'Failed to delete property'
+  )) as { ok: true; deletedRooms: number; deactivatedUsers: number };
+}
+
 export async function createRoomApi(input: {
   propertyId: string;
   name: string;

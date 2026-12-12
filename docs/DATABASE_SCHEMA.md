@@ -45,3 +45,6 @@ Resolved by migration 004 (below): `data_json` no longer exists.
 - `CREATE UNIQUE INDEX ux_reservations_one_checked_in ON reservations(room_id) WHERE status='checked_in'` (after de-duplication).
 - `special_occasions` gains `image_url`, `requested_start_at`, `requested_end_at`; enabled legacy occasions backfilled (`occ-mig-`).
 - `data_json` dropped from `properties` and `rooms`. The TV stay is derived: checked-in reservation + guest + active occasion.
+
+## Migration 005 — property archive (2026-12-12)
+`db/migrations/005_property_archive.sql`: `properties.archived_at`, `properties.archived_by`, index on `archived_at`. Permanent deletion relies on the existing `ON DELETE CASCADE` foreign keys; `media_assets`, `service_requests` and `analytics_events` rows (no cascade) and media files are removed explicitly. `audit_logs` are kept.

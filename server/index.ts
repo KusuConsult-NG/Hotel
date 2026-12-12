@@ -30,6 +30,10 @@ import {
   deleteDisplaySchedule,
   deleteGuest,
   deleteRoom,
+  archiveProperty,
+  restoreProperty,
+  deletePropertyPermanently,
+  isPropertyArchived,
   effectiveWifiSecurity,
   getDisplayScheduleById,
   getModeTimeline,
@@ -186,6 +190,47 @@ export function createApp() {
 
   // Initialize SQLite database & migrations
   getDb();
+
+  // REQ-023: archived properties are read-only. Applies to authenticated admin writes that
+  // name a property or room (path or JSON body); archive/restore/delete themselves are exempt.
+  // Unauthenticated or out-of-scope callers fall through to the route's own 401/403/404.
+  function archivedWriteTarget(req: express.Request): string | null {
+    if (!['POST', 'PUT', 'PATCH'].includes(req.method)) return null;
+    if (!req.path.startsWith('/api/admin/')) return null;
+    if (/\/(archive|restore)$/.test(req.path)) return null;
+    const user = verifyUserToken(bearerToken(req));
+    if (!user) return null;
+    const propertyIds = new Set<string>();
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const params = req.params as Record<string, string | undefined>;
+    for (const pid of [params.propertyId, typeof body.propertyId === 'string' ? body.propertyId : undefined]) {
+      if (pid) propertyIds.add(pid);
+    }
+    for (const rid of [params.roomId, typeof body.roomId === 'string' ? body.roomId : undefined]) {
+      const room = rid ? getRoomById(rid) : null;
+      if (room) propertyIds.add(room.propertyId);
+    }
+    const guest = params.guestId ? getGuestById(params.guestId) : null;
+    if (guest) propertyIds.add(guest.propertyId);
+    const reservation = params.reservationId ? getReservationById(params.reservationId) : null;
+    if (reservation) propertyIds.add(reservation.propertyId);
+    for (const pid of propertyIds) {
+      if (canAccessProperty({ user } as AuthedRequest, pid) && isPropertyArchived(pid)) return pid;
+    }
+    return null;
+  }
+  const rejectArchivedWrites = (req: express.Request, res: Response, next: express.NextFunction) => {
+    if (archivedWriteTarget(req)) {
+      res.status(409).json({ error: 'This property is archived and read-only. Restore it first.', code: 'PROPERTY_ARCHIVED' });
+      return;
+    }
+    next();
+  };
+  app.use(rejectArchivedWrites);
+  app.param('propertyId', (req, res, next) => rejectArchivedWrites(req, res, next));
+  app.param('roomId', (req, res, next) => rejectArchivedWrites(req, res, next));
+  app.param('guestId', (req, res, next) => rejectArchivedWrites(req, res, next));
+  app.param('reservationId', (req, res, next) => rejectArchivedWrites(req, res, next));
 
   const storage = multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
@@ -1682,6 +1727,62 @@ export function createApp() {
     }
   );
 
+  // REQ-023: property lifecycle — super admins only.
+  function closeRoomStreams(roomIds: string[], reason: string) {
+    for (const roomId of roomIds) {
+      for (const client of roomClients.get(roomId) ?? []) {
+        sendSseEvent(client, 'revoke', { reason, roomId });
+        client.end();
+      }
+      roomClients.delete(roomId);
+    }
+  }
+
+  app.post('/api/admin/properties/:propertyId/archive', requireAuth(['super_admin']), (req: AuthedRequest, res) => {
+    try {
+      const result = archiveProperty(req.params.propertyId, req.user!.email);
+      if (!result) {
+        res.status(404).json({ error: 'Property not found' });
+        return;
+      }
+      closeRoomStreams(result.roomIds, 'property_archived');
+      res.json(result.property);
+    } catch (err) {
+      sendError(res, err, 'Property archive failed');
+    }
+  });
+
+  app.post('/api/admin/properties/:propertyId/restore', requireAuth(['super_admin']), (req: AuthedRequest, res) => {
+    try {
+      const restored = restoreProperty(req.params.propertyId, req.user!.email);
+      if (!restored) {
+        res.status(404).json({ error: 'Property not found' });
+        return;
+      }
+      res.json(restored);
+    } catch (err) {
+      sendError(res, err, 'Property restore failed');
+    }
+  });
+
+  app.delete('/api/admin/properties/:propertyId', requireAuth(['super_admin']), (req: AuthedRequest, res) => {
+    try {
+      const result = deletePropertyPermanently(
+        req.params.propertyId,
+        String(req.body?.confirmName ?? ''),
+        req.user!.email
+      );
+      if (!result) {
+        res.status(404).json({ error: 'Property not found' });
+        return;
+      }
+      closeRoomStreams(result.roomIds, 'property_deleted');
+      res.json({ ok: true, deletedRooms: result.roomIds.length, deactivatedUsers: result.deactivatedUsers });
+    } catch (err) {
+      sendError(res, err, 'Property deletion failed');
+    }
+  });
+
   app.post('/api/admin/rooms', requireAuth(['super_admin', 'manager']), (req: AuthedRequest, res) => {
     const { propertyId, name, roomNumber } = req.body || {};
     if (!propertyId || !name || !roomNumber) {
@@ -1920,6 +2021,10 @@ export function createApp() {
       const propertyId = room?.propertyId || requestedPropertyId || req.user?.propertyId || null;
       if (propertyId && (!getPropertyById(propertyId) || !canAccessProperty(req, propertyId))) {
         rejectUpload(404, 'Property not found or unauthorized');
+        return;
+      }
+      if (propertyId && isPropertyArchived(propertyId)) {
+        rejectUpload(409, 'This property is archived and read-only. Restore it first.');
         return;
       }
 

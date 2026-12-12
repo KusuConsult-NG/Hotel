@@ -303,3 +303,16 @@ Plan items 15–19 were addressed. Evidence: `docs/audit-evidence/2026-12-12-p2-
 Gates: typecheck exit 0, `npm test` 56/56, `npm run test:audit` 31/31, build exit 0, `npm audit` 0. Matrix after P2: **34/45 VERIFIED (75.6 %)**, 4 IMPLEMENTED — NOT VERIFIED (REQ-002, 020, 022, 031), 2 FAILED (REQ-015 AUD-037, REQ-023 property delete/archive), 5 BLOCKED.
 
 Residual URL credentials (documented, not regressions): the dashboard preview iframe still loads `/tv/:id?preview=<15-min token>` (the TV page moves it into a header); the concierge QR code is a capability link `/guest/:id?t=…` (stripped from the address bar on load). P3 items, AUD-036/037/038/040/041 and the AUD-042 retention decision remain open; **the application is not complete.**
+
+## 10. Remaining FAILED requirements fixed (2026-12-12)
+
+Evidence: `docs/audit-evidence/2026-12-12-final-fixes/`; results in `docs/TEST_RESULTS.md`.
+
+| Item | Defect | Change | Re-verification |
+| :--- | :--- | :--- | :--- |
+| REQ-015 | AUD-037 | OK/Enter opens the focused guide card in a detail view; Back/OK/▲ return to the grid before Back closes the guide; ▲/▼ move by row and the focused card scrolls into view. App tiles launch only through the Android bridge; without it the guest gets a cast hint — no `window.open`, so a Mini PC kiosk never leaves the TV page | `FINAL-TV-GUIDE-ENTER-DETAIL`, `-APP-NO-POPUP`, `-ANDROID-BRIDGE` (stub); source guard in `tests/remaining_failures.test.ts` |
+| REQ-023 | Property delete/archive missing | Migration 005 (`archived_at`, `archived_by`). `POST /api/admin/properties/:id/archive` and `/restore`, `DELETE /api/admin/properties/:id` (super admin). Archive needs no residents and no open reservations, revokes all TVs, makes the property read-only (route guard + DB guard, iCal sync skipped). Delete needs archive + the typed name, removes all property data and media files, deactivates its staff; audit log kept (AUD-042) | R23-a…e; `FINAL-ADMIN-PROPERTY-ARCHIVE-UI`, `-RESTORE-UI`, `-DELETE-UI` |
+
+Also fixed: device tokens could collide when one room was paired twice within a second (random `jti`).
+
+Gates: typecheck exit 0, `npm test` 62/62, `npm run test:audit` 31/31, build exit 0, `npm audit` 0; browser suites final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass. Matrix: **36/45 VERIFIED (80.0 %)**, 4 IMPLEMENTED — NOT VERIFIED (REQ-002, 020, 022, 031), **0 FAILED**, 5 BLOCKED. **The application is not complete**: the four unverified requirements need evidence (REQ-020 also needs the AUD-042 retention decision) and the five blocked ones need hardware, network, credentials or the reference video.

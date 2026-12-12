@@ -66,3 +66,10 @@ All admin routes need a staff JWT and check `canAccessProperty` for the resource
 - `GET /api/media/:id?exp=&sig=` — HMAC-signed media URL (TV payload: 12 h). Header credentials still accepted. `Referrer-Policy: no-referrer`.
 - `GET /api/admin/media/:assetId/signed-url` (Bearer, scope-checked; 404 outside the tenant) → `{ url, expiresAt }` (10 min).
 - Uploads (`/api/admin/upload`, `/api/admin/guests/:id/photo`): re-encoded; response `mimeType` may differ (GIF → PNG). Undecodable images: 400.
+
+## Property lifecycle (REQ-023, 2026-12-12)
+- `POST /api/admin/properties/:id/archive` (super admin) → property with `archivedAt`, `archivedBy`. 409 while any room has a resident guest or any reservation is `created`/`checked_in`. Revokes all devices; open TV streams get `revoke` (`property_archived`).
+- `POST /api/admin/properties/:id/restore` (super admin). TVs stay unpaired.
+- `DELETE /api/admin/properties/:id` (super admin; body `{ "confirmName": "<exact property name>" }`) → `{ ok, deletedRooms, deactivatedUsers }`. 409 unless archived; 400 when the name does not match.
+- While archived, every admin write naming the property, one of its rooms, guests or reservations (path or JSON body), uploads and TV pairing return **409** `{ code: "PROPERTY_ARCHIVED" }`. Reads keep working. `GET /api/state` includes `archivedAt` on properties.
+- Device tokens now include a random `jti`.

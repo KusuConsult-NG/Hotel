@@ -164,3 +164,36 @@ P2 browser checks (Chromium, 1920×1080):
 - `P2-ADMIN-NO-TOKEN-URLS` — 51 admin requests, 0 with a token in the URL; admin stream uses a ticket.
 
 Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video. Still **FAILED**: REQ-015 (AUD-037), REQ-023 (property delete/archive).
+
+## Remaining FAILED requirements — REQ-015 (AUD-037) and REQ-023 (2026-12-12)
+Evidence: `docs/audit-evidence/2026-12-12-final-fixes/` (`logs/`, `screenshots/final-01…final-07`, `screenshots/final-e2e-results.json`).
+
+| Gate | Command | Result |
+| :--- | :--- | :--- |
+| Typecheck | `npm run typecheck` | exit 0 |
+| Unit / integration | `npm test` | **62/62 pass** (56 earlier + 6 new in `tests/remaining_failures.test.ts`) |
+| Audit regression suite | `npm run test:audit` | 31/31 pass |
+| Production build | `npm run build` | exit 0 |
+| Dependency audit | `npm audit` | 0 vulnerabilities |
+| Final browser E2E | `node tests/e2e/final-e2e.mjs` | **6/6 pass** (`logs/final-e2e.log`) |
+| Regression browser suites (same build) | audit / P1 / P2 / admin flows / SSE reconnect | 24/24, 7/7, 7/7, 2/2, pass |
+
+New unit/integration tests (`tests/remaining_failures.test.ts`):
+- R23-a: migration 005 adds `archived_at` / `archived_by`.
+- R23-b: archive is super-admin only (manager/receptionist 403, anonymous 401); refused (409) with a future reservation and with a checked-in guest; allowed after checkout; archiving twice is 409.
+- R23-c: archiving revokes the property's devices (token 401) and sends `revoke` (`property_archived`) on the open stream. Every write path returns 409 `PROPERTY_ARCHIVED`: room create/rename/stay, property settings, guest create/edit, reservation create, schedules, PMS secret rotation, TV pairing, uploads; the DB layer refuses the same writes. Reads still work. Another tenant's manager gets 403 (no archive-state leak); other properties stay editable.
+- R23-d: restore re-enables writes; old TV tokens stay revoked; the room can be paired again; archive/restore audited. Archived properties accept no new staff accounts.
+- R23-e: permanent delete is refused unless archived and needs the exact name (400 otherwise); it removes rooms, guests, reservations, devices/sessions, occasions, schedules, list tables, Wi-Fi configs, integration secrets, service requests, analytics and media rows **and files**; the property's staff can no longer log in; `DELETE_PROPERTY` is audited; another property is untouched.
+- AUD-037 guard: no TV client code calls `window.open` or links with `target="_blank"`.
+
+Defect found and fixed while testing: two pairings of the same room within one second produced the same device token (500 `UNIQUE constraint failed: device_sessions.token_hash`). Device tokens now carry a random `jti` (covered by R23-d, which pairs the same room twice in quick succession).
+
+Browser checks (Chromium; TV 1920×1080, admin 1600×1000):
+- `FINAL-TV-GUIDE-ENTER-DETAIL` — ▼ opens the guide; ▼ focuses card 1, ▼ moves a row to card 3; OK opens "Guide card 3" in a detail view; Back returns to the grid with card 3 still focused; Back again closes the guide. No page errors.
+- `FINAL-TV-GUIDE-APP-NO-POPUP` — OK on Netflix (no Android bridge): no new window, URL unchanged, cast hint shown.
+- `FINAL-TV-GUIDE-ANDROID-BRIDGE` — with a stubbed `window.AndroidBridge`, OK on Netflix calls `launchApp('com.netflix.ninja')`. The stub proves only the web side; launching on a real Android TV is **BLOCKED** (no hardware).
+- `FINAL-ADMIN-PROPERTY-ARCHIVE-UI` — Archive (confirm dialog) shows the Archived badge and read-only banner, hides Add Room and Stay / Occasion, removes the property's rooms from the pairing list; its paired TV went back to `/pair`.
+- `FINAL-ADMIN-PROPERTY-RESTORE-UI` — Restore removes the banner and brings back Add Room.
+- `FINAL-ADMIN-PROPERTY-DELETE-UI` — Delete stays disabled for an empty or wrong name, enables on the exact name; afterwards the property is gone from the dashboard and the API, and its old TV token gets 401.
+
+Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware (incl. physical remote and app launch), reference video. Still **IMPLEMENTED — NOT VERIFIED**: REQ-002, 020, 022, 031.
