@@ -24,34 +24,34 @@ function WeatherIcon({
 
 export function WeatherCard({ weather }: { weather: WeatherForecast }) {
   return (
-    <div className="rounded-2xl border border-white/15 bg-black/30 p-4 backdrop-blur-xl shadow-2xl">
+    <div className="w-full rounded-2xl border border-white/15 bg-black/30 p-5 backdrop-blur-xl shadow-2xl">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <WeatherIcon condition={weather.condition} className="h-7 w-7" />
-          <span className="text-3xl font-light tracking-tight text-white">
+          <WeatherIcon condition={weather.condition} className="h-8 w-8" />
+          <span className="text-4xl font-light tracking-tight text-white">
             {weather.currentTemp}°
           </span>
         </div>
         <div className="text-right">
-          <p className="text-xs font-medium text-white/85">Now · {weather.locationLabel}</p>
+          <p className="text-sm font-medium text-white/90">Now · {weather.locationLabel}</p>
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-3">
+      <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-white/10 pt-3.5">
         {weather.days.map((day) => (
           <div key={day.label} className="flex flex-col items-center text-center">
-            <span className="text-[11px] font-medium text-white/70">{day.label}</span>
-            <WeatherIcon condition={day.condition} className="my-1.5 h-5 w-5" />
-            <div className="text-xs">
+            <span className="text-xs font-medium text-white/80">{day.label}</span>
+            <WeatherIcon condition={day.condition} className="my-1.5 h-6 w-6" />
+            <div className="text-sm">
               <span className="font-semibold text-white">{day.high}°</span>{' '}
-              <span className="text-white/55">{day.low}°</span>
+              <span className="text-white/65">{day.low}°</span>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="mt-2 flex justify-end">
-        <span className="text-[10px] tracking-wide text-white/45">{weather.provider}</span>
+      <div className="mt-2.5 flex justify-end">
+        <span className="text-xs tracking-wide text-white/55">{weather.provider}</span>
       </div>
     </div>
   );

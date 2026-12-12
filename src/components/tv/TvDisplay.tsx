@@ -396,17 +396,17 @@ export function TvDisplay() {
                 </p>
 
                 {/* Before You Leave Checklist Card */}
-                <div className="mt-6 rounded-2xl border border-white/20 bg-white/[0.08] p-5 backdrop-blur-xl">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-200/90">
+                <div className="mt-6 rounded-2xl border border-white/20 bg-white/[0.08] p-6 backdrop-blur-xl">
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200/95">
                     Before you leave
                   </p>
-                  <ol className="mt-3.5 space-y-3">
+                  <ol className="mt-4 space-y-3.5">
                     {property.checkoutChecklist.map((step, idx) => (
-                      <li key={idx} className="flex items-start gap-3 text-sm text-white/90">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-300/90 text-xs font-bold text-neutral-950">
+                      <li key={idx} className="flex items-start gap-3.5 text-base text-white/95">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-300/95 text-xs font-bold text-neutral-950">
                           {idx + 1}
                         </span>
-                        <span className="pt-0.5 leading-snug">{step}</span>
+                        <span className="leading-snug">{step}</span>
                       </li>
                     ))}
                   </ol>
@@ -432,23 +432,23 @@ export function TvDisplay() {
                 {stay && resolvedMode !== 'vacant' && (
                   <div className="mt-6 grid grid-cols-12 items-center rounded-2xl border border-white/20 bg-white/[0.1] px-5 py-4 backdrop-blur-xl">
                     <div className="col-span-7 flex items-center gap-3.5 border-r border-white/15 pr-4">
-                      <Calendar className="h-5 w-5 shrink-0 text-white/80" />
+                      <Calendar className="h-5 w-5 shrink-0 text-white/85" />
                       <div>
-                        <p className="text-[11px] font-medium text-white/65">Your stay</p>
-                        <p className="text-sm font-semibold text-white lg:text-base">
+                        <p className="text-xs font-medium text-white/70">Your stay</p>
+                        <p className="text-base font-semibold text-white">
                           {formatShortDate(stay.checkIn)} → {formatShortDate(stay.checkOut)}
                         </p>
-                        <p className="text-[11px] text-white/65">
+                        <p className="text-xs text-white/70">
                           {calcNights(stay.checkIn, stay.checkOut)}{' '}
                           {calcNights(stay.checkIn, stay.checkOut) === 1 ? 'night' : 'nights'}
                         </p>
                       </div>
                     </div>
                     <div className="col-span-5 flex items-center gap-3 pl-4">
-                      <Calendar className="h-5 w-5 shrink-0 text-white/80" />
+                      <Calendar className="h-5 w-5 shrink-0 text-white/85" />
                       <div>
-                        <p className="text-[11px] font-medium text-white/65">Checkout</p>
-                        <p className="text-sm font-semibold text-white">
+                        <p className="text-xs font-medium text-white/70">Checkout</p>
+                        <p className="text-base font-semibold text-white">
                           {formatShortDate(stay.checkOut)}, {stay.checkoutTime || property.defaultCheckoutTime}
                         </p>
                       </div>
@@ -460,11 +460,11 @@ export function TvDisplay() {
                 <div className="mt-7 grid grid-cols-5 gap-3">
                   {property.amenities.slice(0, 5).map((item) => (
                     <div key={item.id} className="flex flex-col items-start">
-                      <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.08] border border-white/10">
+                      <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.08]">
                         <AmenityIcon icon={item.icon} />
                       </div>
-                      <span className="text-xs font-semibold text-white">{item.title}</span>
-                      <span className="text-[11px] leading-tight text-white/60">
+                      <span className="text-sm font-semibold text-white">{item.title}</span>
+                      <span className="text-xs leading-tight text-white/70">
                         {item.subtitle}
                       </span>
                     </div>
@@ -515,11 +515,11 @@ export function TvDisplay() {
           {/* Right Concierge / Offline indicator */}
           <div className="flex shrink-0 items-center gap-4 border-l border-white/15 pl-4">
             {property.whatsappContact && (
-              <div className="flex items-center gap-2 text-xs">
+              <div className="flex items-center gap-2.5 text-sm">
                 <MessageSquare className="h-4 w-4 text-emerald-300" />
                 <div className="leading-tight">
                   <p className="font-semibold text-white">WhatsApp {property.whatsappContact}</p>
-                  <p className="text-[10px] text-white/60">Front Desk & Concierge</p>
+                  <p className="text-xs text-white/65">Front Desk & Concierge</p>
                 </div>
               </div>
             )}

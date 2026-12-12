@@ -17,8 +17,8 @@ export function WifiQrCard({ ssid, password }: WifiQrCardProps) {
           <Wifi className="h-4 w-4" />
         </div>
         <div className="min-w-0">
-          <h3 className="text-base font-semibold leading-tight text-white">Connect to Wi-Fi</h3>
-          <p className="text-xs text-white/65">Scan the QR code with your phone</p>
+          <h3 className="text-lg font-semibold leading-tight text-white">Connect to Wi-Fi</h3>
+          <p className="text-xs text-white/75">Scan the QR code with your phone</p>
         </div>
       </div>
 
@@ -34,17 +34,17 @@ export function WifiQrCard({ ssid, password }: WifiQrCardProps) {
         />
       </div>
 
-      <div className="mt-3.5 space-y-2 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2.5 text-xs">
+      <div className="mt-3.5 space-y-2 rounded-xl border border-white/10 bg-white/[0.06] px-4 py-3 text-sm">
         <div className="flex items-center justify-between gap-2">
-          <span className="flex shrink-0 items-center gap-1.5 text-white/60">
-            <Wifi className="h-3.5 w-3.5" /> Network
+          <span className="flex shrink-0 items-center gap-1.5 text-white/70">
+            <Wifi className="h-4 w-4" /> Network
           </span>
           <span className="truncate font-semibold text-white">{ssid}</span>
         </div>
         <div className="h-px bg-white/10" />
         <div className="flex items-center justify-between gap-2">
-          <span className="flex shrink-0 items-center gap-1.5 text-white/60">
-            <Lock className="h-3.5 w-3.5" /> Password
+          <span className="flex shrink-0 items-center gap-1.5 text-white/70">
+            <Lock className="h-4 w-4" /> Password
           </span>
           <span className="truncate font-mono font-semibold text-white">{password || 'Open'}</span>
         </div>
