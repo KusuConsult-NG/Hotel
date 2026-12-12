@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: smart-hotel-tv
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PMS_WEBHOOK_SECRET
+        generateValue: true
+      - key: DEFAULT_ADMIN_EMAIL
+        value: admin@smarthoteltv.com
+      - key: DEFAULT_ADMIN_PASSWORD
+        value: ChangeMeNow123!
+      - key: REQUIRE_DEVICE_TOKEN
+        value: "false"
