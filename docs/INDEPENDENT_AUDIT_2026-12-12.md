@@ -341,3 +341,18 @@ REQ-020 → **VERIFIED**. Matrix: **40/45 VERIFIED (88.9 %)**, 0 implemented-not
 ## 13. Erasure for cancelled and past guests (2026-12-12)
 
 DEC-032 closes the two gaps left by §12: a guest whose only booking is cancelled is erased at cancellation, and guests whose stays ended before erase-at-checkout are erased once when the server starts (idempotent). Erased profiles cannot be booked again and are hidden from the booking form. Unit ERASE-d/e fail on the previous code and pass; browser checks `ERASE-STARTUP-CLEANUP` and `ERASE-CANCEL-UI` pass; all gates and regression suites are green. **Deployment note:** the first start of this version on an existing database permanently erases those past guests. Matrix unchanged: 40/45 VERIFIED, 0 FAILED, 5 BLOCKED. **Not complete** while the blocked items stand.
+
+## 14. P3 pass (2026-12-12)
+
+| Item | Result |
+| :--- | :--- |
+| AUD-036 | Occasion windows already used the property timezone; the remaining UTC "today" defaults in the room editor and reservation form now use the property calendar (P3-TZ) |
+| AUD-038 | The TV no longer renders a fake "HDMI3 1920*1080P @ 60Hz · Key Card Wake" OSD; it shows "Welcome / Display ready" (`P3-TV-WAKE-NOTICE`) |
+| AUD-040 | Analytics already required a device token and the PMS secret compare was constant-time; the last fixture default (`mini-duplex-1` in the concierge route) is removed |
+| AUD-041 | Kiosk server fixed at build time, HTTPS required for release, cleartext only in debug to the emulator host, JS bridge and navigation limited to the server, package names validated; rules unit-tested on the JVM (6/6). APK not built here (no SDK) |
+| Known issue: JWT after deactivation | Fixed: tokens follow the live account (P3-JWT-a/b/c, fail on the previous code) |
+| Known issue: Google Fonts CDN | Fixed: fonts bundled; TV makes no third-party requests |
+| Plan item 20 | `.github/workflows/ci.yml`: gates, all browser suites, Android JUnit + debug APK. Not yet observed running |
+| Plan items 21–22 | Still BLOCKED (reference video, hardware pilot, Docker/Render) |
+
+Matrix unchanged: **40/45 VERIFIED**, 0 FAILED, 5 BLOCKED. **The application is not complete** while the blocked items stand.

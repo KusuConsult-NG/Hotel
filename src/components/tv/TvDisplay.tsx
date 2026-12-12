@@ -242,7 +242,7 @@ export function TvDisplay() {
     return () => clearInterval(timer);
   }, [roomId, platform, previewToken]);
 
-  // TV Remote D-Pad handler: ▼ opens Guest Guide, K simulates key-card wake
+  // TV Remote D-Pad handler: ▼ opens Guest Guide; K (keyboard only, for testing) shows the wake notice
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'ArrowDown' && !guideOpen) {
@@ -412,14 +412,16 @@ export function TvDisplay() {
         style={{ backgroundColor: accent }}
       />
 
-      {/* Simulated HDMI-CEC Key Card Wake Banner (matches video's HDMI3 1080p@60Hz OSD) */}
+      {/* Wake notice (AUD-038). The web page cannot know the TV's HDMI input or signal, so it
+          no longer imitates the TV's own on-screen display; it only acknowledges the wake. */}
       {hdmiOverlayKey > 0 && (
         <div
           key={hdmiOverlayKey}
+          data-testid="tv-wake-notice"
           className="pointer-events-none absolute left-8 top-8 z-40 rounded-xl border border-white/25 bg-black/75 px-5 py-3 backdrop-blur-md animate-hdmi-banner"
         >
-          <p className="text-lg font-semibold tracking-wide text-white">HDMI3</p>
-          <p className="text-xs font-mono text-white/75">1920*1080P @ 60Hz · Key Card Wake</p>
+          <p className="text-lg font-semibold tracking-wide text-white">Welcome</p>
+          <p className="text-xs text-white/75">Display ready</p>
         </div>
       )}
 

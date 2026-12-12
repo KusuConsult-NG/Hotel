@@ -1,0 +1,3 @@
+{"id":"P3-TV-NO-THIRD-PARTY","pass":true,"detail":"requestOrigins=[\"http://localhost:3211\"] foreign=[] jakartaReady=true interReady=true h1Font=\"\\\"Plus Jakarta Sans\\\", Inter, system-ui, -apple-system, sans-serif\" loadedFaces=[\"Plus Jakarta Sans 400\",\"Plus Jakarta Sans 500\",\"Plus Jakarta Sans 600\",\"Plus Jakarta Sans 700\"]"}
+{"id":"P3-TV-WAKE-NOTICE","pass":true,"detail":"notice=\"Welcome\\n\\nDisplay ready\" hardwareClaimsOnPage=false"}
+{"id":"P3-REMOVED-STAFF-SESSION","pass":true,"detail":"signedInBefore=true afterRemovalReload: loginForm=true dashboardHidden=true"}

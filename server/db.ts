@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hashPassword, verifyPassword } from './auth.js';
+import { hashPassword, setLiveUserResolver, verifyPassword } from './auth.js';
 import {
   autoCheckoutGraceMs,
   computeCheckoutDeadline,
@@ -359,6 +359,14 @@ export function findUserByEmail(email: string): (User & { passwordHash: string }
     createdAt: row.created_at,
   };
 }
+
+// Token checks consult the live account (deactivated staff lose access immediately).
+setLiveUserResolver((userId) => {
+  const row = getDb().prepare('SELECT role, property_id, is_active FROM users WHERE id = ?').get(userId) as
+    | { role: UserRole; property_id: string | null; is_active: number }
+    | undefined;
+  return row ? { role: row.role, propertyId: row.property_id, isActive: Number(row.is_active) === 1 } : null;
+});
 
 export function getUserById(userId: string): User | null {
   const db = getDb();

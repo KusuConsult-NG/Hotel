@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Cake, LogOut, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import type { ScreenMode, Stay } from '../../../server/types';
-import { instantToZonedInput } from '../../../server/time';
+import { instantToZonedInput, zonedDateFromToday } from '../../../server/time';
 import {
   checkoutRoom,
   deleteRoomApi,
@@ -23,12 +23,6 @@ interface RoomEditorModalProps {
   onSaved: () => void;
 }
 
-function todayIso(offsetDays = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
-}
-
 export function RoomEditorModal({
   room,
   defaultCheckoutTime,
@@ -42,8 +36,8 @@ export function RoomEditorModal({
   const existing = room.stay;
 
   const [guestName, setGuestName] = useState(existing?.guestName || '');
-  const [checkIn, setCheckIn] = useState(existing?.checkIn || todayIso(0));
-  const [checkOut, setCheckOut] = useState(existing?.checkOut || todayIso(2));
+  const [checkIn, setCheckIn] = useState(existing?.checkIn || zonedDateFromToday(timeZone, 0));
+  const [checkOut, setCheckOut] = useState(existing?.checkOut || zonedDateFromToday(timeZone, 2));
   const [checkoutTime, setCheckoutTime] = useState(existing?.checkoutTime || defaultCheckoutTime);
   const [customWelcomeNote, setCustomWelcomeNote] = useState(existing?.customWelcomeNote || '');
   const [modeOverride, setModeOverride] = useState<ScreenMode>(existing?.modeOverride || 'auto');

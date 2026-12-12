@@ -15,6 +15,7 @@ import {
   type AdminRoom,
 } from '../../lib/api';
 import { AdminMediaImg } from './AdminMediaImg';
+import { zonedDateFromToday } from '../../../server/time';
 
 const ERASED_GUEST_NAME = 'Erased guest';
 
@@ -24,12 +25,6 @@ interface ReservationsPanelProps {
   guests: Guest[];
   reservations: Reservation[];
   onUpdated: (msg: string) => void;
-}
-
-function todayIso(offsetDays = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
 }
 
 export function ReservationsPanel({
@@ -48,8 +43,8 @@ export function ReservationsPanel({
   // New Reservation Form
   const [roomId, setRoomId] = useState(rooms[0]?.id || '');
   const [guestId, setGuestId] = useState(guests[0]?.id || '');
-  const [checkInDate, setCheckInDate] = useState(todayIso(0));
-  const [checkOutDate, setCheckOutDate] = useState(todayIso(2));
+  const [checkInDate, setCheckInDate] = useState(() => zonedDateFromToday(property.timezone, 0));
+  const [checkOutDate, setCheckOutDate] = useState(() => zonedDateFromToday(property.timezone, 2));
   const [checkoutTime, setCheckoutTime] = useState(property.defaultCheckoutTime || '11:00 AM');
   const [customWelcomeNote, setCustomWelcomeNote] = useState('');
 

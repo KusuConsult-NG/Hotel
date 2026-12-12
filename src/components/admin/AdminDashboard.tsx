@@ -1157,7 +1157,7 @@ export function AdminDashboard() {
                     )}
                     <button
                       onClick={() => handleWake(room)}
-                      title="Simulate Key Card Inserted (HDMI-CEC Wake)"
+                      title="Wake display: shows the welcome notice on an open TV page (does not power on the TV)"
                       className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-2 text-xs font-medium text-white hover:bg-white/15"
                     >
                       <KeyRound className="h-3.5 w-3.5 text-amber-300" />

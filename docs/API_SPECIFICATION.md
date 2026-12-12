@@ -83,3 +83,6 @@ All admin routes need a staff JWT and check `canAccessProperty` for the resource
 - `POST /api/admin/reservations/:reservationId/cancel` erases the guest the same way when it was their only open booking (DEC-032).
 - `POST /api/admin/reservations` returns **400** "This guest profile was erased. Register the guest again." for an erased profile.
 - At server start, guests with bookings but none open and personal data still on file are erased (`ERASE_GUEST_DATA`, "clean-up of past guests"); the server logs `Erased personal data of N past guest(s)`.
+
+## Token checks (DEC-033, 2026-12-12)
+Every staff request re-reads the account: a removed or deactivated user gets **401** on the next request, and the role and property used for authorization are the account's current ones (a demoted manager gets 403 on manager-only routes with their old token).

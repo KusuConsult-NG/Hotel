@@ -103,6 +103,15 @@ export function localDateInZone(instant: Date, timeZone: string | undefined | nu
   }).format(instant);
 }
 
+/**
+ * Calendar date (YYYY-MM-DD) `offsetDays` after today in the property timezone. Used for
+ * date-picker defaults so a property in Lagos does not get "yesterday" near midnight UTC.
+ */
+export function zonedDateFromToday(timeZone: string | undefined | null, offsetDays = 0, now = new Date()): string {
+  const [y, m, d] = localDateInZone(now, timeZone).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + offsetDays)).toISOString().slice(0, 10);
+}
+
 /** Grace period after the checkout deadline before an automatic purge (minutes). */
 export function autoCheckoutGraceMs(): number {
   const raw = Number(process.env.AUTO_CHECKOUT_GRACE_MINUTES ?? 0);

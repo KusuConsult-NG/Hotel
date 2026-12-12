@@ -270,3 +270,26 @@ Owner decision DEC-032 ("Erase both too"). Evidence: `docs/audit-evidence/2026-1
 - `ERASE-STARTUP-CLEANUP`: legacy rows written into a seeded database before the server starts; on start the server logged "Erased personal data of 2 past guest(s)"; both legacy guests read "Erased guest" with no contact data; names, emails and phones appear nowhere in the audit, reservations or guests APIs; the upcoming and unbooked profiles are untouched.
 - `ERASE-CANCEL-UI`: a booking cancelled from the dashboard's Cancel button left the guest erased, the name absent from the page, and "Erased guest" not offered in the booking form (screenshots erase-01/02).
 - Test change: R23-b used to book the same guest again after cancelling their booking; it now registers a new guest, as staff must after erasure.
+
+## P3 pass (2026-12-12)
+Evidence: `docs/audit-evidence/2026-12-12-p3/` (`logs/`, `screenshots/p3-01…02`, `p3-e2e-results.json`).
+
+| Gate | Result |
+| :--- | :--- |
+| `npm run typecheck` | exit 0 |
+| `npm test` | **76/76 pass** (72 + 4 in `tests/p3_hardening.test.ts`) |
+| `npm run test:audit` | 31/31 pass |
+| `npm run build` | exit 0 (bundle contains no Google Fonts reference) |
+| `npm audit` | 0 vulnerabilities |
+| Android kiosk JUnit (`KioskPolicyTest`, compiled with kotlinc 2.0.21, JUnit 4.13.2) | **6/6 pass** (`logs/android-kiosk-junit.log`) |
+| `p3-e2e.mjs` (new) | **3/3 pass** |
+| Other browser suites | erase 2/2, verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass |
+| Android APK build / on-device | **BLOCKED** here (no Android SDK, no hardware); CI job `android` builds it — not yet observed green |
+
+- P3-JWT-a/b/c (fail on the previous code, 0/3; pass now): a removed or deactivated receptionist/manager gets 401 on the next request; a manager demoted to receptionist gets 403 on manager routes; a receptionist moved to another property sees only the new one.
+- P3-TZ: date defaults follow the property calendar (23:30 UTC on 12 Dec is 13 Dec in Lagos, 12 Dec in Honolulu; month/year roll-over; invalid zone falls back).
+- `P3-TV-NO-THIRD-PARTY`: the TV page made requests only to its own server; bundled Plus Jakarta Sans faces loaded.
+- `P3-TV-WAKE-NOTICE`: the wake notice reads "Welcome / Display ready"; no "HDMI", "1080P" or "Key Card" text anywhere on the page (AUD-038).
+- `P3-REMOVED-STAFF-SESSION`: a receptionist removed while signed in is back at the login form on the next load.
+- Kotlin JUnit: only the configured origin is trusted (downgrade to http, look-alike hosts, `user@host` tricks, other ports, `javascript:`/`file:` refused); only `/tv/<room>` pages on that server are saved for reboot; an old saved URL to another server falls back to pairing; package names validated; remote keys map to ArrowUp/Down/Left/Right, Enter (OK and Enter), Escape (Back).
+- The string-grep Android test in `tests/phase2_3.test.ts` is now an explicitly labelled static wiring check; the behaviour lives in the JUnit tests.
