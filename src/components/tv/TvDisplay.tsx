@@ -23,6 +23,7 @@ import type { AmenityItem, HouseRuleItem, TvPayload } from '../../../server/type
 import {
   clearDeviceToken,
   fetchTvPayload,
+  getAuthToken,
   getCachedTvPayload,
   getDeviceToken,
   sendTvEventApi,
@@ -279,11 +280,16 @@ export function TvDisplay() {
     );
   }
 
-  // Attach device token to private /api/media/ guest portrait URLs
+  // Attach device token (or admin JWT for logged-in admin previews) to private /api/media/ guest portrait URLs
   const devToken = getDeviceToken(roomId);
+  const adminToken = !devToken ? getAuthToken() : null;
   const occasionImg =
-    stay?.occasion?.imageUrl && stay.occasion.imageUrl.startsWith('/api/media/') && devToken
-      ? `${stay.occasion.imageUrl}?token=${encodeURIComponent(devToken)}`
+    stay?.occasion?.imageUrl && stay.occasion.imageUrl.startsWith('/api/media/')
+      ? devToken
+        ? `${stay.occasion.imageUrl}?token=${encodeURIComponent(devToken)}`
+        : adminToken
+          ? `${stay.occasion.imageUrl}?authToken=${encodeURIComponent(adminToken)}`
+          : stay.occasion.imageUrl
       : stay?.occasion?.imageUrl;
 
   // Choose left hero image based on resolvedMode
