@@ -77,3 +77,6 @@ All admin routes need a staff JWT and check `canAccessProperty` for the resource
 ## Staff scoping (AUD-043, 2026-12-12)
 - `POST /api/admin/users`: `role` must be `super_admin`, `manager` or `receptionist` (400 otherwise). Managers and receptionists need an existing `propertyId` (400 otherwise); super admins are always stored without one. Managers can only create staff for their own property.
 - A non-super-admin account without a property gets empty lists and 403/404 on every property-scoped call.
+
+## Guest data erased at checkout (REQ-020, DEC-031, 2026-12-12)
+`POST /api/admin/reservations/:reservationId/checkout`, `POST /api/admin/rooms/:roomId/checkout`, the checkout-deadline scheduler and PMS checkout all end in `eraseGuestAfterStay`: once the guest has no other `created`/`checked_in` reservation, `GET /api/admin/guests` returns them as `firstName: "Erased guest"`, `lastName: ""`, no `email`/`phone`/`photoAssetId`; their reservations have no welcome note or greeting name; `GET /api/admin/requests` shows `guestName: "Erased guest"`; audit details for their rooms read `guest <guestId>` in place of the name or contact. A new audit action `ERASE_GUEST_DATA` records the erasure.

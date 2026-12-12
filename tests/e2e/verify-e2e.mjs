@@ -161,7 +161,7 @@ try {
   }
 
   // Guest + reservation in property A, created by the API, checked in by the receptionist through the UI.
-  const guest = must(await api('POST', '/api/admin/guests', admin, { propertyId: propA.id, firstName: 'Ifeoma', lastName: `Verify${runId}` }), 201, 'guest');
+  const guest = must(await api('POST', '/api/admin/guests', admin, { propertyId: propA.id, firstName: 'Ifeoma', lastName: `Verify${runId}`, email: `ifeoma${runId}@example.test`, phone: '+2348000099999' }), 201, 'guest');
   const resv = must(
     await api('POST', '/api/admin/reservations', admin, { roomId: roomA.id, guestId: guest.id, checkInDate: localDate(0), checkOutDate: localDate(2) }),
     201,
@@ -258,6 +258,7 @@ try {
     must(await api('POST', '/api/admin/occasions', admin, { roomId: roomA.id, type: 'birthday', headline: 'Happy Birthday, Ifeoma' }), 201, 'occasion');
     const roomState = (await api('GET', '/api/state', admin)).body.rooms.find((r) => r.id === roomA.id);
     const guestToken = roomState?.stay?.guestToken;
+    must(await api('POST', `/api/guest/${roomA.id}/requests`, null, { type: 'housekeeping', title: 'Extra towels for Ifeoma', notes: 'Ifeoma prefers mornings' }, { 'X-Guest-Token': guestToken }), 201, 'guest request');
     const tvToken = await pair(roomA.id);
     const tv = await tvPage(roomA.id, tvToken);
     const beforeH1 = await tv.page.textContent('h1');
@@ -283,6 +284,24 @@ try {
     const res = (await api('GET', '/api/admin/reservations', admin)).body.reservations.find((r) => r.id === resv.id);
     const guestRow = (await api('GET', '/api/admin/guests', admin)).body.guests.find((g) => g.id === guest.id);
     const roomAfter = (await api('GET', '/api/state', admin)).body.rooms.find((r) => r.id === roomA.id);
+    // Erase at checkout (DEC-031): nothing naming the guest remains in the admin APIs or dashboard.
+    const PII = ['Ifeoma', `Verify${runId}`, `ifeoma${runId}@example.test`, '+2348000099999'];
+    const adminDump = JSON.stringify([
+      guestRow,
+      res,
+      (await api('GET', '/api/admin/requests', admin)).body.requests.filter((r) => r.roomId === roomA.id),
+      (await api('GET', '/api/admin/audit', admin)).body.logs.filter((l) => l.roomId === roomA.id || l.propertyId === propA.id),
+    ]);
+    const piiLeft = PII.filter((v) => adminDump.includes(v));
+    await page.getByRole('button', { name: 'Fleet & Activity Log' }).click();
+    await page.waitForSelector('[data-testid="audit-row"]', { timeout: 10000 });
+    const auditUiText = (await page.locator('[data-testid="audit-row"]').allInnerTexts()).join('\n');
+    const nameInAuditUi = auditUiText.includes('Ifeoma');
+    await page.screenshot({ path: `${OUT}/verify-10-admin-audit-after-erasure.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Guests & Reservations' }).click();
+    await page.waitForTimeout(600);
+    const guestsUiText = await page.locator('main').innerText().catch(() => page.evaluate(() => document.body.innerText));
+    const nameInGuestsUi = guestsUiText.includes('Ifeoma') || guestsUiText.includes(`Verify${runId}`);
     await tv.page.screenshot({ path: `${OUT}/verify-08-tv-after-checkout.png` });
     await page.screenshot({ path: `${OUT}/verify-09-admin-after-checkout.png` });
     const pass =
@@ -297,11 +316,17 @@ try {
       !res?.greetingName &&
       !roomAfter?.stay &&
       !guestRow?.photoAssetId &&
+      guestRow?.firstName === 'Erased guest' &&
+      !guestRow?.email &&
+      !guestRow?.phone &&
+      piiLeft.length === 0 &&
+      !nameInAuditUi &&
+      !nameInGuestsUi &&
       errors.length === 0;
     record(
       'VERIFY-CHECKOUT-PURGE-E2E',
       pass,
-      `before h1=${JSON.stringify(beforeH1)} portrait=${portraitBefore} concierge=${conciergeBefore}; after (TV updated ≈${liveMs} ms) h1=${JSON.stringify(afterH1)} nameOnTv=${tvText.includes('Ifeoma')} nameInCache=${cache.includes('Ifeoma')} portrait=${portraitAfter} concierge=${conciergeAfter} reservation=${res?.status} roomStay=${Boolean(roomAfter?.stay)} guestPhoto=${guestRow?.photoAssetId ?? null}; guest profile kept=${Boolean(guestRow)} (name=${guestRow ? `${guestRow.firstName} ${guestRow.lastName}` : '-'}) — retention policy AUD-042 undecided`
+      `before h1=${JSON.stringify(beforeH1)} portrait=${portraitBefore} concierge=${conciergeBefore}; after (TV updated ≈${liveMs} ms) h1=${JSON.stringify(afterH1)} nameOnTv=${tvText.includes('Ifeoma')} nameInCache=${cache.includes('Ifeoma')} portrait=${portraitAfter} concierge=${conciergeAfter} reservation=${res?.status} roomStay=${Boolean(roomAfter?.stay)} guestPhoto=${guestRow?.photoAssetId ?? null}; guest profile now name=${JSON.stringify(guestRow ? `${guestRow.firstName} ${guestRow.lastName}`.trim() : '-')} email=${guestRow?.email ?? null} phone=${guestRow?.phone ?? null}; PII left in admin APIs=${JSON.stringify(piiLeft)}; name in audit UI=${nameInAuditUi}; name in guests UI=${nameInGuestsUi}`
     );
     await ctx.close();
     await tv.ctx.close();

@@ -331,3 +331,9 @@ Evidence: `docs/audit-evidence/2026-12-12-verification/`; results in `docs/TEST_
 New defect **AUD-043 (S1, REQ-033)** found and fixed: managers/receptionists could be created without a property and then had access to every property. Fixed by validation at creation, deny-by-default scoping and migration 006 (deactivates such accounts). Covered by ISO-UNSCOPED-a/b, which fail on the previous code.
 
 Gates: typecheck exit 0, `npm test` 67/67, `npm run test:audit` 31/31, build exit 0, `npm audit` 0; browser suites verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass. Matrix: **39/45 VERIFIED (86.7 %)**, 1 IMPLEMENTED — NOT VERIFIED (REQ-020, owner decision), 0 FAILED, 5 BLOCKED. **The application is not complete.**
+
+## 12. Erase at checkout (2026-12-12)
+
+The owner decided AUD-042 / DEC-014: **erase guest personal data at checkout** (DEC-031). `eraseGuestAfterStay` runs on every checkout path once the guest has no other open booking and erases the profile name, email, phone and photo, welcome notes, greeting names, and the guest's name/contact in service requests and in audit details for their rooms (replaced by `guest <id>`); stay dates and the action trail remain. Unit ERASE-a/b/c (fail on the previous code) and the stricter browser check `VERIFY-CHECKOUT-PURGE-E2E` pass; all gates and regression suites are green (`docs/TEST_RESULTS.md`).
+
+REQ-020 → **VERIFIED**. Matrix: **40/45 VERIFIED (88.9 %)**, 0 implemented-not-verified, 0 FAILED, 5 BLOCKED (live weather, live iCal/PMS, reference video, hardware, Docker/Render). Remaining gaps are listed in `docs/KNOWN_ISSUES.md` (cancelled-only guests, guests checked out before this change). **The application is not complete** while the blocked items stand.

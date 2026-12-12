@@ -2,6 +2,8 @@
 
 > **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
 
+> **Erase at checkout — 2026-12-12.** The owner chose to erase guest personal data at checkout (DEC-031); implemented and verified, so REQ-020 is VERIFIED. Matrix: **40/45 VERIFIED (88.9 %)**, 0 implemented-not-verified, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §12. **Not complete** (blocked items).
+
 > **Verification pass — 2026-12-12.** REQ-002, REQ-022 and REQ-031 VERIFIED in the browser; REQ-020 purge verified end to end but held at IMPLEMENTED — NOT VERIFIED pending the AUD-042 retention decision. New S1 defect AUD-043 (staff without a property had access to every property) fixed. Matrix: **39/45 VERIFIED (86.7 %)**, 1 implemented-not-verified, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §11. **Not complete.**
 
 > **Remaining FAILED requirements fixed — 2026-12-12.** REQ-015 (AUD-037: guide cards open with OK, apps never leave the kiosk) and REQ-023 (property archive / restore / permanent delete). Matrix: **36/45 VERIFIED (80.0 %)**, 4 implemented-not-verified, **0 FAILED**, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §10 and `docs/TEST_RESULTS.md`. **Not complete.**

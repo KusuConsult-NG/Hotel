@@ -228,3 +228,25 @@ Browser checks (Chromium; TV 1920×1080, admin 1600×1000):
 - `VERIFY-CHECKOUT-PURGE-E2E` — TV showed "Happy Birthday, Ifeoma" with the portrait (200) and the concierge answered (200). After "Check Out & Purge" in the dashboard the open TV showed the property welcome without the name; portrait 404, concierge 401, name absent from TV page and localStorage, reservation `checked_out` with no greeting name, room stay cleared, guest photo removed. **Kept:** the guest profile (name) and the audit line naming the guest — retention is the open owner decision AUD-042.
 
 REQ-020 therefore stays **IMPLEMENTED — NOT VERIFIED** until AUD-042 is decided. Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video.
+
+## Erase at checkout — REQ-020 (2026-12-12)
+Owner decision: erase guest personal data at checkout (DEC-031, closes AUD-042). Evidence: `docs/audit-evidence/2026-12-12-erase-at-checkout/` (`logs/`, `screenshots/verify-07…verify-10`, `verify-e2e-results.json`).
+
+| Gate | Result |
+| :--- | :--- |
+| `npm run typecheck` | exit 0 |
+| `npm test` | **70/70 pass** (67 + 3 new in `tests/guest_erasure.test.ts`) |
+| `npm run test:audit` | 31/31 pass |
+| `npm run build` | exit 0 |
+| `npm audit` | 0 vulnerabilities |
+| `verify-e2e.mjs` | 5/5 pass |
+| Regression browser suites | final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass |
+
+New tests — all three **fail on the previous code** (run against the stashed change: 0/3) and pass now:
+- ERASE-a: reservation checkout erases name, email, phone, welcome note, greeting name, the name in service requests (title, notes, guest name) and in the room's audit lines; the reservation dates/room, `CHECK_IN`/`CHECKOUT_PURGE` actions and an `ERASE_GUEST_DATA` entry remain; an audit line in another room that happens to contain the same first name is untouched.
+- ERASE-b: a guest with another upcoming booking keeps the profile after the first checkout and is erased when the last stay is checked out from the room.
+- ERASE-c: the checkout-deadline scheduler path (`checkoutAndPurgeRoom`) erases too.
+
+Browser (`VERIFY-CHECKOUT-PURGE-E2E`, now requiring erasure): the guest (with email, phone, photo, a birthday occasion and a concierge request "Extra towels for Ifeoma") is checked out from the dashboard. The TV dropped the name in ≈47 ms; portrait 404; concierge 401; the guest now reads "Erased guest" with no email/phone/photo; none of first name, surname, email or phone appears in the admin guests, reservations, requests or audit APIs, nor in the dashboard's audit log or guests view (screenshot verify-10 shows `Checked in guest gst-…` and `Extra towels for guest gst-…`).
+
+**REQ-020 → VERIFIED.** Matrix: 40/45 VERIFIED, 0 IMPLEMENTED — NOT VERIFIED, 0 FAILED, 5 BLOCKED.

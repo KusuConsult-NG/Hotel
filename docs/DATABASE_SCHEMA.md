@@ -51,3 +51,6 @@ Resolved by migration 004 (below): `data_json` no longer exists.
 
 ## Migration 006 — scoped staff (2026-12-12)
 `db/migrations/006_scoped_staff.sql`: deactivates (`is_active = 0`) every non-super-admin user whose `property_id` is NULL or names a property that no longer exists (AUD-043).
+
+## Erase at checkout (DEC-031, 2026-12-12)
+No schema change. At checkout `eraseGuestAfterStay` updates `guests` (first_name = 'Erased guest', last_name = '', email/phone/photo_asset_id = NULL), `reservations` (custom_welcome_note, greeting_name = NULL), `service_requests` (guest_name, and the name in title/notes) and `audit_logs.details` for the guest's rooms; the photo file is deleted from `media_assets`.

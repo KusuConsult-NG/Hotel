@@ -1721,7 +1721,6 @@ export function checkOutReservation(reservationId: string, actor = 'system'): { 
     getDb()
       .prepare(`UPDATE reservations SET status = 'checked_out', guest_token = NULL, greeting_name = NULL, checked_out_at = ?, updated_at = ? WHERE id = ?`)
       .run(now, now, reservationId);
-    purgeGuestPhotoAfterStay(current.guestId);
     logAudit({
       actor,
       action: 'CHECKOUT_RESERVATION',
@@ -1729,19 +1728,104 @@ export function checkOutReservation(reservationId: string, actor = 'system'): { 
       propertyId: current.propertyId,
       details: `Closed reservation ${reservationId}`,
     });
+    eraseGuestAfterStay(current.guestId, actor);
   }
   return { reservation: getReservationDetails(reservationId)!, room };
 }
 
-/** Guest photos live only for the stay: purge once the guest has no open reservation. */
-function purgeGuestPhotoAfterStay(guestId: string | undefined): void {
-  if (!guestId) return;
+const ERASED_GUEST_NAME = 'Erased guest';
+
+function escapeRegExp(v: string): string {
+  return v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Erase a guest's personal data once their stay is over (REQ-020, DEC-031: the owner chose
+ * "erase at checkout"). Runs only when the guest has no other upcoming or current
+ * reservation, so a returning guest keeps their profile until their last stay ends.
+ * Erases: profile name, email, phone and photo; reservation welcome notes and greeting
+ * names; the guest's name in service requests and in audit-log details for the rooms
+ * they stayed in. Reservation dates, rooms and the audit trail of actions are kept,
+ * pointing at the guest id only.
+ */
+export function eraseGuestAfterStay(guestId: string | undefined, actor = 'system', extraNames: string[] = []): boolean {
+  if (!guestId) return false;
   const guest = getGuestById(guestId);
-  if (!guest?.photoAssetId) return;
-  const open = getDb()
+  if (!guest) return false;
+  const db = getDb();
+  const open = db
     .prepare(`SELECT COUNT(*) AS c FROM reservations WHERE guest_id = ? AND status IN ('created', 'checked_in')`)
     .get(guestId) as { c: number };
-  if (open.c === 0) setGuestPhoto(guestId, null);
+  if (open.c > 0) return false;
+  if (guest.firstName === ERASED_GUEST_NAME && !guest.lastName && !guest.email && !guest.phone && !guest.photoAssetId) {
+    return false; // already erased
+  }
+
+  const reservations = db
+    .prepare('SELECT room_id, greeting_name FROM reservations WHERE guest_id = ?')
+    .all(guestId) as Array<{ room_id: string; greeting_name: string | null }>;
+  const roomIds = [...new Set(reservations.map((r) => r.room_id))];
+  const names = [
+    `${guest.firstName} ${guest.lastName}`.trim(),
+    guest.firstName,
+    guest.lastName,
+    guest.email ?? '',
+    guest.phone ?? '',
+    ...reservations.map((r) => r.greeting_name ?? ''),
+    ...extraNames,
+  ]
+    .map((n) => n.trim())
+    .filter((n) => n.length >= 2 && n !== ERASED_GUEST_NAME && n !== 'Guest');
+  const unique = [...new Set(names)].sort((a, b) => b.length - a.length);
+  const patterns = unique.map((n) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(n)}(?![\\p{L}\\p{N}])`, 'giu'));
+  const scrub = (text: string | null): string | null => {
+    if (!text) return text;
+    let out = text;
+    for (const re of patterns) out = out.replace(re, `guest ${guestId}`);
+    return out;
+  };
+
+  if (guest.photoAssetId) deleteMediaAssetFile(guest.photoAssetId);
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE guests SET first_name = ?, last_name = '', email = NULL, phone = NULL, photo_asset_id = NULL, updated_at = ?
+     WHERE id = ?`
+  ).run(ERASED_GUEST_NAME, now, guestId);
+  db.prepare(
+    `UPDATE reservations SET custom_welcome_note = NULL, greeting_name = NULL, updated_at = ? WHERE guest_id = ?`
+  ).run(now, guestId);
+
+  if (roomIds.length && patterns.length) {
+    const placeholders = roomIds.map(() => '?').join(', ');
+    const requests = db
+      .prepare(`SELECT id, guest_name, title, notes FROM service_requests WHERE room_id IN (${placeholders})`)
+      .all(...roomIds) as Array<{ id: string; guest_name: string; title: string; notes: string | null }>;
+    const updReq = db.prepare('UPDATE service_requests SET guest_name = ?, title = ?, notes = ?, updated_at = ? WHERE id = ?');
+    for (const r of requests) {
+      const nameMatches = unique.some((n) => n.toLowerCase() === r.guest_name.trim().toLowerCase());
+      const title = scrub(r.title)!;
+      const notes = scrub(r.notes);
+      if (nameMatches || title !== r.title || notes !== r.notes) {
+        updReq.run(nameMatches ? ERASED_GUEST_NAME : r.guest_name, title, notes, now, r.id);
+      }
+    }
+    const audits = db
+      .prepare(`SELECT id, details FROM audit_logs WHERE room_id IN (${placeholders}) AND details IS NOT NULL`)
+      .all(...roomIds) as Array<{ id: number; details: string }>;
+    const updAudit = db.prepare('UPDATE audit_logs SET details = ? WHERE id = ?');
+    for (const a of audits) {
+      const next = scrub(a.details);
+      if (next !== a.details) updAudit.run(next, a.id);
+    }
+  }
+
+  logAudit({
+    actor,
+    action: 'ERASE_GUEST_DATA',
+    propertyId: guest.propertyId,
+    details: `Erased personal data of guest ${guestId} after checkout`,
+  });
+  return true;
 }
 
 /** Minimal lookup used for authorization BEFORE any mutation (AUD-001). */
@@ -2866,8 +2950,7 @@ export function checkoutAndPurgeRoom(roomId: string, actor = 'system'): Room | n
   }
   // Occasion records keep only that an occasion existed; headline / message / photo are erased.
   scrubOccasionRecord(`room_id = ? AND (is_active = 1 OR headline != '' OR message != '')`, room.id);
-  // Guest profile photos live for the stay only (AGENTS.md rule 4, AUD-031).
-  purgeGuestPhotoAfterStay(room.stay?.guestId);
+  const prevGuestId = room.stay?.guestId;
 
   room.stay = null;
   if (room.status !== 'maintenance') {
@@ -2884,6 +2967,9 @@ export function checkoutAndPurgeRoom(roomId: string, actor = 'system'): Room | n
       ? `Checked out ${prevGuest}, revoked guest token & purged guest photos`
       : 'Room reset to vacant',
   });
+  // Guest personal data is erased at checkout (REQ-020, DEC-031); the audit line above is
+  // scrubbed with the rest of the guest's history.
+  if (prevGuestId) eraseGuestAfterStay(prevGuestId, actor, prevGuest ? [prevGuest] : []);
   return room;
 }
 
