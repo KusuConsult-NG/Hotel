@@ -1,0 +1,131 @@
+
+> smart-hotel-tv@1.0.0 test
+> tsx --test tests/*.test.ts
+
+TAP version 13
+# (node:899) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Phase 1 Remediation — Database, Security, Reservations & Device Revocation
+    # Subtest: REQ-032 & REQ-040: applies 19-table migration with zero video fixtures in clean DB
+    ok 1 - REQ-032 & REQ-040: applies 19-table migration with zero video fixtures in clean DB
+      ---
+      duration_ms: 1.299153
+      type: 'test'
+      ...
+    # Subtest: REQ-022 & REQ-033: authenticates bootstrap super admin and rejects invalid/tampered tokens
+    ok 2 - REQ-022 & REQ-033: authenticates bootstrap super admin and rejects invalid/tampered tokens
+      ---
+      duration_ms: 88.68104
+      type: 'test'
+      ...
+    # Subtest: REQ-031 & REQ-033: enforces strict cross-property isolation for users, audit logs & requests
+    ok 3 - REQ-031 & REQ-033: enforces strict cross-property isolation for users, audit logs & requests
+      ---
+      duration_ms: 90.635359
+      type: 'test'
+      ...
+    # Subtest: REQ-016, REQ-017 & REQ-020: enforces reservation conflict prevention, rotating guest token & checkout PII purge
+    ok 4 - REQ-016, REQ-017 & REQ-020: enforces reservation conflict prevention, rotating guest token & checkout PII purge
+      ---
+      duration_ms: 8.508123
+      type: 'test'
+      ...
+    # Subtest: REQ-014 & REQ-019: deterministic screen priority (maintenance > override > checkout > occasion > welcome > vacant)
+    ok 5 - REQ-014 & REQ-019: deterministic screen priority (maintenance > override > checkout > occasion > welcome > vacant)
+      ---
+      duration_ms: 17.154557
+      type: 'test'
+      ...
+    # Subtest: REQ-030 & REQ-034: device pairing session registration & immediate revocation
+    ok 6 - REQ-030 & REQ-034: device pairing session registration & immediate revocation
+      ---
+      duration_ms: 3.681166
+      type: 'test'
+      ...
+    # Subtest: REQ-007 & REQ-038: encodes valid Wi-Fi QR payloads and parses iCal/PMS check-ins
+    ok 7 - REQ-007 & REQ-038: encodes valid Wi-Fi QR payloads and parses iCal/PMS check-ins
+      ---
+      duration_ms: 3.27385
+      type: 'test'
+      ...
+    1..7
+ok 1 - Phase 1 Remediation — Database, Security, Reservations & Device Revocation
+  ---
+  duration_ms: 270.522243
+  type: 'suite'
+  ...
+# (node:900) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Phase 2 & 3 — Lifecycle Replacement, Restart Recovery, Maintenance & Android TV
+    # Subtest: REQ-016 & REQ-020: new guest assignment never displays previous guest name or token
+    ok 1 - REQ-016 & REQ-020: new guest assignment never displays previous guest name or token
+      ---
+      duration_ms: 12.215844
+      type: 'test'
+      ...
+    # Subtest: REQ-014 & REQ-023: toggles room maintenance mode and restores active stay cleanly
+    ok 2 - REQ-014 & REQ-023: toggles room maintenance mode and restores active stay cleanly
+      ---
+      duration_ms: 23.804552
+      type: 'test'
+      ...
+    # Subtest: REQ-032: persists properties, guests & reservations cleanly across full DB restart
+    ok 3 - REQ-032: persists properties, guests & reservations cleanly across full DB restart
+      ---
+      duration_ms: 7.708173
+      type: 'test'
+      ...
+    # Subtest: REQ-009 (Offline Fallback): weather service degrades gracefully with 3-day forecast when offline
+    ok 4 - REQ-009 (Offline Fallback): weather service degrades gracefully with 3-day forecast when offline
+      ---
+      duration_ms: 57.25653
+      type: 'test'
+      ...
+    # Subtest: DEF-007 & REQ-030: Android TV MainActivity persists paired URL, handles OK/Enter & auto-retries
+    ok 5 - DEF-007 & REQ-030: Android TV MainActivity persists paired URL, handles OK/Enter & auto-retries
+      ---
+      duration_ms: 0.402051
+      type: 'test'
+      ...
+    1..5
+ok 2 - Phase 2 & 3 — Lifecycle Replacement, Restart Recovery, Maintenance & Android TV
+  ---
+  duration_ms: 184.971045
+  type: 'suite'
+  ...
+# (node:906) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Phase 4 & 5 — Scheduled Occasions, Display Templates & Screen Overrides
+    # Subtest: REQ-018: activates special occasion strictly within configured start_at / end_at window
+    ok 1 - REQ-018: activates special occasion strictly within configured start_at / end_at window
+      ---
+      duration_ms: 35.026964
+      type: 'test'
+      ...
+    # Subtest: REQ-028: enforces time-limited screen_overrides priority and automatic expiry
+    ok 2 - REQ-028: enforces time-limited screen_overrides priority and automatic expiry
+      ---
+      duration_ms: 4.468731
+      type: 'test'
+      ...
+    # Subtest: REQ-027: creates, lists & deletes reusable Display Templates
+    ok 3 - REQ-027: creates, lists & deletes reusable Display Templates
+      ---
+      duration_ms: 2.40162
+      type: 'test'
+      ...
+    1..3
+ok 3 - Phase 4 & 5 — Scheduled Occasions, Display Templates & Screen Overrides
+  ---
+  duration_ms: 117.536324
+  type: 'suite'
+  ...
+1..3
+# tests 15
+# suites 3
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4855.697043

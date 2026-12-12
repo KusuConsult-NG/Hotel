@@ -272,3 +272,68 @@ All eight P0 plan items were implemented and re-tested with the audit's own suit
 | 8 Deadline purge | AUD-021/022/024 | Checkout deadline in property tz; 60 s purge regardless of mode; client hides guest at deadline offline | PASS; retention policy AUD-042 **open (owner decision)** |
 
 Fixed in passing: AUD-006, 007, 008, 011, 025, 039, part of 040. Matrix after remediation: **20/45 VERIFIED (44.4 %)**, 5 IMPLEMENTED — NOT VERIFIED, 15 FAILED, 5 BLOCKED. P1–P3 items remain open; **the application is not complete.**
+
+## 8. Post-audit P1 remediation (2026-12-12)
+
+Plan items 9–14 were addressed. Evidence: `docs/audit-evidence/2026-12-12-p1-fixes/`; results in `docs/TEST_RESULTS.md` (P1 section).
+
+| Plan item | Defects | Change | Re-verification |
+| :--- | :--- | :--- | :--- |
+| 9 Reservation state machine | AUD-006/007/008/009/011/015 | Transitions created→checked_in/cancelled, checked_in→checked_out; `PUT /reservations/:id`, `POST …/cancel`, `POST …/checkout`; every live stay (manual, iCal, PMS) is backed by a `checked_in` reservation, so it is part of conflict checks | P1-9a…9e; audit AUD-009/015 PASS; `P1-ADMIN-EXTEND-UI` |
+| 10 Validation + unique rooms | AUD-011/017 | ISO dates, HH:MM checkout time, valid IANA timezone; zoneless datetimes read in property tz; `UNIQUE(property_id, room_number COLLATE NOCASE)` with legacy de-dupe (migration 003) | P1-10a…10c; audit AUD-017 PASS |
+| 11 Time-boundary push + offline mirror | AUD-024/027 | Scheduler re-arms at the next mode boundary (≤60 s); payload carries `modeTimeline`; TV follows it offline | P1-11a…11c (real clock); `P1-TV-OCCASION-LIVE-SWITCH`, `P1-TV-OFFLINE-TIMELINE` |
+| 12 Inactivity setting | AUD-025 | `guideInactivitySeconds` (15–600 s) per property | P1-12; `P1-TV-INACTIVITY-SETTING` |
+| 13 Wi-Fi security | AUD-020 | WPA/WPA3 (`T:SAE`)/WEP/nopass + hidden flag; room overrides | P1-13a/13b; audit AUD-020 PASS; `P1-TV-WIFI-QR-SECURITY` |
+| 14 Guests, rooms, schedules | AUD-015/016/031 | Guest edit/delete (anonymise when history exists) and photo upload/purge; room rename/delete; occasions in `special_occasions`; display schedules CRUD + resolver | P1-14a…14f; audit AUD-016 PASS; `P1-ADMIN-SCHEDULE-UI`, `P1-ADMIN-ROOM-RENAME-UI` |
+
+Fixed in passing: AUD-019 (upload magic-byte sniffing, P2). Gates: typecheck exit 0, `npm test` 44/44, `npm run test:audit` 31/31, build exit 0. Matrix after P1: **29/45 VERIFIED (64.4 %)**, 6 IMPLEMENTED — NOT VERIFIED, 5 FAILED (REQ-015 AUD-037, REQ-023 property delete/archive missing, REQ-030 AUD-030, REQ-032 JSON blobs, REQ-042 AUD-032), 5 BLOCKED. P2–P3 items and the AUD-042 retention decision remain open; **the application is not complete.**
+
+## 9. Post-audit P2 remediation (2026-12-12)
+
+Plan items 15–19 were addressed. Evidence: `docs/audit-evidence/2026-12-12-p2-fixes/`; results in `docs/TEST_RESULTS.md` (P2 section).
+
+| Plan item | Defects | Change | Re-verification |
+| :--- | :--- | :--- | :--- |
+| 15 Sniff + re-encode uploads | AUD-019 | After magic-byte sniffing, every image is decoded and re-encoded with sharp (auto-rotate, max edge 2560, metadata stripped, 50 MP input cap; GIF→PNG). The original upload is always deleted; undecodable files get 400 | P2-15a/b |
+| 16 Device heartbeats | AUD-030 | `POST /api/tv/:roomId/heartbeat` every 60 s; an open stream also counts. Sweep every 30 s marks devices offline after 3 missed beats (`DEVICE_OFFLINE` audit, `device_status` admin event). A beat never un-revokes and never overrides maintenance | P2-16a/b; `P2-ADMIN-FLEET-OFFLINE` |
+| 17 Local backgrounds | AUD-032 | Five default backgrounds bundled under `public/backgrounds/`; migration 004 rewrites the legacy Unsplash defaults; TV falls back to a gradient on image error | P2-17; `P2-TV-LOCAL-IMAGES`, `P2-TV-HERO-FALLBACK`; audit E2E 24/24 |
+| 18 Tokens out of URLs + cache TTL | AUD-033/034 | API reads credentials from headers only. Media: HMAC-signed URLs (TV 12 h, admin 10 min). SSE: single-use 60 s stream tickets, client reconnects with a fresh ticket. Concierge token moved from the address bar to sessionStorage + header. TV cache v2: 7-day TTL, guest data dropped after 24 h or past checkout | P2-18a–d; `P2-TV-NO-TOKEN-URLS`, `P2-ADMIN-NO-TOKEN-URLS`, `P2-SSE-RECONNECT-AFTER-RESTART` |
+| 19 Normalize properties/rooms | REQ-032 | Migration 004: settings to columns, lists to child tables (new `checkout_checklist_items`), `data_json` dropped. The stay is derived from the room's single `checked_in` reservation (partial UNIQUE index) + guest + active occasion | P2-19a/b/c |
+
+Gates: typecheck exit 0, `npm test` 56/56, `npm run test:audit` 31/31, build exit 0, `npm audit` 0. Matrix after P2: **34/45 VERIFIED (75.6 %)**, 4 IMPLEMENTED — NOT VERIFIED (REQ-002, 020, 022, 031), 2 FAILED (REQ-015 AUD-037, REQ-023 property delete/archive), 5 BLOCKED.
+
+Residual URL credentials (documented, not regressions): the dashboard preview iframe still loads `/tv/:id?preview=<15-min token>` (the TV page moves it into a header); the concierge QR code is a capability link `/guest/:id?t=…` (stripped from the address bar on load). P3 items, AUD-036/037/038/040/041 and the AUD-042 retention decision remain open; **the application is not complete.**
+
+## 10. Remaining FAILED requirements fixed (2026-12-12)
+
+Evidence: `docs/audit-evidence/2026-12-12-final-fixes/`; results in `docs/TEST_RESULTS.md`.
+
+| Item | Defect | Change | Re-verification |
+| :--- | :--- | :--- | :--- |
+| REQ-015 | AUD-037 | OK/Enter opens the focused guide card in a detail view; Back/OK/▲ return to the grid before Back closes the guide; ▲/▼ move by row and the focused card scrolls into view. App tiles launch only through the Android bridge; without it the guest gets a cast hint — no `window.open`, so a Mini PC kiosk never leaves the TV page | `FINAL-TV-GUIDE-ENTER-DETAIL`, `-APP-NO-POPUP`, `-ANDROID-BRIDGE` (stub); source guard in `tests/remaining_failures.test.ts` |
+| REQ-023 | Property delete/archive missing | Migration 005 (`archived_at`, `archived_by`). `POST /api/admin/properties/:id/archive` and `/restore`, `DELETE /api/admin/properties/:id` (super admin). Archive needs no residents and no open reservations, revokes all TVs, makes the property read-only (route guard + DB guard, iCal sync skipped). Delete needs archive + the typed name, removes all property data and media files, deactivates its staff; audit log kept (AUD-042) | R23-a…e; `FINAL-ADMIN-PROPERTY-ARCHIVE-UI`, `-RESTORE-UI`, `-DELETE-UI` |
+
+Also fixed: device tokens could collide when one room was paired twice within a second (random `jti`).
+
+Gates: typecheck exit 0, `npm test` 62/62, `npm run test:audit` 31/31, build exit 0, `npm audit` 0; browser suites final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass. Matrix: **36/45 VERIFIED (80.0 %)**, 4 IMPLEMENTED — NOT VERIFIED (REQ-002, 020, 022, 031), **0 FAILED**, 5 BLOCKED. **The application is not complete**: the four unverified requirements need evidence (REQ-020 also needs the AUD-042 retention decision) and the five blocked ones need hardware, network, credentials or the reference video.
+
+## 11. Verification pass (2026-12-12)
+
+Evidence: `docs/audit-evidence/2026-12-12-verification/`; results in `docs/TEST_RESULTS.md`.
+
+| Requirement | Result |
+| :--- | :--- |
+| REQ-002 | VERIFIED — uploaded logo shown live on the TV (`VERIFY-TV-LOGO-UPLOAD`) |
+| REQ-022 | VERIFIED — manager and receptionist dashboards walked; receptionist checked a guest in (`VERIFY-ROLE-MANAGER-UI`, `VERIFY-ROLE-RECEPTION-UI`) |
+| REQ-031 | VERIFIED — audit log UI shows actor/date/details, scoped per property (`VERIFY-AUDIT-LOG-UI`) |
+| REQ-020 | Purge verified end to end (`VERIFY-CHECKOUT-PURGE-E2E`); stays IMPLEMENTED — NOT VERIFIED because guest profiles and audit details naming the guest are kept after checkout, which is the open owner decision AUD-042 |
+
+New defect **AUD-043 (S1, REQ-033)** found and fixed: managers/receptionists could be created without a property and then had access to every property. Fixed by validation at creation, deny-by-default scoping and migration 006 (deactivates such accounts). Covered by ISO-UNSCOPED-a/b, which fail on the previous code.
+
+Gates: typecheck exit 0, `npm test` 67/67, `npm run test:audit` 31/31, build exit 0, `npm audit` 0; browser suites verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass. Matrix: **39/45 VERIFIED (86.7 %)**, 1 IMPLEMENTED — NOT VERIFIED (REQ-020, owner decision), 0 FAILED, 5 BLOCKED. **The application is not complete.**
+
+## 12. Erase at checkout (2026-12-12)
+
+The owner decided AUD-042 / DEC-014: **erase guest personal data at checkout** (DEC-031). `eraseGuestAfterStay` runs on every checkout path once the guest has no other open booking and erases the profile name, email, phone and photo, welcome notes, greeting names, and the guest's name/contact in service requests and in audit details for their rooms (replaced by `guest <id>`); stay dates and the action trail remain. Unit ERASE-a/b/c (fail on the previous code) and the stricter browser check `VERIFY-CHECKOUT-PURGE-E2E` pass; all gates and regression suites are green (`docs/TEST_RESULTS.md`).
+
+REQ-020 → **VERIFIED**. Matrix: **40/45 VERIFIED (88.9 %)**, 0 implemented-not-verified, 0 FAILED, 5 BLOCKED (live weather, live iCal/PMS, reference video, hardware, Docker/Render). Remaining gaps are listed in `docs/KNOWN_ISSUES.md` (cancelled-only guests, guests checked out before this change). **The application is not complete** while the blocked items stand.

@@ -42,3 +42,41 @@
 - `POST /api/admin/maintenance/run` — Manual run of the checkout-deadline purge + iCal sync (the server also runs the deadline pass every 60 s and iCal every 15 min).
 - `PUT /api/admin/rooms/:roomId/stay` — Any `guestToken` in the body is ignored. A stay for a different guest is a turnover: the previous stay is purged (photos, reservation token) and a new token issued.
 - `POST /api/integrations/pms/webhook` — `X-PMS-Webhook-Secret` must be a property secret generated with the endpoint above. The room (`roomId` or `pmsRoomId`) is resolved **only inside that property**. Body: `{ event: check_in|update_stay|check_out|occasion, roomId?|pmsRoomId?, bookingId?, guestName?, checkIn?, checkOut?, checkoutTime?, customWelcomeNote?, occasion? }`. `check_in` builds a brand-new stay from the payload only (never inherits the previous guest's data); `update_stay`/`occasion` amend the current stay.
+
+## P1 lifecycle endpoints (2026-12-12)
+All admin routes need a staff JWT and check `canAccessProperty` for the resource's property. Errors: 400 validation, 404 not found / out of scope, 409 conflict or invalid transition.
+- `PUT /api/admin/reservations/:id` — Edit / extend. Body: `checkIn`, `checkOut` (YYYY-MM-DD), `checkoutTime` (HH:MM), `guestId` (only while `created`). A `checked_in` reservation keeps its check-in date. Conflicts are checked, and the linked live stay is updated and pushed to the TV.
+- `POST /api/admin/reservations/:id/cancel` — `created` → `cancelled` only.
+- `POST /api/admin/reservations/:id/checkout` — `checked_in` → `checked_out`. Purges the room (name, photos, guest token, occasion).
+- `PUT /api/admin/guests/:id` — Edit `firstName` / `lastName` / `email` / `phone`. Updates the name on a live TV.
+- `DELETE /api/admin/guests/:id` — Managers only. 409 with an open reservation; hard delete without history, otherwise anonymised to "Erased guest".
+- `POST /api/admin/guests/:id/photo` (multipart `file`, sniffed JPEG/PNG/GIF/WebP) · `DELETE /api/admin/guests/:id/photo` — Private guest portrait. Readable by TV/preview/guest token only in the room where that guest is checked in; purged when the guest has no open reservation.
+- `GET /api/admin/occasions?propertyId=` · `POST /api/admin/occasions` (`roomId`, `type`, `headline`, `message`, `activeFrom`, `activeUntil`, `imageUrl?`) · `DELETE /api/admin/occasions/:id` — Persisted in `special_occasions`. Needs a resident guest; scrubbed at checkout.
+- `GET /api/admin/schedules?propertyId=` · `POST /api/admin/schedules` (managers; `propertyId`, `roomId?`, `targetMode`, `startAt`, `endAt`, `priority` 0–100, `label?`) · `DELETE /api/admin/schedules/:id` — Display schedules. Resolver priority: after maintenance and manual override, before stay logic. Guest modes apply only with a resident guest.
+- `PATCH /api/admin/rooms/:id` (managers; `name`, `roomNumber`, unique per property) · `DELETE /api/admin/rooms/:id` (managers; 409 with a resident guest or open reservation; revokes devices with SSE `revoke`, deletes room media).
+- `PUT /api/admin/properties/:id` additionally accepts `wifiSecurity` (`WPA`|`WPA3`|`WEP`|`nopass`), `wifiHidden`, `guideInactivitySeconds` (15–600), and validates `timezone` and `checkoutTime`.
+- Datetimes without an offset (`2026-12-12T18:00`) are read in the property timezone. Override `expiresAt` must be in the future.
+- TV payload: `modeTimeline: [{ at, mode }]` (next 48 h) and `effectiveWifi.{security, hidden}`.
+
+## P2 changes (2026-12-12)
+- **Credentials only in headers:** `Authorization: Bearer <admin JWT>`, `X-Device-Token`, `X-Preview-Token`, `X-Guest-Token`. Query parameters `token`, `authToken`, `preview`, `t` are ignored (401).
+- `POST /api/tv/:roomId/stream-ticket` (device/preview/admin header) → `{ ticket, expiresInSeconds: 60 }`. `GET /api/tv/:roomId/stream?ticket=` — single use, bound to the room; without one: 401 `STREAM_TICKET_REQUIRED`.
+- `POST /api/admin/stream-ticket` (Bearer) → `{ ticket }`. `GET /api/admin/stream?ticket=`.
+- `POST /api/tv/:roomId/heartbeat` (`X-Device-Token`; body `{ appVersion?, platform? }`) → device status. Sent every 60 s; an open stream also counts. Offline after 3 missed beats; admin SSE event `device_status`.
+- `GET /api/media/:id?exp=&sig=` — HMAC-signed media URL (TV payload: 12 h). Header credentials still accepted. `Referrer-Policy: no-referrer`.
+- `GET /api/admin/media/:assetId/signed-url` (Bearer, scope-checked; 404 outside the tenant) → `{ url, expiresAt }` (10 min).
+- Uploads (`/api/admin/upload`, `/api/admin/guests/:id/photo`): re-encoded; response `mimeType` may differ (GIF → PNG). Undecodable images: 400.
+
+## Property lifecycle (REQ-023, 2026-12-12)
+- `POST /api/admin/properties/:id/archive` (super admin) → property with `archivedAt`, `archivedBy`. 409 while any room has a resident guest or any reservation is `created`/`checked_in`. Revokes all devices; open TV streams get `revoke` (`property_archived`).
+- `POST /api/admin/properties/:id/restore` (super admin). TVs stay unpaired.
+- `DELETE /api/admin/properties/:id` (super admin; body `{ "confirmName": "<exact property name>" }`) → `{ ok, deletedRooms, deactivatedUsers }`. 409 unless archived; 400 when the name does not match.
+- While archived, every admin write naming the property, one of its rooms, guests or reservations (path or JSON body), uploads and TV pairing return **409** `{ code: "PROPERTY_ARCHIVED" }`. Reads keep working. `GET /api/state` includes `archivedAt` on properties.
+- Device tokens now include a random `jti`.
+
+## Staff scoping (AUD-043, 2026-12-12)
+- `POST /api/admin/users`: `role` must be `super_admin`, `manager` or `receptionist` (400 otherwise). Managers and receptionists need an existing `propertyId` (400 otherwise); super admins are always stored without one. Managers can only create staff for their own property.
+- A non-super-admin account without a property gets empty lists and 403/404 on every property-scoped call.
+
+## Guest data erased at checkout (REQ-020, DEC-031, 2026-12-12)
+`POST /api/admin/reservations/:reservationId/checkout`, `POST /api/admin/rooms/:roomId/checkout`, the checkout-deadline scheduler and PMS checkout all end in `eraseGuestAfterStay`: once the guest has no other `created`/`checked_in` reservation, `GET /api/admin/guests` returns them as `firstName: "Erased guest"`, `lastName: ""`, no `email`/`phone`/`photoAssetId`; their reservations have no welcome note or greeting name; `GET /api/admin/requests` shows `guestName: "Erased guest"`; audit details for their rooms read `guest <guestId>` in place of the name or contact. A new audit action `ERASE_GUEST_DATA` records the erasure.

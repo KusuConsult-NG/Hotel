@@ -1,0 +1,32 @@
+[
+  {
+    "id": "FINAL-TV-GUIDE-ENTER-DETAIL",
+    "pass": true,
+    "detail": "cards=5 title=\"Guide card 3\" steps={\"open\":true,\"firstFocus\":\"guide-card-0\",\"rowFocus\":\"guide-card-2\",\"detailVisible\":true,\"detailTitle\":\"Guide card 3\",\"afterBack1\":{\"detail\":0,\"guide\":true,\"focus\":\"guide-card-2\"},\"afterBack2\":{\"guide\":false}} pageErrors=[]"
+  },
+  {
+    "id": "FINAL-TV-GUIDE-APP-NO-POPUP",
+    "pass": true,
+    "detail": "focus=\"Press OKNetflix4K HDR Streaming\" popups=[] url=http://localhost:3211/tv/final-guide-xufj-uhb-f-xufj-1-uhp feedback=\"Netflix isn't available on this display. Connect your phone to the room Wi-Fi and cast it with Cast / AirPlay.\""
+  },
+  {
+    "id": "FINAL-TV-GUIDE-ANDROID-BRIDGE",
+    "pass": true,
+    "detail": "launched=[\"com.netflix.ninja\"] feedback=\"Launching Netflix...\" (stubbed bridge; physical launch BLOCKED)"
+  },
+  {
+    "id": "FINAL-ADMIN-PROPERTY-ARCHIVE-UI",
+    "pass": true,
+    "detail": "banner=true badge=true addRoomVisible=false stayButtons=0 pairListsArchivedRoom=false tvUrl=http://localhost:3211/pair archivedAt=2026-12-12T17:58:51.317Z confirm=[\"Archive \\\"Final Lifecycle xufj\\\"? All of its TVs will be unpaired and the property becomes read-only.\"]"
+  },
+  {
+    "id": "FINAL-ADMIN-PROPERTY-RESTORE-UI",
+    "pass": true,
+    "detail": "bannerGone=true addRoom=true archivedAt=undefined"
+  },
+  {
+    "id": "FINAL-ADMIN-PROPERTY-DELETE-UI",
+    "pass": true,
+    "detail": "disabled(empty)=true disabled(wrong)=true enabled(exact)=true tabGone=true stillListed=false tvStatus=401 pageErrors=[]"
+  }
+]

@@ -1,0 +1,13 @@
+
+> smart-hotel-tv@1.0.0 build
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 1613 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.87 kB │ gzip:   0.50 kB
+dist/assets/index-URWch0LL.css   60.91 kB │ gzip:   9.64 kB
+dist/assets/index-CmflGHCx.js   473.76 kB │ gzip: 131.85 kB
+✓ built in 2.36s

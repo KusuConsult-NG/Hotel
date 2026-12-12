@@ -1,0 +1,7 @@
+{"id":"P1-TV-INACTIVITY-SETTING","pass":true,"detail":"opened=true stillOpenAt8s=true closedAfterMs=15090 (setting 15 s)"}
+{"id":"P1-TV-WIFI-QR-SECURITY","pass":true,"detail":"decoded=\"WIFI:T:WEP;S:P1-WEP-964a;P:abcde;H:true;;\" expected=\"WIFI:T:WEP;S:P1-WEP-964a;P:abcde;H:true;;\" label=WEP"}
+{"id":"P1-TV-OCCASION-LIVE-SWITCH","pass":true,"detail":"before=\"Welcome, Livepush\" afterCreate=\"Welcome, Livepush\" switched=true h1=\"Happy Birthday, Livepush\" lagAfterStartMs≈495 server=occasion"}
+{"id":"P1-TV-OFFLINE-TIMELINE","pass":true,"detail":"before=\"Welcome, Offline\" offline switch=true h1=\"Happy Anniversary, Offline\" lagAfterStartMs≈377"}
+{"id":"P1-ADMIN-SCHEDULE-UI","pass":true,"detail":"room mode=maintenance schedule={\"start\":\"2026-12-12T17:40:00.000Z\",\"end\":\"2026-12-12T19:40:00.000Z\"}"}
+{"id":"P1-ADMIN-EXTEND-UI","pass":true,"detail":"stay.checkOut=2026-12-16 expected=2026-12-16 sameReservation=true"}
+{"id":"P1-ADMIN-ROOM-RENAME-UI","pass":true,"detail":"name=Renamed 964a pageErrors=[]"}

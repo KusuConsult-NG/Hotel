@@ -1,0 +1,106 @@
+(node:1219) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+▶ Independent audit — lifecycle / realtime / restart / production boot
+  ✔ LIFE-1: full lifecycle via HTTP — create → check-in → welcome payload → checkout → vacant, token revoked (83.08028ms)
+  ✔ SSE-1: TV stream receives a live update containing the newly checked-in guest (21.779146ms)
+  ✖ WIFI-1: QR payload escaping follows the WIFI: URI scheme; security type is configurable (0.724924ms)
+  ✖ AUD-021: after the checkout DEADLINE passes, the departed guest must no longer be displayed (3.757897ms)
+  ✖ AUD-022: stays with a manual mode override must still be auto-purged after checkout (6.689455ms)
+  ✔ RESTART-1: device token and reservations survive a full process restart (DB reopen) (6.785225ms)
+  ✖ AUD-023: NODE_ENV=production clean boot must not create a login with a public default password (223.101944ms)
+✖ Independent audit — lifecycle / realtime / restart / production boot (531.181673ms)
+ℹ tests 7
+ℹ suites 1
+ℹ pass 3
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5048.5415
+
+✖ failing tests:
+
+test at tests/audit/lifecycle_audit.test.ts:112:3
+✖ WIFI-1: QR payload escaping follows the WIFI: URI scheme; security type is configurable (0.724924ms)
+  AssertionError [ERR_ASSERTION]: formatWifiQrString cannot express WEP / hidden networks (AUD-020)
+      at TestContext.<anonymous> (/home/user/Hotel/tests/audit/lifecycle_audit.test.ts:116:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/audit/lifecycle_audit.test.ts:119:3
+✖ AUD-021: after the checkout DEADLINE passes, the departed guest must no longer be displayed (3.757897ms)
+  AssertionError [ERR_ASSERTION]: 12 hours after the 11:00 deadline the TV still shows "checkout" with the guest name
+      at TestContext.<anonymous> (/home/user/Hotel/tests/audit/lifecycle_audit.test.ts:134:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'checkout',
+    expected: 'checkout',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/audit/lifecycle_audit.test.ts:137:3
+✖ AUD-022: stays with a manual mode override must still be auto-purged after checkout (6.689455ms)
+  AssertionError [ERR_ASSERTION]: Guest PII retained 4 days after checkout because modeOverride != auto
+  + actual - expected
+  
+  + {
+  +   checkIn: '2026-12-06',
+  +   checkOut: '2026-12-08',
+  +   checkoutTime: '11:00 AM',
+  +   guestName: 'NeverPurged',
+  +   guestToken: '7fZG8hu1x4XdMPdDPO69irT4gSsL2QA2',
+  +   modeOverride: 'welcome',
+  +   occasion: {
+  +     enabled: false,
+  +     headline: '',
+  +     message: '',
+  +     type: 'birthday'
+  +   },
+  +   status: 'active'
+  + }
+  - null
+  
+      at TestContext.<anonymous> (/home/user/Hotel/tests/audit/lifecycle_audit.test.ts:151:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { guestName: 'NeverPurged', checkIn: '2026-12-06', checkOut: '2026-12-08', checkoutTime: '11:00 AM', status: 'active', modeOverride: 'welcome', occasion: { enabled: false, type: 'birthday', headline: '', message: '' }, guestToken: '7fZG8hu1x4XdMPdDPO69irT4gSsL2QA2' },
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/audit/lifecycle_audit.test.ts:164:3
+✖ AUD-023: NODE_ENV=production clean boot must not create a login with a public default password (223.101944ms)
+  AssertionError [ERR_ASSERTION]: Production boot created super admin admin@smarthoteltv.com / admin123 (also pre-filled on the login page)
+  
+  true !== false
+  
+      at TestContext.<anonymous> (/home/user/Hotel/tests/audit/lifecycle_audit.test.ts:184:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

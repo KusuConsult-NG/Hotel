@@ -1,0 +1,166 @@
+
+> smart-hotel-tv@1.0.0 test:audit
+> tsx --test --test-reporter=spec tests/audit/*.test.ts
+
+(node:2813) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+▶ Independent audit — HTTP integration
+  ✔ AUTH-1: valid admin login 200, wrong password 401, unauthenticated admin route 401 (48.777777ms)
+  ✔ AUTH-2: receptionist forbidden from manager-only routes (403) (2.101611ms)
+  ✔ ISO-1: property A manager cannot see property B in /api/state, guests, reservations (2.53688ms)
+  ✔ RES-1: overlapping reservation on the same room returns 409 (8.831852ms)
+  ✔ AUD-001: cross-property check-in must be rejected WITHOUT mutating the other tenant (6.206161ms)
+  ✔ AUD-002: manager of property A must not delete property B display templates (3.607415ms)
+  ✔ AUD-003: tenant manager must not be able to drive another tenant's rooms via the PMS webhook (9.371649ms)
+  ✔ AUD-004: unauthenticated GET /api/tv/:roomId must not expose guest PII or the guest token (shipped config) (46.470621ms)
+  ✔ AUD-005: device revocation must stop the room display from receiving data (shipped config) (14.871417ms)
+  ✔ AUD-006: checking in a second reservation into an occupied room must be rejected (6.794458ms)
+  ✔ AUD-007: a checked-out reservation must not be checkable-in again (10.645616ms)
+  ✔ AUD-008: editing a checked-in stay (Room editor) must keep the reservation link so checkout closes it (13.613694ms)
+  ✖ AUD-009: extending a stay must update the reservation so the extended nights cannot be double-booked (13.317117ms)
+  ✔ AUD-010: reservation must reject a guest belonging to a different property (4.166625ms)
+  ✔ AUD-011: reservation dates must be validated as real ISO dates (3.459704ms)
+  ✔ AUD-012: iCal turnover must never show the previous guest's name or occasion to the next guest (10.736587ms)
+  ✔ AUD-013: PMS check-in of a new guest must not inherit the previous guest's occasion/welcome note (12.958666ms)
+  ✔ AUD-014: weather fallback must not be presented as live MET Norway data (2.650476ms)
+  ✖ AUD-015: documented reservation checkout / edit / cancel and guest edit endpoints must exist (15.328331ms)
+  ✖ AUD-016: scheduled occasions / display schedules must be persisted in their relational tables (0.466842ms)
+  ✖ AUD-017: duplicate room numbers within one property must be rejected (2.931551ms)
+  ✔ AUD-018: receptionist must not upload private media tagged to another property's room (8.086323ms)
+  ✖ AUD-019: upload must reject non-image content even with an image MIME header (3.952452ms)
+✖ Independent audit — HTTP integration (587.567996ms)
+(node:2814) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+▶ Independent audit — lifecycle / realtime / restart / production boot
+  ✔ LIFE-1: full lifecycle via HTTP — create → check-in → welcome payload → checkout → vacant, token revoked (76.372326ms)
+  ✔ SSE-1: TV stream receives a live update containing the newly checked-in guest (24.618591ms)
+  ✖ AUD-020: QR payload escaping follows the WIFI: URI scheme AND security type is configurable (0.623453ms)
+  ✔ AUD-021: after the checkout DEADLINE passes, the departed guest must no longer be displayed (3.760483ms)
+  ✔ AUD-022: stays with a manual mode override must still be auto-purged after checkout (6.981155ms)
+  ✔ RESTART-1: device token and reservations survive a full process restart (DB reopen) (5.915759ms)
+  ✔ AUD-023: NODE_ENV=production clean boot must not create a login with a public default password (501.292853ms)
+  ✔ AUD-023b: production refuses a published default admin password and a placeholder JWT secret (679.500126ms)
+✖ Independent audit — lifecycle / realtime / restart / production boot (1446.366231ms)
+ℹ tests 31
+ℹ suites 2
+ℹ pass 25
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1735.654224
+
+✖ failing tests:
+
+test at tests/audit/http_audit.test.ts:307:3
+✖ AUD-009: extending a stay must update the reservation so the extended nights cannot be double-booked (13.317117ms)
+  AssertionError [ERR_ASSERTION]: Room double-booked inside the extended stay window
+  
+  201 !== 409
+  
+      at TestContext.<anonymous> (/home/user/Hotel/tests/audit/http_audit.test.ts:323:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 201,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/audit/http_audit.test.ts:413:3
+✖ AUD-015: documented reservation checkout / edit / cancel and guest edit endpoints must exist (15.328331ms)
+  AssertionError [ERR_ASSERTION]: Missing endpoints
+  + actual - expected
+  
+  + [
+  +   'POST /api/admin/reservations/x/checkout',
+  +   'PUT /api/admin/reservations/x',
+  +   'POST /api/admin/reservations/x/cancel',
+  +   'PUT /api/admin/guests/x',
+  +   'DELETE /api/admin/guests/x',
+  +   'DELETE /api/admin/rooms/audit-alpha-apartments-n8u-101-n96x',
+  +   'GET /api/admin/schedules',
+  +   'POST /api/admin/occasions'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (/home/user/Hotel/tests/audit/http_audit.test.ts:429:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'POST /api/admin/reservations/x/checkout', 'PUT /api/admin/reservations/x', 'POST /api/admin/reservations/x/cancel', 'PUT /api/admin/guests/x', 'DELETE /api/admin/guests/x', 'DELETE /api/admin/rooms/audit-alpha-apartments-n8u-101-n96x', 'GET /api/admin/schedules', 'POST /api/admin/occasions' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/audit/http_audit.test.ts:432:3
+✖ AUD-016: scheduled occasions / display schedules must be persisted in their relational tables (0.466842ms)
+  AssertionError [ERR_ASSERTION]: special_occasions rows=0 (occasions live only in rooms.data_json); display_schedules is never written by any code path
+      at TestContext.<anonymous> (/home/user/Hotel/tests/audit/http_audit.test.ts:436:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/audit/http_audit.test.ts:439:3
+✖ AUD-017: duplicate room numbers within one property must be rejected (2.931551ms)
+  AssertionError [ERR_ASSERTION]: duplicate room number 101 accepted (201)
+      at TestContext.<anonymous> (/home/user/Hotel/tests/audit/http_audit.test.ts:444:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/audit/http_audit.test.ts:460:3
+✖ AUD-019: upload must reject non-image content even with an image MIME header (3.952452ms)
+  AssertionError [ERR_ASSERTION]: HTML payload stored as image (status 200); MIME is client-declared only
+  
+  200 !== 400
+  
+      at TestContext.<anonymous> (/home/user/Hotel/tests/audit/http_audit.test.ts:469:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/audit/lifecycle_audit.test.ts:120:3
+✖ AUD-020: QR payload escaping follows the WIFI: URI scheme AND security type is configurable (0.623453ms)
+  AssertionError [ERR_ASSERTION]: formatWifiQrString cannot express WEP / hidden networks (AUD-020)
+      at TestContext.<anonymous> (/home/user/Hotel/tests/audit/lifecycle_audit.test.ts:124:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+exit=1

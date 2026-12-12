@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus, Save, Trash2, Upload, X } from 'lucide-react';
-import type { AmenityItem, GuestGuideItem, HouseRuleItem, Property } from '../../../server/types';
+import type { AmenityItem, GuestGuideItem, HouseRuleItem, Property, WifiSecurity } from '../../../server/types';
 import { updatePropertyApi, uploadImage } from '../../lib/api';
 
 interface PropertySettingsModalProps {
@@ -40,6 +40,13 @@ export function PropertySettingsModal({
   const [longitude, setLongitude] = useState(String(property.longitude));
   const [wifiSsid, setWifiSsid] = useState(property.wifiSsid);
   const [wifiPassword, setWifiPassword] = useState(property.wifiPassword);
+  const [wifiSecurity, setWifiSecurity] = useState<WifiSecurity>(
+    property.wifiSecurity || (property.wifiPassword ? 'WPA' : 'nopass')
+  );
+  const [wifiHidden, setWifiHidden] = useState(Boolean(property.wifiHidden));
+  const [guideInactivitySeconds, setGuideInactivitySeconds] = useState(
+    String(property.guideInactivitySeconds || 120)
+  );
   const [whatsappContact, setWhatsappContact] = useState(property.whatsappContact);
   const [accentColor, setAccentColor] = useState(property.accentColor);
   const [defaultCheckoutTime, setDefaultCheckoutTime] = useState(property.defaultCheckoutTime);
@@ -92,7 +99,10 @@ export function PropertySettingsModal({
         defaultWelcomeImage: defaultWelcomeImage.trim() || property.defaultWelcomeImage,
         defaultCheckoutImage: defaultCheckoutImage.trim() || property.defaultCheckoutImage,
         wifiSsid: wifiSsid.trim(),
-        wifiPassword: wifiPassword.trim(),
+        wifiPassword: wifiSecurity === 'nopass' ? '' : wifiPassword.trim(),
+        wifiSecurity,
+        wifiHidden,
+        guideInactivitySeconds: Number(guideInactivitySeconds),
         whatsappContact: whatsappContact.trim(),
         accentColor,
         defaultCheckoutTime: defaultCheckoutTime.trim(),
@@ -269,6 +279,45 @@ export function PropertySettingsModal({
                     value={wifiPassword}
                     onChange={(e) => setWifiPassword(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-white/70" htmlFor="wifi-security">Wi-Fi Security</label>
+                  <select
+                    id="wifi-security"
+                    data-testid="wifi-security-select"
+                    value={wifiSecurity}
+                    onChange={(e) => setWifiSecurity(e.target.value as WifiSecurity)}
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm"
+                  >
+                    <option value="WPA">WPA / WPA2 Personal</option>
+                    <option value="WPA3">WPA3 Personal (SAE only)</option>
+                    <option value="WEP">WEP (legacy)</option>
+                    <option value="nopass">Open (no password)</option>
+                  </select>
+                  <label className="mt-2 flex items-center gap-2 text-xs text-white/70">
+                    <input
+                      type="checkbox"
+                      data-testid="wifi-hidden-checkbox"
+                      checked={wifiHidden}
+                      onChange={(e) => setWifiHidden(e.target.checked)}
+                    />
+                    Hidden network (SSID not broadcast)
+                  </label>
+                </div>
+                <div>
+                  <label className="block text-xs text-white/70" htmlFor="guide-inactivity">
+                    Guest-guide auto-return (seconds)
+                  </label>
+                  <input
+                    id="guide-inactivity"
+                    data-testid="guide-inactivity-input"
+                    type="number"
+                    min={15}
+                    max={600}
+                    value={guideInactivitySeconds}
+                    onChange={(e) => setGuideInactivitySeconds(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>

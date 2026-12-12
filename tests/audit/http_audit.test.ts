@@ -229,7 +229,7 @@ describe('Independent audit — HTTP integration', () => {
     const leakedToken = anon.body?.room?.stay?.guestToken;
     let conciergeStatus = 0;
     if (leakedToken) {
-      conciergeStatus = (await api('GET', `/api/guest/${roomA1.id}?t=${leakedToken}`)).status;
+      conciergeStatus = (await api('GET', `/api/guest/${roomA1.id}`, { headers: { 'X-Guest-Token': leakedToken } })).status;
     }
     assert.equal(anon.status, 401, `anonymous TV payload returned ${anon.status}; guestName=${anon.body?.room?.stay?.guestName}, guestToken leaked=${Boolean(leakedToken)}, concierge with leaked token=${conciergeStatus}`);
     // Even an authorized reader never receives the raw guest token or integration settings
@@ -250,9 +250,10 @@ describe('Independent audit — HTTP integration', () => {
     });
     assert.equal(claim.status, 200);
     const tok = claim.body.session.deviceToken as string;
-    assert.equal((await api('GET', `/api/tv/${roomA1.id}?token=${encodeURIComponent(tok)}`)).status, 200);
+    // Device tokens travel in the X-Device-Token header (AUD-033 moved them out of URLs).
+    assert.equal((await api('GET', `/api/tv/${roomA1.id}`, { headers: { 'X-Device-Token': tok } })).status, 200);
     await api('POST', `/api/admin/devices/${claim.body.device.id}/revoke`, { token: mgrAToken });
-    assert.equal((await api('GET', `/api/tv/${roomA1.id}?token=${encodeURIComponent(tok)}`)).status, 401);
+    assert.equal((await api('GET', `/api/tv/${roomA1.id}`, { headers: { 'X-Device-Token': tok } })).status, 401);
     // The revoked TV (or anyone) simply drops the token and still gets the full payload:
     const noTok = await api('GET', `/api/tv/${roomA1.id}`);
     assert.equal(noTok.status, 401, 'Revocation is meaningless: tokenless request still returns the room payload');

@@ -61,9 +61,9 @@ if (!getPropertyById('prop-dev-apartments')) {
     whatsappContact: '+234 800 100 2000',
     accentColor: '#9f1239',
     defaultWelcomeImage:
-      'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1400&q=85',
+      '/backgrounds/welcome-suite.svg',
     defaultCheckoutImage:
-      'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1400&q=85',
+      '/backgrounds/checkout-morning.svg',
     defaultWelcomeNote:
       'Your comfort is all that matters to us. If you do not want to be bothered, please tap the DO NOT DISTURB switch by the door.',
     checkoutChecklist: [
@@ -166,7 +166,7 @@ if (!getPropertyById('prop-dev-apartments')) {
       headline: 'Happy Birthday, Amaka',
       message: 'Plans have been made to make today a memorable one. More surprises are coming.',
       imageUrl:
-        'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&w=1000&q=85',
+        '/backgrounds/occasion-celebration.svg',
     };
     updateRoomStay(room2.id, checkedIn2.room.stay);
   }
@@ -209,9 +209,9 @@ if (!getPropertyById('prop-dev-hotel')) {
     whatsappContact: '+234 809 555 0140',
     accentColor: '#1e3a5f',
     defaultWelcomeImage:
-      'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=85',
+      '/backgrounds/hotel-lobby.svg',
     defaultCheckoutImage:
-      'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1400&q=85',
+      '/backgrounds/city-evening.svg',
     defaultWelcomeNote:
       'Welcome to Grand Horizon Hotel. Dial 0 or scan the concierge QR for 24-hour room service and spa bookings.',
     checkoutChecklist: [

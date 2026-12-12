@@ -24,9 +24,13 @@ import {
   TvAccessError,
   clearCachedTvPayload,
   clearDeviceToken,
+  effectiveTvMode,
   fetchTvPayload,
   getCachedTvPayload,
   getDeviceToken,
+  openTicketedStream,
+  sendHeartbeatApi,
+  tvAuthHeaders,
   sendTvEventApi,
   setCachedTvPayload,
 } from '../../lib/api';
@@ -92,6 +96,8 @@ function calcNights(checkIn: string, checkOut: string): number {
   return Math.max(1, diff || 1);
 }
 
+const TV_APP_VERSION = '2.2.0';
+
 export function TvDisplay() {
   const navigate = useNavigate();
   const { roomId = '' } = useParams();
@@ -108,6 +114,11 @@ export function TvDisplay() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [pixelShift, setPixelShift] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  // Images that failed to load (blocked CDN, missing file, offline): the gradient shows instead (AUD-032).
+  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
+  const markImageFailed = useCallback((src: string) => {
+    setFailedImages((prev) => (prev.has(src) ? prev : new Set(prev).add(src)));
+  }, []);
   const [hdmiOverlayKey, setHdmiOverlayKey] = useState<number>(
     searchParams.get('wake') === '1' ? 1 : 0
   );
@@ -162,50 +173,73 @@ export function TvDisplay() {
         if (!cached) setError(err.message || 'Unable to load room display');
       });
 
-    const tokenParam = previewToken
-      ? `&preview=${encodeURIComponent(previewToken)}`
-      : `&token=${encodeURIComponent(devToken!)}`;
-    const es = new EventSource(
-      `/api/tv/${encodeURIComponent(roomId)}/stream?platform=${encodeURIComponent(platform)}${tokenParam}`
-    );
+    // One-time ticket per connection; tokens stay in headers (AUD-033).
+    const stream = openTicketedStream({
+      ticketUrl: `/api/tv/${encodeURIComponent(roomId)}/stream-ticket`,
+      ticketHeaders: () => tvAuthHeaders(roomId, previewToken),
+      streamUrl: (ticket) =>
+        `/api/tv/${encodeURIComponent(roomId)}/stream?platform=${encodeURIComponent(platform)}&ticket=${encodeURIComponent(ticket)}`,
+      onOpen: () => setIsOnline(true),
+      onDisconnect: () => setIsOnline(false),
+      onAuthFailure: () => {
+        if (!active) return;
+        if (previewToken) {
+          setError('Preview session expired. Close and reopen the preview.');
+          return;
+        }
+        clearDeviceToken(roomId);
+        clearCachedTvPayload(roomId);
+        navigate('/pair', { replace: true });
+      },
+      setup: (es) => {
+        es.addEventListener('update', (event) => {
+          try {
+            const next = JSON.parse((event as MessageEvent).data) as TvPayload;
+            setPayload(next);
+            if (!previewToken) setCachedTvPayload(roomId, next);
+            setIsOnline(true);
+            setError(null);
+          } catch {
+            // ignore parse errors
+          }
+        });
 
-    es.onopen = () => setIsOnline(true);
-    es.onerror = () => setIsOnline(false);
+        es.addEventListener('wake', () => {
+          setGuideOpen(false);
+          setHdmiOverlayKey((k) => k + 1);
+          sendTvEventApi(roomId, 'tv_wake', previewToken);
+        });
 
-    es.addEventListener('update', (event) => {
-      try {
-        const next = JSON.parse((event as MessageEvent).data) as TvPayload;
-        setPayload(next);
-        if (!previewToken) setCachedTvPayload(roomId, next);
-        setIsOnline(true);
-        setError(null);
-      } catch {
-        // ignore parse errors
-      }
-    });
+        es.addEventListener('reload', () => {
+          window.location.reload();
+        });
 
-    es.addEventListener('wake', () => {
-      setGuideOpen(false);
-      setHdmiOverlayKey((k) => k + 1);
-      sendTvEventApi(roomId, 'tv_wake', previewToken);
-    });
-
-    es.addEventListener('reload', () => {
-      window.location.reload();
-    });
-
-    es.addEventListener('revoke', () => {
-      if (previewToken) return;
-      clearDeviceToken(roomId);
-      clearCachedTvPayload(roomId);
-      window.AndroidBridge?.clearPairedRoom?.();
-      navigate('/pair', { replace: true });
+        es.addEventListener('revoke', () => {
+          if (previewToken) return;
+          clearDeviceToken(roomId);
+          clearCachedTvPayload(roomId);
+          window.AndroidBridge?.clearPairedRoom?.();
+          navigate('/pair', { replace: true });
+        });
+      },
     });
 
     return () => {
       active = false;
-      es.close();
+      stream.close();
     };
+  }, [roomId, platform, previewToken]);
+
+  // Heartbeat so the fleet view can tell a live screen from a dead one (AUD-030).
+  useEffect(() => {
+    if (previewToken) return;
+    const beat = () => {
+      const p = platform === 'mini-pc' || platform === 'browser' ? platform : 'smart-tv';
+      void sendHeartbeatApi(roomId, { platform: p, appVersion: TV_APP_VERSION });
+    };
+    beat();
+    const timer = setInterval(beat, 60_000);
+    return () => clearInterval(timer);
   }, [roomId, platform, previewToken]);
 
   // TV Remote D-Pad handler: ▼ opens Guest Guide, K simulates key-card wake
@@ -291,9 +325,14 @@ export function TvDisplay() {
     ? now.getTime() >= deadlineMs
     : !isOnline && Boolean(rawStay?.checkOut) && todayInPropertyTz > rawStay!.checkOut;
 
-  const stay = isExpired ? null : rawStay;
-  const resolvedMode = isExpired ? 'vacant' : payload.resolvedMode;
-  const conciergePath = isExpired ? null : payload.conciergePath;
+  // Follow the server-computed mode timeline locally, so occasion start/end, override expiry and
+  // checkout day take effect at the right instant even while offline (AUD-024/027).
+  const timelineMode = effectiveTvMode(payload, now);
+  const guestFacing = timelineMode === 'welcome' || timelineMode === 'occasion' || timelineMode === 'checkout';
+  const stay = isExpired || !guestFacing ? null : rawStay;
+  // A guest-facing mode without guest data (none was sent) falls back to the vacant screen.
+  const resolvedMode = isExpired ? 'vacant' : guestFacing && !rawStay ? 'vacant' : timelineMode;
+  const conciergePath = stay ? payload.conciergePath : null;
 
   if (resolvedMode === 'maintenance') {
     return (
@@ -315,16 +354,8 @@ export function TvDisplay() {
     );
   }
 
-  // Attach the device token (or the short-lived preview token) to private /api/media/ guest portraits
-  const devToken = previewToken ? null : getDeviceToken(roomId);
-  const occasionImg =
-    stay?.occasion?.imageUrl && stay.occasion.imageUrl.startsWith('/api/media/')
-      ? previewToken
-        ? `${stay.occasion.imageUrl}?preview=${encodeURIComponent(previewToken)}`
-        : devToken
-          ? `${stay.occasion.imageUrl}?token=${encodeURIComponent(devToken)}`
-          : stay.occasion.imageUrl
-      : stay?.occasion?.imageUrl;
+  // Private media arrives as a short-lived signed URL from the server (AUD-033).
+  const occasionImg = stay?.occasion?.imageUrl;
 
   // Choose left hero image based on resolvedMode
   const heroImage =
@@ -352,14 +383,25 @@ export function TvDisplay() {
           maskImage: 'linear-gradient(90deg, black 0%, black 56%, transparent 100%)',
         }}
       >
-        <img
-          key={heroImage}
-          src={heroImage}
-          alt={property.name}
-          className={`h-full w-full object-cover animate-tv-fade ${
-            isPortraitHero ? 'object-top' : 'object-center'
-          }`}
-        />
+        {heroImage && !failedImages.has(heroImage) ? (
+          <img
+            key={heroImage}
+            src={heroImage}
+            alt=""
+            data-testid="tv-hero-image"
+            onError={() => markImageFailed(heroImage)}
+            className={`h-full w-full object-cover animate-tv-fade ${
+              isPortraitHero ? 'object-top' : 'object-center'
+            }`}
+          />
+        ) : (
+          <div
+            data-testid="tv-hero-fallback"
+            aria-hidden="true"
+            className="h-full w-full"
+            style={{ background: `linear-gradient(160deg, ${accent} 0%, #2a1520 55%, #0b080c 100%)` }}
+          />
+        )}
         {/* Bottom legibility vignette for clock */}
         <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
       </div>
@@ -407,10 +449,12 @@ export function TvDisplay() {
               {/* Property Header */}
               <div className="mb-6">
                 <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-lg font-bold tracking-tight text-white backdrop-blur-md">
-                  {property.logoUrl ? (
+                  {property.logoUrl && !failedImages.has(property.logoUrl) ? (
                     <img
+                      data-testid="tv-property-logo"
                       src={property.logoUrl}
-                      alt={property.name}
+                      alt=""
+                      onError={() => markImageFailed(property.logoUrl!)}
                       className="h-8 w-8 rounded object-contain"
                     />
                   ) : (
@@ -518,7 +562,12 @@ export function TvDisplay() {
 
             {/* Right Column: Wi-Fi QR + MET Norway Weather */}
             <div className="col-span-3 flex flex-col gap-4">
-              <WifiQrCard ssid={effectiveWifi.ssid} password={effectiveWifi.password} />
+              <WifiQrCard
+                ssid={effectiveWifi.ssid}
+                password={effectiveWifi.password}
+                security={effectiveWifi.security}
+                hidden={effectiveWifi.hidden}
+              />
               <WeatherCard weather={weather} />
             </div>
           </div>
@@ -581,6 +630,7 @@ export function TvDisplay() {
         property={property}
         roomId={room.id}
         conciergePath={conciergePath}
+        inactivityTimeoutMs={(property.guideInactivitySeconds || 120) * 1000}
       />
     </div>
   );

@@ -2,6 +2,7 @@ import type {
   AnalyticsSummary,
   AuditLogEntry,
   DeviceRecord,
+  DisplaySchedule,
   DisplayTemplate,
   Guest,
   PairingSession,
@@ -16,6 +17,7 @@ import type {
   TvPayload,
   User,
   UserRole,
+  WifiSecurity,
 } from '../../server/types';
 
 export interface AdminRoom extends Room {
@@ -52,7 +54,12 @@ export class TvAccessError extends Error {
 const AUTH_TOKEN_KEY = 'smart_hotel_tv_auth_token';
 const AUTH_USER_KEY = 'smart_hotel_tv_auth_user';
 const DEVICE_TOKEN_PREFIX = 'smart_hotel_tv_device_token_';
-const TV_CACHE_PREFIX = 'smart_hotel_tv_cache_v1_';
+const TV_CACHE_PREFIX = 'smart_hotel_tv_cache_v2_';
+const LEGACY_TV_CACHE_PREFIX = 'smart_hotel_tv_cache_v1_';
+/** Whole offline cache is discarded after this (AUD-034). */
+export const TV_CACHE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+/** Guest name, note, occasion and concierge link are dropped from a cache older than this (AUD-034). */
+export const TV_CACHE_GUEST_MAX_AGE_MS = 24 * 3600 * 1000;
 
 export function getAuthToken(): string | null {
   try {
@@ -116,29 +123,154 @@ async function authedFetch(url: string, init: RequestInit = {}): Promise<Respons
   return res;
 }
 
-export function formatWifiQrString(ssid: string, password: string): string {
+/**
+ * Wi-Fi network QR payload (`WIFI:` URI scheme as read by iOS/Android camera apps).
+ * security: WPA (WPA/WPA2 personal) → T:WPA, WPA3 (SAE-only) → T:SAE, WEP → T:WEP,
+ * nopass → open network. Undefined security infers WPA when a password exists (AUD-020).
+ * Hidden networks add `H:true`.
+ */
+export function formatWifiQrString(
+  ssid: string,
+  password: string,
+  security: WifiSecurity | undefined,
+  hidden = false
+): string {
   const esc = (v: string) => v.replace(/([\\;,:"])/g, '\\$1');
-  if (!password) {
-    return `WIFI:T:nopass;S:${esc(ssid)};;`;
+  const sec: WifiSecurity = security || (password ? 'WPA' : 'nopass');
+  const hiddenPart = hidden ? 'H:true;' : '';
+  if (sec === 'nopass' || !password) {
+    return `WIFI:T:nopass;S:${esc(ssid)};${hiddenPart};`;
   }
-  return `WIFI:T:WPA;S:${esc(ssid)};P:${esc(password)};;`;
+  const t = sec === 'WPA3' ? 'SAE' : sec;
+  return `WIFI:T:${t};S:${esc(ssid)};P:${esc(password)};${hiddenPart};`;
 }
 
-export function getCachedTvPayload(roomId: string): TvPayload | null {
+interface TvCacheEntry {
+  savedAt: number;
+  payload: TvPayload;
+}
+
+/** The cached payload without anything that identifies the guest. */
+function withoutGuestData(payload: TvPayload): TvPayload {
+  return { ...payload, room: { ...payload.room, stay: null }, conciergePath: null, checkoutDeadline: null };
+}
+
+/**
+ * Offline cache of the last payload (AUD-034). Discarded entirely after TV_CACHE_MAX_AGE_MS;
+ * guest data is stripped once the checkout deadline has passed or the cache is older than
+ * TV_CACHE_GUEST_MAX_AGE_MS, and the stripped copy is written back.
+ */
+export function getCachedTvPayload(roomId: string, now = Date.now()): TvPayload | null {
   try {
+    localStorage.removeItem(`${LEGACY_TV_CACHE_PREFIX}${roomId}`);
     const raw = localStorage.getItem(`${TV_CACHE_PREFIX}${roomId}`);
-    return raw ? (JSON.parse(raw) as TvPayload) : null;
+    if (!raw) return null;
+    const entry = JSON.parse(raw) as Partial<TvCacheEntry>;
+    if (!entry || typeof entry.savedAt !== 'number' || !entry.payload || now - entry.savedAt > TV_CACHE_MAX_AGE_MS) {
+      localStorage.removeItem(`${TV_CACHE_PREFIX}${roomId}`);
+      return null;
+    }
+    const deadline = entry.payload.checkoutDeadline ? Date.parse(entry.payload.checkoutDeadline) : NaN;
+    const guestExpired =
+      Boolean(entry.payload.room?.stay || entry.payload.conciergePath) &&
+      (now - entry.savedAt > TV_CACHE_GUEST_MAX_AGE_MS || (Number.isFinite(deadline) && now >= deadline));
+    if (guestExpired) {
+      const stripped = withoutGuestData(entry.payload);
+      localStorage.setItem(`${TV_CACHE_PREFIX}${roomId}`, JSON.stringify({ savedAt: entry.savedAt, payload: stripped }));
+      return stripped;
+    }
+    return entry.payload;
   } catch {
     return null;
   }
 }
 
-export function setCachedTvPayload(roomId: string, payload: TvPayload): void {
+export function setCachedTvPayload(roomId: string, payload: TvPayload, now = Date.now()): void {
   try {
-    localStorage.setItem(`${TV_CACHE_PREFIX}${roomId}`, JSON.stringify(payload));
+    const entry: TvCacheEntry = { savedAt: now, payload };
+    localStorage.setItem(`${TV_CACHE_PREFIX}${roomId}`, JSON.stringify(entry));
   } catch {
     // ignore quota errors
   }
+}
+
+/** Credentials for TV endpoints, sent as headers only (AUD-033). */
+export function tvAuthHeaders(roomId: string, previewToken?: string | null): Record<string, string> {
+  if (previewToken) return { 'X-Preview-Token': previewToken };
+  const devToken = getDeviceToken(roomId);
+  return devToken ? { 'X-Device-Token': devToken } : {};
+}
+
+export interface TicketedStream {
+  close(): void;
+}
+
+/**
+ * EventSource opened with a single-use ticket (AUD-033). EventSource cannot send headers and
+ * its built-in reconnect would replay a used ticket, so reconnection is done here: every
+ * attempt fetches a fresh ticket. `onAuthFailure` fires when the ticket request is refused.
+ */
+export function openTicketedStream(options: {
+  ticketUrl: string;
+  ticketHeaders: () => Record<string, string>;
+  streamUrl: (ticket: string) => string;
+  setup: (es: EventSource) => void;
+  onOpen?: () => void;
+  onDisconnect?: () => void;
+  onAuthFailure?: (status: number) => void;
+}): TicketedStream {
+  let closed = false;
+  let es: EventSource | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let attempt = 0;
+
+  const scheduleReconnect = () => {
+    if (closed) return;
+    const delay = Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
+    attempt += 1;
+    timer = setTimeout(connect, delay);
+  };
+
+  const connect = async () => {
+    if (closed) return;
+    try {
+      const res = await fetch(options.ticketUrl, { method: 'POST', headers: options.ticketHeaders(), cache: 'no-store' });
+      if (closed) return;
+      if (res.status === 401 || res.status === 403) {
+        options.onAuthFailure?.(res.status);
+        return;
+      }
+      if (!res.ok) throw new Error(`ticket ${res.status}`);
+      const { ticket } = (await res.json()) as { ticket: string };
+      if (closed) return;
+      const source = new EventSource(options.streamUrl(ticket));
+      es = source;
+      source.onopen = () => {
+        attempt = 0;
+        options.onOpen?.();
+      };
+      source.onerror = () => {
+        // The ticket is spent: drop this source and reconnect with a new ticket.
+        source.close();
+        if (es === source) es = null;
+        options.onDisconnect?.();
+        scheduleReconnect();
+      };
+      options.setup(source);
+    } catch {
+      options.onDisconnect?.();
+      scheduleReconnect();
+    }
+  };
+
+  void connect();
+  return {
+    close() {
+      closed = true;
+      if (timer) clearTimeout(timer);
+      es?.close();
+    },
+  };
 }
 
 // ---------- AUTH ----------
@@ -165,13 +297,10 @@ export async function loginApi(email: string, password: string): Promise<{ token
  * preview, a short-lived preview token (never stored, never cached).
  */
 export async function fetchTvPayload(roomId: string, previewToken?: string | null): Promise<TvPayload> {
-  const devToken = previewToken ? null : getDeviceToken(roomId);
-  const qs = previewToken
-    ? `?preview=${encodeURIComponent(previewToken)}`
-    : devToken
-      ? `?token=${encodeURIComponent(devToken)}`
-      : '';
-  const res = await fetch(`/api/tv/${encodeURIComponent(roomId)}${qs}`, { cache: 'no-store' });
+  const res = await fetch(`/api/tv/${encodeURIComponent(roomId)}`, {
+    cache: 'no-store',
+    headers: tvAuthHeaders(roomId, previewToken),
+  });
   if (res.status === 401 || res.status === 403) {
     throw new TvAccessError(res.status, 'This screen is not paired (or its pairing was revoked)');
   }
@@ -321,13 +450,18 @@ export async function uploadImage(
   return (await res.json()) as { url: string; assetId?: string };
 }
 
-export function withAdminMediaAuth(url?: string): string {
+/**
+ * Short-lived signed URL for a private /api/media/ asset, obtained with the admin's Bearer
+ * header, so the admin JWT never appears in an image URL (AUD-033). Other URLs pass through.
+ */
+export async function signedAdminMediaUrl(url?: string): Promise<string> {
   if (!url) return '';
-  if (!url.startsWith('/api/media/')) return url;
-  const token = getAuthToken();
-  if (!token) return url;
-  const sep = url.includes('?') ? '&' : '?';
-  return `${url}${sep}authToken=${encodeURIComponent(token)}`;
+  const id = url.match(/^\/api\/media\/([^/?#]+)/)?.[1];
+  if (!id) return url;
+  const res = await authedFetch(`/api/admin/media/${id}/signed-url`);
+  if (!res.ok) return '';
+  const data = (await res.json()) as { url: string };
+  return data.url;
 }
 
 export function clearDeviceToken(roomId: string): void {
@@ -370,6 +504,42 @@ export async function createPropertyApi(input: {
     throw new Error(err.error || 'Failed to create property');
   }
   return (await res.json()) as Property;
+}
+
+async function propertyLifecycle(url: string, init: RequestInit, fallback: string): Promise<unknown> {
+  const res = await authedFetch(url, init);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || fallback);
+  }
+  return res.json();
+}
+
+export async function archivePropertyApi(propertyId: string): Promise<Property> {
+  return (await propertyLifecycle(
+    `/api/admin/properties/${encodeURIComponent(propertyId)}/archive`,
+    { method: 'POST' },
+    'Failed to archive property'
+  )) as Property;
+}
+
+export async function restorePropertyApi(propertyId: string): Promise<Property> {
+  return (await propertyLifecycle(
+    `/api/admin/properties/${encodeURIComponent(propertyId)}/restore`,
+    { method: 'POST' },
+    'Failed to restore property'
+  )) as Property;
+}
+
+export async function deletePropertyApi(
+  propertyId: string,
+  confirmName: string
+): Promise<{ ok: true; deletedRooms: number; deactivatedUsers: number }> {
+  return (await propertyLifecycle(
+    `/api/admin/properties/${encodeURIComponent(propertyId)}`,
+    { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmName }) },
+    'Failed to delete property'
+  )) as { ok: true; deletedRooms: number; deactivatedUsers: number };
 }
 
 export async function createRoomApi(input: {
@@ -429,6 +599,25 @@ export function sendTvEventApi(
   }).catch(() => {
     // non-critical telemetry
   });
+}
+
+/** Device heartbeat (AUD-030). Returns false when the server refused the token. */
+export async function sendHeartbeatApi(
+  roomId: string,
+  info: { platform: 'smart-tv' | 'mini-pc' | 'browser'; appVersion?: string }
+): Promise<boolean> {
+  const headers = tvAuthHeaders(roomId);
+  if (!headers['X-Device-Token']) return false;
+  try {
+    const res = await fetch(`/api/tv/${encodeURIComponent(roomId)}/heartbeat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(info),
+    });
+    return res.ok;
+  } catch {
+    return true; // offline: nothing to conclude
+  }
 }
 
 export async function fetchServiceRequestsApi(): Promise<ServiceRequest[]> {
@@ -636,4 +825,111 @@ export async function clearScreenOverrideApi(roomId: string): Promise<void> {
   await authedFetch(`/api/admin/overrides/${encodeURIComponent(roomId)}`, {
     method: 'DELETE',
   });
+}
+
+// ---------- P1 lifecycle endpoints ----------
+
+async function jsonOrThrow<T>(res: Response, fallback: string): Promise<T> {
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || fallback);
+  }
+  return (await res.json()) as T;
+}
+
+function jsonInit(method: string, body?: unknown): RequestInit {
+  return body === undefined
+    ? { method }
+    : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+export async function updateReservationApi(
+  reservationId: string,
+  patch: { checkInDate?: string; checkOutDate?: string; checkoutTime?: string; customWelcomeNote?: string }
+): Promise<Reservation> {
+  const res = await authedFetch(`/api/admin/reservations/${encodeURIComponent(reservationId)}`, jsonInit('PUT', patch));
+  return (await jsonOrThrow<{ reservation: Reservation }>(res, 'Failed to update reservation')).reservation;
+}
+
+export async function cancelReservationApi(reservationId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/reservations/${encodeURIComponent(reservationId)}/cancel`, jsonInit('POST'));
+  await jsonOrThrow(res, 'Failed to cancel reservation');
+}
+
+export async function checkOutReservationApi(reservationId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/reservations/${encodeURIComponent(reservationId)}/checkout`, jsonInit('POST'));
+  await jsonOrThrow(res, 'Failed to check out reservation');
+}
+
+export async function updateGuestApi(
+  guestId: string,
+  patch: { firstName?: string; lastName?: string; email?: string; phone?: string }
+): Promise<Guest> {
+  const res = await authedFetch(`/api/admin/guests/${encodeURIComponent(guestId)}`, jsonInit('PUT', patch));
+  return jsonOrThrow<Guest>(res, 'Failed to update guest');
+}
+
+export async function deleteGuestApi(guestId: string): Promise<{ deleted: boolean; anonymized: boolean }> {
+  const res = await authedFetch(`/api/admin/guests/${encodeURIComponent(guestId)}`, jsonInit('DELETE'));
+  return jsonOrThrow(res, 'Failed to delete guest');
+}
+
+export async function uploadGuestPhotoApi(guestId: string, file: File): Promise<{ url: string }> {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await authedFetch(`/api/admin/guests/${encodeURIComponent(guestId)}/photo`, { method: 'POST', body: fd });
+  return jsonOrThrow(res, 'Failed to upload guest photo');
+}
+
+export async function removeGuestPhotoApi(guestId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/guests/${encodeURIComponent(guestId)}/photo`, jsonInit('DELETE'));
+  await jsonOrThrow(res, 'Failed to remove guest photo');
+}
+
+export async function updateRoomDetailsApi(roomId: string, patch: { name?: string; roomNumber?: string }): Promise<Room> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}`, jsonInit('PATCH', patch));
+  return jsonOrThrow<Room>(res, 'Failed to update room');
+}
+
+export async function deleteRoomApi(roomId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}`, jsonInit('DELETE'));
+  await jsonOrThrow(res, 'Failed to delete room');
+}
+
+export async function fetchDisplaySchedulesApi(): Promise<DisplaySchedule[]> {
+  const res = await authedFetch('/api/admin/schedules');
+  return (await jsonOrThrow<{ schedules: DisplaySchedule[] }>(res, 'Failed to load schedules')).schedules;
+}
+
+export async function createDisplayScheduleApi(input: {
+  propertyId: string;
+  roomId?: string | null;
+  label?: string;
+  targetMode: ResolvedScreenMode;
+  /** `YYYY-MM-DDTHH:mm` wall time in the property timezone */
+  startAt: string;
+  endAt: string;
+  priority?: number;
+}): Promise<DisplaySchedule> {
+  const res = await authedFetch('/api/admin/schedules', jsonInit('POST', input));
+  return jsonOrThrow<DisplaySchedule>(res, 'Failed to create schedule');
+}
+
+export async function deleteDisplayScheduleApi(scheduleId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/schedules/${encodeURIComponent(scheduleId)}`, jsonInit('DELETE'));
+  await jsonOrThrow(res, 'Failed to delete schedule');
+}
+
+/**
+ * Screen mode the TV should show at `now`: the latest timeline entry that has started,
+ * else the server's resolved mode (AUD-024/027). Lets an offline TV keep switching.
+ */
+export function effectiveTvMode(payload: TvPayload, now: Date = new Date()): ResolvedScreenMode {
+  let mode = payload.resolvedMode;
+  const t = now.getTime();
+  for (const entry of payload.modeTimeline ?? []) {
+    if (new Date(entry.at).getTime() <= t) mode = entry.mode;
+    else break;
+  }
+  return mode;
 }

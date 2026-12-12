@@ -2,6 +2,16 @@
 
 > **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
 
+> **Erase at checkout — 2026-12-12.** The owner chose to erase guest personal data at checkout (DEC-031); implemented and verified, so REQ-020 is VERIFIED. Matrix: **40/45 VERIFIED (88.9 %)**, 0 implemented-not-verified, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §12. **Not complete** (blocked items).
+
+> **Verification pass — 2026-12-12.** REQ-002, REQ-022 and REQ-031 VERIFIED in the browser; REQ-020 purge verified end to end but held at IMPLEMENTED — NOT VERIFIED pending the AUD-042 retention decision. New S1 defect AUD-043 (staff without a property had access to every property) fixed. Matrix: **39/45 VERIFIED (86.7 %)**, 1 implemented-not-verified, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §11. **Not complete.**
+
+> **Remaining FAILED requirements fixed — 2026-12-12.** REQ-015 (AUD-037: guide cards open with OK, apps never leave the kiosk) and REQ-023 (property archive / restore / permanent delete). Matrix: **36/45 VERIFIED (80.0 %)**, 4 implemented-not-verified, **0 FAILED**, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §10 and `docs/TEST_RESULTS.md`. **Not complete.**
+
+> **P2 robustness remediation — 2026-12-12.** Fixed and re-verified: AUD-019 (re-encode), AUD-030 (heartbeats/offline), AUD-032 (local backgrounds + fallback), AUD-033 (no tokens in API URLs: headers, signed media URLs, SSE tickets), AUD-034 (TV cache TTL), REQ-032 (properties/rooms normalized, `data_json` dropped). Matrix: **34/45 VERIFIED (75.6 %)**, 4 implemented-not-verified, 2 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §9 and `docs/TEST_RESULTS.md`. **Not complete.**
+
+> **P1 lifecycle remediation — 2026-12-12.** Fixed and re-verified: AUD-009, 015, 016, 017, 019, 020, 027, 031 (plus the reservation state machine, validation, inactivity setting). Matrix: **29/45 VERIFIED (64.4 %)**, 6 implemented-not-verified, 5 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §8 and `docs/TEST_RESULTS.md`. **Not complete.**
+
 > **P0 stop-ship remediation — 2026-12-12 (after the audit).** Fixed and re-verified: AUD-001, 002, 003, 004, 005, 010, 012, 013, 014, 018, 021, 022, 023, 024, 025, 028, 035. Also fixed in passing: AUD-006, 007, 008, 011, 039, and the analytics-spoofing and non-constant-time-compare parts of AUD-040. Config-only: AUD-029 (paid Render plan + disk, pending owner approval). Current matrix: **20/45 VERIFIED (44.4 %)**, 5 implemented-not-verified, 15 FAILED, 5 BLOCKED. **The application is not complete:** P1–P3 items remain (see `docs/KNOWN_ISSUES.md` and §6 of the audit report). Evidence: `docs/audit-evidence/2026-12-12-p0-fixes/`.
 
 ## Open defects after the P0 remediation (2026-12-12)
@@ -26,3 +36,40 @@ Authoritative list: `docs/INDEPENDENT_AUDIT_2026-12-12.md` §3 and §6. Still op
 - **BLK-002 (`REQ-038`):** Live external Airbnb/Booking.com iCal & Cloudbeds/Mews/Opera PMS webhooks require partner accounts/credentials (RFC 5545 parser & webhook receiver verified in unit tests).
 - **BLK-003 (`REQ-044`):** Physical Smart TV (Android TV / LG / Samsung) & Mini PC HDMI-CEC wake and infrared/Bluetooth remote-control compatibility require physical target hardware.
 - **UNVERIFIED-001 (`REQ-045`):** `Dockerfile` & `docker-compose.yml` are complete but `docker compose up` was not executed in this sandboxed environment.
+
+## Open after P1 remediation (2026-12-12)
+- **REQ-023:** no property delete/archive endpoint or UI.
+- **REQ-024:** Guest Profiles panel (edit/delete/photo) verified at API level only; not walked in a browser.
+- **REQ-015 / AUD-037:** Enter on non-app guide cards does nothing.
+- **REQ-030 / AUD-030:** device status never leaves `online`.
+- **REQ-032:** rooms/properties still stored as JSON blobs.
+- **REQ-042 / AUD-032:** Unsplash hotlinked imagery without fallback (fails when the CDN is blocked).
+- **AUD-042 / DEC-014:** guest-profile retention policy — owner decision.
+
+## Open after P2 remediation (2026-12-12)
+Closed by P2: REQ-024 browser walk, AUD-030, REQ-032 JSON blobs, AUD-032, AUD-033, AUD-034 (the "Open after P1" items above for these are resolved).
+- **REQ-023:** no property delete/archive endpoint or UI.
+- **REQ-015 / AUD-037:** Enter on non-app guide cards does nothing.
+- **Web fonts:** `index.html` loads fonts from fonts.googleapis.com / fonts.gstatic.com; an offline TV falls back to system fonts. Bundle them locally (P3).
+- **Preview URL:** the dashboard preview iframe loads `/tv/:id?preview=<token>`. The token lives 15 min and the TV page sends it as a header, but it is still in the iframe URL.
+- **Concierge QR link:** `/guest/:id?t=<token>` is a capability URL by design (it is what the QR encodes). The page removes it from the address bar on load and keeps it in sessionStorage.
+- **Disabled occasion drafts:** an occasion switched off in the room editor is not kept as a draft any more (its row is scrubbed); staff re-enter it.
+- **Heartbeat granularity:** offline is detected 3–3.5 min after the last beat (3 × 60 s + up to 30 s sweep).
+- **AUD-036/038/040/041:** occasion editor timezone hint, simulated HDMI OSD, remaining hardening items, Android app — open (P3).
+- **AUD-042 / DEC-014:** guest-profile retention policy — owner decision.
+- **Operational:** rotate `JWT_SECRET` on the earlier Render deployment (also invalidates all signed media URLs); paid plan + disk pending owner approval.
+
+## Open after fixing the last FAILED requirements (2026-12-12)
+Closed: REQ-023 (property archive/restore/delete), REQ-015 / AUD-037 (guide cards open with OK; no `window.open` in the kiosk).
+- **Not yet verified:** REQ-002 (uploaded logo on the TV), REQ-020 (waits on the AUD-042 retention decision), REQ-022 (manager and receptionist dashboards not walked in a browser), REQ-031 (audit log only checked at DB level).
+- **Archived properties:** existing staff of an archived property can still log in and read it; deleting the property deactivates them. Audit log entries of a deleted property are kept until the retention policy (AUD-042) is decided.
+- **Session tokens:** a staff JWT stays valid until it expires even after the account is deactivated (it only stops new logins). Consider checking `is_active` per request (P3).
+- **App launch:** streaming apps start only through the Android TV bridge; on a Mini PC or plain browser the guest is told to cast instead. The bridge on real hardware is BLOCKED.
+- Earlier items still open: web fonts from the Google CDN, preview token in the preview iframe URL, concierge QR capability link, AUD-036/038/040/041, AUD-042, operational secret rotation on the earlier Render deployment.
+
+## Open after the verification pass (2026-12-12)
+Closed: REQ-002, REQ-020, REQ-022, REQ-031 verified; AUD-043 (unscoped staff had access to every property) fixed with migration 006.
+- **REQ-020 / AUD-042 — closed (erase at checkout, DEC-031).** Remaining gaps: (1) a guest whose booking is only *cancelled* (never checked out) keeps their profile until staff delete it; (2) guests checked out before this change are not erased retroactively — use Delete on the guest, or run a one-off clean-up; (3) free text staff typed elsewhere (e.g. template text) is not scanned.
+- **Migration 006:** on an existing deployment, any manager/receptionist account without a valid property is deactivated at startup; recreate it with a property.
+- **Blocked:** live MET Norway, live iCal/PMS, Docker/Render, hardware (remote, HDMI-CEC, app launch), reference video.
+- Still open from earlier: deactivated staff JWTs stay valid until expiry, web fonts from the Google CDN, preview token in the preview iframe URL, concierge QR capability link, AUD-036/038/040/041, operational secret rotation on the earlier Render deployment.

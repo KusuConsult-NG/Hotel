@@ -1,0 +1,488 @@
+
+> smart-hotel-tv@1.0.0 test
+> tsx --test tests/*.test.ts
+
+TAP version 13
+# (node:2243) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: P0 stop-ship regressions
+    # Subtest: AUD-035: buckets forecast days by the property timezone, not UTC
+    ok 1 - AUD-035: buckets forecast days by the property timezone, not UTC
+      ---
+      duration_ms: 36.926019
+      type: 'test'
+      ...
+    # Subtest: AUD-014: never fabricates weather; stale data keeps its original fetch time
+    ok 2 - AUD-014: never fabricates weather; stale data keeps its original fetch time
+      ---
+      duration_ms: 37.060695
+      type: 'test'
+      ...
+    # Subtest: AUD-021: computes the checkout deadline in the property timezone (incl. DST)
+    ok 3 - AUD-021: computes the checkout deadline in the property timezone (incl. DST)
+      ---
+      duration_ms: 1.523657
+      type: 'test'
+      ...
+    # Subtest: AUD-022: deadline purge removes expired stays even with a manual mode override
+    ok 4 - AUD-022: deadline purge removes expired stays even with a manual mode override
+      ---
+      duration_ms: 10.54883
+      type: 'test'
+      ...
+    # Subtest: AUD-012: a new iCal booking never inherits the previous guest name, note, occasion or token
+    ok 5 - AUD-012: a new iCal booking never inherits the previous guest name, note, occasion or token
+      ---
+      duration_ms: 16.346993
+      type: 'test'
+      ...
+    # Subtest: AUD-013: a PMS check_in for a new guest starts from scratch; update_stay merges
+    ok 6 - AUD-013: a PMS check_in for a new guest starts from scratch; update_stay merges
+      ---
+      duration_ms: 9.906476
+      type: 'test'
+      ...
+    # Subtest: updateRoomStay ignores client-supplied guest tokens and rotates on a new guest
+    ok 7 - updateRoomStay ignores client-supplied guest tokens and rotates on a new guest
+      ---
+      duration_ms: 9.915937
+      type: 'test'
+      ...
+    # Subtest: AUD-003: per-property PMS secrets are hashed, resolve to one property and rotate
+    ok 8 - AUD-003: per-property PMS secrets are hashed, resolve to one property and rotate
+      ---
+      duration_ms: 2.38915
+      type: 'test'
+      ...
+    # Subtest: AUD-023/028: rejects published default passwords and placeholder JWT secrets
+    ok 9 - AUD-023/028: rejects published default passwords and placeholder JWT secrets
+      ---
+      duration_ms: 0.54186
+      type: 'test'
+      ...
+    1..9
+ok 1 - P0 stop-ship regressions
+  ---
+  duration_ms: 244.407021
+  type: 'suite'
+  ...
+# (node:2244) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: P1 lifecycle correctness
+    # Subtest: P1-9a: created → cancelled allowed; cancelled cannot be checked in or cancelled again
+    ok 1 - P1-9a: created → cancelled allowed; cancelled cannot be checked in or cancelled again
+      ---
+      duration_ms: 34.96772
+      type: 'test'
+      ...
+    # Subtest: P1-9b: reservation checkout purges the room; a checked-in reservation cannot be cancelled; double checkout is 409
+    ok 2 - P1-9b: reservation checkout purges the room; a checked-in reservation cannot be cancelled; double checkout is 409
+      ---
+      duration_ms: 22.767646
+      type: 'test'
+      ...
+    # Subtest: P1-9c: extending a checked-in reservation updates the live stay and re-checks conflicts (AUD-009)
+    ok 3 - P1-9c: extending a checked-in reservation updates the live stay and re-checks conflicts (AUD-009)
+      ---
+      duration_ms: 43.851335
+      type: 'test'
+      ...
+    # Subtest: P1-9d: a manual stay (room editor) is backed by a reservation, so the conflict engine sees it
+    ok 4 - P1-9d: a manual stay (room editor) is backed by a reservation, so the conflict engine sees it
+      ---
+      duration_ms: 23.892901
+      type: 'test'
+      ...
+    # Subtest: P1-9e: an iCal booking that collides with an open reservation is not applied and the reason is recorded
+    ok 5 - P1-9e: an iCal booking that collides with an open reservation is not applied and the reason is recorded
+      ---
+      duration_ms: 11.937687
+      type: 'test'
+      ...
+    # Subtest: P1-10a: stay and reservation input is validated (dates, checkout time, modes)
+    ok 6 - P1-10a: stay and reservation input is validated (dates, checkout time, modes)
+      ---
+      duration_ms: 31.393346
+      type: 'test'
+      ...
+    # Subtest: P1-10b: room numbers are unique per property (case/space-insensitive); same number allowed in another property; rename checks it
+    ok 7 - P1-10b: room numbers are unique per property (case/space-insensitive); same number allowed in another property; rename checks it
+      ---
+      duration_ms: 17.640433
+      type: 'test'
+      ...
+    # Subtest: P1-10c: migration 003 de-duplicates legacy room numbers before adding the unique index
+    ok 8 - P1-10c: migration 003 de-duplicates legacy room numbers before adding the unique index
+      ---
+      duration_ms: 82.22053
+      type: 'test'
+      ...
+    # Subtest: P1-11a: the TV payload carries a mode timeline (occasion start/end, checkout day) evaluated by the priority engine
+    ok 9 - P1-11a: the TV payload carries a mode timeline (occasion start/end, checkout day) evaluated by the priority engine
+      ---
+      duration_ms: 40.162266
+      type: 'test'
+      ...
+    # Subtest: P1-11b: the scheduler pushes an occasion start to connected TVs at the boundary (real clock, AUD-027)
+    ok 10 - P1-11b: the scheduler pushes an occasion start to connected TVs at the boundary (real clock, AUD-027)
+      ---
+      duration_ms: 3330.389276
+      type: 'test'
+      ...
+    # Subtest: P1-11c: zoneless override expiry is wall time in the property timezone (Africa/Lagos = UTC+1)
+    ok 11 - P1-11c: zoneless override expiry is wall time in the property timezone (Africa/Lagos = UTC+1)
+      ---
+      duration_ms: 21.689565
+      type: 'test'
+      ...
+    # Subtest: P1-12: guest-guide inactivity timeout is a validated property setting delivered to the TV
+    ok 12 - P1-12: guest-guide inactivity timeout is a validated property setting delivered to the TV
+      ---
+      duration_ms: 17.259356
+      type: 'test'
+      ...
+    # Subtest: P1-13a: QR encoder supports WPA/WPA3/WEP/open and hidden networks (AUD-020)
+    ok 13 - P1-13a: QR encoder supports WPA/WPA3/WEP/open and hidden networks (AUD-020)
+      ---
+      duration_ms: 0.242589
+      type: 'test'
+      ...
+    # Subtest: P1-13b: Wi-Fi security / hidden are configured per property (validated) and room overrides apply
+    ok 14 - P1-13b: Wi-Fi security / hidden are configured per property (validated) and room overrides apply
+      ---
+      duration_ms: 27.358146
+      type: 'test'
+      ...
+    # Subtest: P1-14a: guest edit updates the live TV name; validation; tenant scope
+    ok 15 - P1-14a: guest edit updates the live TV name; validation; tenant scope
+      ---
+      duration_ms: 16.107092
+      type: 'test'
+      ...
+    # Subtest: P1-14b: guest delete — refused with open reservation, hard delete without history, anonymise with history; managers only
+    ok 16 - P1-14b: guest delete — refused with open reservation, hard delete without history, anonymise with history; managers only
+      ---
+      duration_ms: 32.333897
+      type: 'test'
+      ...
+    # Subtest: P1-14c: guest photo — sniffed upload, shown as the occasion portrait, readable only in scope, purged at checkout (AUD-031)
+    ok 17 - P1-14c: guest photo — sniffed upload, shown as the occasion portrait, readable only in scope, purged at checkout (AUD-031)
+      ---
+      duration_ms: 55.162133
+      type: 'test'
+      ...
+    # Subtest: P1-14d: occasions are persisted in special_occasions, need a resident guest, use property time and are scrubbed at checkout (AUD-016/036)
+    ok 18 - P1-14d: occasions are persisted in special_occasions, need a resident guest, use property time and are scrubbed at checkout (AUD-016/036)
+      ---
+      duration_ms: 33.941143
+      type: 'test'
+      ...
+    # Subtest: P1-14e: display schedules — CRUD, scope, validation, resolver priority and guest-mode guard (REQ-028)
+    ok 19 - P1-14e: display schedules — CRUD, scope, validation, resolver priority and guest-mode guard (REQ-028)
+      ---
+      duration_ms: 101.16062
+      type: 'test'
+      ...
+    # Subtest: P1-14f: room delete — refused with a resident guest or open reservation; otherwise removes room, devices and media
+    ok 20 - P1-14f: room delete — refused with a resident guest or open reservation; otherwise removes room, devices and media
+      ---
+      duration_ms: 43.372616
+      type: 'test'
+      ...
+    1..20
+ok 2 - P1 lifecycle correctness
+  ---
+  duration_ms: 4428.549182
+  type: 'suite'
+  ...
+# (node:2250) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: P2 robustness & integrity
+    # Subtest: P2-15a: a JPEG with EXIF/GPS is stored re-encoded without metadata; oversized images are scaled down
+    ok 1 - P2-15a: a JPEG with EXIF/GPS is stored re-encoded without metadata; oversized images are scaled down
+      ---
+      duration_ms: 300.821046
+      type: 'test'
+      ...
+    # Subtest: P2-15b: a PNG/HTML polyglot keeps only pixels; corrupt or non-image content is rejected
+    ok 2 - P2-15b: a PNG/HTML polyglot keeps only pixels; corrupt or non-image content is rejected
+      ---
+      duration_ms: 31.785654
+      type: 'test'
+      ...
+    # Subtest: P2-16a: heartbeats keep a device online; missed heartbeats mark it offline; a new beat brings it back
+    ok 3 - P2-16a: heartbeats keep a device online; missed heartbeats mark it offline; a new beat brings it back
+      ---
+      duration_ms: 25.468762
+      type: 'test'
+      ...
+    # Subtest: P2-16b: an open TV stream counts as a heartbeat; revoked or foreign tokens cannot beat
+    ok 4 - P2-16b: an open TV stream counts as a heartbeat; revoked or foreign tokens cannot beat
+      ---
+      duration_ms: 54.040647
+      type: 'test'
+      ...
+    # Subtest: P2-17: default backgrounds are bundled locally, not hot-linked
+    ok 5 - P2-17: default backgrounds are bundled locally, not hot-linked
+      ---
+      duration_ms: 0.793125
+      type: 'test'
+      ...
+    # Subtest: P2-18a: TV, guest and media endpoints refuse tokens in query strings and accept headers
+    ok 6 - P2-18a: TV, guest and media endpoints refuse tokens in query strings and accept headers
+      ---
+      duration_ms: 48.102218
+      type: 'test'
+      ...
+    # Subtest: P2-18b: private media via signed URLs — scoped to one asset, expiring, tamper-proof; admins get them per asset
+    ok 7 - P2-18b: private media via signed URLs — scoped to one asset, expiring, tamper-proof; admins get them per asset
+      ---
+      duration_ms: 23.648589
+      type: 'test'
+      ...
+    # Subtest: P2-18c: streams open only with a single-use, room-bound ticket; admin stream likewise
+    ok 8 - P2-18c: streams open only with a single-use, room-bound ticket; admin stream likewise
+      ---
+      duration_ms: 17.066698
+      type: 'test'
+      ...
+    # Subtest: P2-18d: the TV offline cache expires — guest data after 24 h or at the checkout deadline, everything after 7 days
+    ok 9 - P2-18d: the TV offline cache expires — guest data after 24 h or at the checkout deadline, everything after 7 days
+      ---
+      duration_ms: 0.430069
+      type: 'test'
+      ...
+    # Subtest: P2-19a: properties and rooms have no JSON blob; settings round-trip through columns and child tables
+    ok 10 - P2-19a: properties and rooms have no JSON blob; settings round-trip through columns and child tables
+      ---
+      duration_ms: 7.739778
+      type: 'test'
+      ...
+    # Subtest: P2-19b: the live stay is derived from the one checked-in reservation (enforced by the schema)
+    ok 11 - P2-19b: the live stay is derived from the one checked-in reservation (enforced by the schema)
+      ---
+      duration_ms: 14.060661
+      type: 'test'
+      ...
+    # Subtest: P2-19c: migration 004 moves a legacy blob database (settings, lists, a stay without reservation, an occasion) into tables
+    ok 12 - P2-19c: migration 004 moves a legacy blob database (settings, lists, a stay without reservation, an occasion) into tables
+      ---
+      duration_ms: 80.254292
+      type: 'test'
+      ...
+    1..12
+ok 3 - P2 robustness & integrity
+  ---
+  duration_ms: 1022.033862
+  type: 'suite'
+  ...
+# (node:2272) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Phase 1 Remediation — Database, Security, Reservations & Device Revocation
+    # Subtest: REQ-032 & REQ-040: applies 19-table migration with zero video fixtures in clean DB
+    ok 1 - REQ-032 & REQ-040: applies 19-table migration with zero video fixtures in clean DB
+      ---
+      duration_ms: 0.688672
+      type: 'test'
+      ...
+    # Subtest: REQ-022 & REQ-033: authenticates bootstrap super admin and rejects invalid/tampered tokens
+    ok 2 - REQ-022 & REQ-033: authenticates bootstrap super admin and rejects invalid/tampered tokens
+      ---
+      duration_ms: 89.261442
+      type: 'test'
+      ...
+    # Subtest: REQ-031 & REQ-033: enforces strict cross-property isolation for users, audit logs & requests
+    ok 3 - REQ-031 & REQ-033: enforces strict cross-property isolation for users, audit logs & requests
+      ---
+      duration_ms: 63.270523
+      type: 'test'
+      ...
+    # Subtest: REQ-016, REQ-017 & REQ-020: enforces reservation conflict prevention, rotating guest token & checkout PII purge
+    ok 4 - REQ-016, REQ-017 & REQ-020: enforces reservation conflict prevention, rotating guest token & checkout PII purge
+      ---
+      duration_ms: 36.0723
+      type: 'test'
+      ...
+    # Subtest: REQ-014 & REQ-019: deterministic screen priority (maintenance > override > checkout > occasion > welcome > vacant)
+    ok 5 - REQ-014 & REQ-019: deterministic screen priority (maintenance > override > checkout > occasion > welcome > vacant)
+      ---
+      duration_ms: 28.739144
+      type: 'test'
+      ...
+    # Subtest: REQ-030 & REQ-034: device pairing session registration & immediate revocation
+    ok 6 - REQ-030 & REQ-034: device pairing session registration & immediate revocation
+      ---
+      duration_ms: 2.529299
+      type: 'test'
+      ...
+    # Subtest: REQ-007 & REQ-038: encodes valid Wi-Fi QR payloads and parses iCal/PMS check-ins
+    ok 7 - REQ-007 & REQ-038: encodes valid Wi-Fi QR payloads and parses iCal/PMS check-ins
+      ---
+      duration_ms: 7.373213
+      type: 'test'
+      ...
+    1..7
+ok 4 - Phase 1 Remediation — Database, Security, Reservations & Device Revocation
+  ---
+  duration_ms: 282.177673
+  type: 'suite'
+  ...
+# (node:2279) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Phase 2 & 3 — Lifecycle Replacement, Restart Recovery, Maintenance & Android TV
+    # Subtest: REQ-016 & REQ-020: new guest assignment never displays previous guest name or token
+    ok 1 - REQ-016 & REQ-020: new guest assignment never displays previous guest name or token
+      ---
+      duration_ms: 13.405605
+      type: 'test'
+      ...
+    # Subtest: REQ-014 & REQ-023: toggles room maintenance mode and restores active stay cleanly
+    ok 2 - REQ-014 & REQ-023: toggles room maintenance mode and restores active stay cleanly
+      ---
+      duration_ms: 23.425265
+      type: 'test'
+      ...
+    # Subtest: REQ-032: persists properties, guests & reservations cleanly across full DB restart
+    ok 3 - REQ-032: persists properties, guests & reservations cleanly across full DB restart
+      ---
+      duration_ms: 6.139837
+      type: 'test'
+      ...
+    # Subtest: REQ-009 (Offline Fallback): weather never fabricates data when the provider is unreachable
+    ok 4 - REQ-009 (Offline Fallback): weather never fabricates data when the provider is unreachable
+      ---
+      duration_ms: 0.607809
+      type: 'test'
+      ...
+    # Subtest: DEF-007 & REQ-030: Android TV MainActivity persists paired URL, handles OK/Enter & auto-retries
+    ok 5 - DEF-007 & REQ-030: Android TV MainActivity persists paired URL, handles OK/Enter & auto-retries
+      ---
+      duration_ms: 0.238916
+      type: 'test'
+      ...
+    1..5
+ok 5 - Phase 2 & 3 — Lifecycle Replacement, Restart Recovery, Maintenance & Android TV
+  ---
+  duration_ms: 95.288766
+  type: 'suite'
+  ...
+# (node:2292) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Phase 4 & 5 — Scheduled Occasions, Display Templates & Screen Overrides
+    # Subtest: REQ-018: activates special occasion strictly within configured start_at / end_at window
+    ok 1 - REQ-018: activates special occasion strictly within configured start_at / end_at window
+      ---
+      duration_ms: 18.870611
+      type: 'test'
+      ...
+    # Subtest: REQ-028: enforces time-limited screen_overrides priority and automatic expiry
+    ok 2 - REQ-028: enforces time-limited screen_overrides priority and automatic expiry
+      ---
+      duration_ms: 5.70639
+      type: 'test'
+      ...
+    # Subtest: REQ-027: creates, lists & deletes reusable Display Templates
+    ok 3 - REQ-027: creates, lists & deletes reusable Display Templates
+      ---
+      duration_ms: 1.375293
+      type: 'test'
+      ...
+    1..3
+ok 6 - Phase 4 & 5 — Scheduled Occasions, Display Templates & Screen Overrides
+  ---
+  duration_ms: 78.438449
+  type: 'suite'
+  ...
+# (node:2299) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: REQ-023 property lifecycle and AUD-037 guide guard
+    # Subtest: R23-a: migration 005 adds archived_at/archived_by to properties
+    ok 1 - R23-a: migration 005 adds archived_at/archived_by to properties
+      ---
+      duration_ms: 0.643904
+      type: 'test'
+      ...
+    # Subtest: R23-b: archive is super-admin only and refused while a guest is resident or a reservation is open
+    ok 2 - R23-b: archive is super-admin only and refused while a guest is resident or a reservation is open
+      ---
+      duration_ms: 184.377852
+      type: 'test'
+      ...
+    # Subtest: R23-c: archiving unpairs every TV (token 401, live stream revoked) and makes the property read-only
+    ok 3 - R23-c: archiving unpairs every TV (token 401, live stream revoked) and makes the property read-only
+      ---
+      duration_ms: 206.646191
+      type: 'test'
+      ...
+    # Subtest: R23-d: restore re-opens the property for writes; old TV tokens stay revoked
+    ok 4 - R23-d: restore re-opens the property for writes; old TV tokens stay revoked
+      ---
+      duration_ms: 98.013909
+      type: 'test'
+      ...
+    # Subtest: R23-e: permanent delete needs archive + typed name, removes all property data and files, deactivates its staff
+    ok 5 - R23-e: permanent delete needs archive + typed name, removes all property data and files, deactivates its staff
+      ---
+      duration_ms: 110.968788
+      type: 'test'
+      ...
+    # Subtest: AUD-037 guard: no client code opens a browser window or tab (kiosk must stay in place)
+    ok 6 - AUD-037 guard: no client code opens a browser window or tab (kiosk must stay in place)
+      ---
+      duration_ms: 1.645905
+      type: 'test'
+      ...
+    1..6
+ok 7 - REQ-023 property lifecycle and AUD-037 guide guard
+  ---
+  duration_ms: 734.058871
+  type: 'suite'
+  ...
+# (node:2310) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Verification pass: REQ-002 / REQ-022 / REQ-031 and unscoped staff
+    # Subtest: ISO-UNSCOPED-a: managers/receptionists cannot be created without an existing property; roles are validated
+    ok 1 - ISO-UNSCOPED-a: managers/receptionists cannot be created without an existing property; roles are validated
+      ---
+      duration_ms: 116.447982
+      type: 'test'
+      ...
+    # Subtest: ISO-UNSCOPED-b: an existing unscoped receptionist sees and changes nothing; migration 006 deactivates it
+    ok 2 - ISO-UNSCOPED-b: an existing unscoped receptionist sees and changes nothing; migration 006 deactivates it
+      ---
+      duration_ms: 134.705003
+      type: 'test'
+      ...
+    # Subtest: REQ-002: an uploaded logo is re-encoded, applied to the property and served publicly to the TV
+    ok 3 - REQ-002: an uploaded logo is re-encoded, applied to the property and served publicly to the TV
+      ---
+      duration_ms: 94.107971
+      type: 'test'
+      ...
+    # Subtest: REQ-022: permissions per role — super admin, manager, receptionist
+    ok 4 - REQ-022: permissions per role — super admin, manager, receptionist
+      ---
+      duration_ms: 76.722364
+      type: 'test'
+      ...
+    # Subtest: REQ-031: actions are audited with actor and property; the audit API is tenant-scoped
+    ok 5 - REQ-031: actions are audited with actor and property; the audit API is tenant-scoped
+      ---
+      duration_ms: 24.232535
+      type: 'test'
+      ...
+    1..5
+ok 8 - Verification pass: REQ-002 / REQ-022 / REQ-031 and unscoped staff
+  ---
+  duration_ms: 976.315934
+  type: 'suite'
+  ...
+1..8
+# tests 67
+# suites 8
+# pass 67
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5800.932028

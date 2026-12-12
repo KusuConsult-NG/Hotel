@@ -26,3 +26,31 @@ All 19 required entities must be implemented with foreign keys, indexes, unique 
 18. `screen_overrides` — `id`, `room_id` (FK), `mode` (`maintenance`, `welcome`, `occasion`, `checkout`, `vacant`), `reason`, `expires_at`, `created_by` (FK).
 19. `audit_logs` — `id`, `timestamp`, `actor`, `action`, `property_id`, `room_id`, `details`.
 20. *Supporting:* `service_requests`, `analytics_events`.
+
+## Migration 003 — P1 lifecycle (2026-12-12)
+`db/migrations/003_p1_lifecycle.sql` (each migration now runs in a transaction and rolls back on error):
+- De-duplicates existing room numbers per property (`<number>-dup-<id suffix>`), then `CREATE UNIQUE INDEX ux_rooms_property_room_number ON rooms(property_id, room_number COLLATE NOCASE)`.
+- `display_schedules.label` column + lookup index; schedules are now read by the resolver.
+- `special_occasions` now written for every occasion (index on `reservation_id`), scrubbed at checkout.
+- `wifi_configurations` rebuilt: `security` CHECK (`WPA`, `WPA3`, `WEP`, `nopass`) and `hidden` column.
+- Index on `reservations(room_id, status)` for conflict checks.
+Resolved by migration 004 (below): `data_json` no longer exists.
+
+## Migration 004 — normalize properties and rooms (2026-12-12)
+`db/migrations/004_normalize_properties_rooms.sql`:
+- Property settings move to columns (backfilled from `data_json`); legacy Unsplash default URLs rewritten to `/backgrounds/*.svg`.
+- New `checkout_checklist_items`; `amenities`, `house_rules`, `guest_guide_content`, `wifi_configurations` (room_id NULL = property) are now read, not just mirrored.
+- Room settings move to columns; device heartbeat times backfilled into `devices.last_heartbeat_at`.
+- `reservations` gains `mode_override`, `external_booking_id`, `greeting_name` (cleared at checkout). Legacy stays without a reservation get a migrated guest/reservation (`gst-mig-`/`res-mig-`).
+- `CREATE UNIQUE INDEX ux_reservations_one_checked_in ON reservations(room_id) WHERE status='checked_in'` (after de-duplication).
+- `special_occasions` gains `image_url`, `requested_start_at`, `requested_end_at`; enabled legacy occasions backfilled (`occ-mig-`).
+- `data_json` dropped from `properties` and `rooms`. The TV stay is derived: checked-in reservation + guest + active occasion.
+
+## Migration 005 — property archive (2026-12-12)
+`db/migrations/005_property_archive.sql`: `properties.archived_at`, `properties.archived_by`, index on `archived_at`. Permanent deletion relies on the existing `ON DELETE CASCADE` foreign keys; `media_assets`, `service_requests` and `analytics_events` rows (no cascade) and media files are removed explicitly. `audit_logs` are kept.
+
+## Migration 006 — scoped staff (2026-12-12)
+`db/migrations/006_scoped_staff.sql`: deactivates (`is_active = 0`) every non-super-admin user whose `property_id` is NULL or names a property that no longer exists (AUD-043).
+
+## Erase at checkout (DEC-031, 2026-12-12)
+No schema change. At checkout `eraseGuestAfterStay` updates `guests` (first_name = 'Erased guest', last_name = '', email/phone/photo_asset_id = NULL), `reservations` (custom_welcome_note, greeting_name = NULL), `service_requests` (guest_name, and the name in title/notes) and `audit_logs.details` for the guest's rooms; the photo file is deleted from `media_assets`.

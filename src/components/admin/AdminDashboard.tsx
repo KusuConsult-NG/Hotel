@@ -29,12 +29,16 @@ import {
   Wifi,
   WifiOff,
   Wrench,
+  Archive,
+  ArchiveRestore,
+  Trash2,
 } from 'lucide-react';
 import type {
   AuditLogEntry,
   DeviceRecord,
   DisplayTemplate,
   Guest,
+  Property,
   Reservation,
   ScreenOverrideRecord,
   ServiceRequest,
@@ -43,7 +47,10 @@ import type {
 import {
   claimPairingApi,
   clearAuthSession,
+  archivePropertyApi,
   createPropertyApi,
+  deletePropertyApi,
+  restorePropertyApi,
   createRoomApi,
   fetchAdminState,
   fetchAuditLogsApi,
@@ -55,6 +62,7 @@ import {
   fetchServiceRequestsApi,
   fetchUsersApi,
   getAuthToken,
+  openTicketedStream,
   getStoredUser,
   remoteReloadRoomApi,
   revokeDeviceApi,
@@ -71,6 +79,7 @@ import { PropertySettingsModal } from './PropertySettingsModal';
 import { ReservationsPanel } from './ReservationsPanel';
 import { RoomEditorModal } from './RoomEditorModal';
 import { StaffManagementPanel } from './StaffManagementPanel';
+import { SchedulesPanel } from './SchedulesPanel';
 import { TemplatesPanel } from './TemplatesPanel';
 import { TvPreviewModal } from './TvPreviewModal';
 
@@ -139,6 +148,8 @@ export function AdminDashboard() {
   const [newRoomNumber, setNewRoomNumber] = useState('');
 
   const [addingProp, setAddingProp] = useState(false);
+  const [deletingProp, setDeletingProp] = useState(false);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
   const [newPropName, setNewPropName] = useState('');
   const [newPropType, setNewPropType] = useState<'hotel' | 'shortlet'>('hotel');
   const [newPropCity, setNewPropCity] = useState('Plateau State');
@@ -159,7 +170,10 @@ export function AdminDashboard() {
       setSelectedPropertyId((prev) =>
         prev && data.properties.some((p) => p.id === prev) ? prev : data.properties[0]?.id || ''
       );
-      setPairRoomId((prev) => prev || data.rooms[0]?.id || '');
+      const archived = new Set(data.properties.filter((p) => p.archivedAt).map((p) => p.id));
+      const pairable = data.rooms.filter((r) => !archived.has(r.propertyId));
+      // Keep the selection only while it is still a room of an active property.
+      setPairRoomId((prev) => (prev && pairable.some((r) => r.id === prev) ? prev : pairable[0]?.id || ''));
 
       if (activeTab === 'fleet') {
         const [logs, devs] = await Promise.all([fetchAuditLogsApi(), fetchDevicesApi()]);
@@ -196,23 +210,30 @@ export function AdminDashboard() {
     const timer = setInterval(load, 8000);
 
     // Real-time Admin SSE stream for instant guest request notifications
-    const token = getAuthToken();
-    const es = token ? new EventSource(`/api/admin/stream?token=${encodeURIComponent(token)}`) : null;
-    if (es) {
-      es.addEventListener('request_created', (event) => {
-        try {
-          const reqItem = JSON.parse((event as MessageEvent).data) as ServiceRequest;
-          showToast(`New Guest Request · Room ${reqItem.roomNumber}: ${reqItem.title}`);
-          load();
-        } catch {
-          // ignore
-        }
-      });
-    }
+    // One-time ticket instead of the JWT in the stream URL (AUD-033).
+    const stream = openTicketedStream({
+      ticketUrl: '/api/admin/stream-ticket',
+      ticketHeaders: (): Record<string, string> => {
+        const token = getAuthToken();
+        return token ? { Authorization: `Bearer ${token}` } : {};
+      },
+      streamUrl: (ticket) => `/api/admin/stream?ticket=${encodeURIComponent(ticket)}`,
+      setup: (es) => {
+        es.addEventListener('request_created', (event) => {
+          try {
+            const reqItem = JSON.parse((event as MessageEvent).data) as ServiceRequest;
+            showToast(`New Guest Request · Room ${reqItem.roomNumber}: ${reqItem.title}`);
+            load();
+          } catch {
+            // ignore
+          }
+        });
+      },
+    });
 
     return () => {
       clearInterval(timer);
-      es?.close();
+      stream.close();
     };
   }, [user, load, showToast]);
 
@@ -320,6 +341,41 @@ export function AdminDashboard() {
     showToast(`Created property "${created.name}"`);
   }
 
+  async function handleArchiveProperty(prop: Property) {
+    if (!window.confirm(`Archive "${prop.name}"? All of its TVs will be unpaired and the property becomes read-only.`)) return;
+    try {
+      await archivePropertyApi(prop.id);
+      await load();
+      showToast(`Archived "${prop.name}" — its displays were unpaired`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Archive failed');
+    }
+  }
+
+  async function handleRestoreProperty(prop: Property) {
+    try {
+      await restorePropertyApi(prop.id);
+      await load();
+      showToast(`Restored "${prop.name}" — pair its displays again`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Restore failed');
+    }
+  }
+
+  async function handleDeleteProperty(e: React.FormEvent, prop: Property) {
+    e.preventDefault();
+    try {
+      const res = await deletePropertyApi(prop.id, deleteConfirmName);
+      setDeletingProp(false);
+      setDeleteConfirmName('');
+      setSelectedPropertyId('');
+      await load();
+      showToast(`Permanently deleted "${prop.name}" (${res.deletedRooms} room(s))`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Delete failed');
+    }
+  }
+
   if (!state) {
     return (
       <div className="flex h-screen items-center justify-center bg-neutral-950 text-white">
@@ -330,6 +386,11 @@ export function AdminDashboard() {
 
   const activeProperty = state.properties.find((p) => p.id === selectedPropertyId);
   const propertyRooms = state.rooms.filter((r) => r.propertyId === selectedPropertyId);
+  // REQ-023: archived properties are read-only for everyone.
+  const canEditActiveProperty = canManageProperty && !activeProperty?.archivedAt;
+  const archivedPropertyIds = new Set(state.properties.filter((p) => p.archivedAt).map((p) => p.id));
+  // TVs can only be paired into rooms of active properties.
+  const pairableRooms = state.rooms.filter((r) => !archivedPropertyIds.has(r.propertyId));
   const onlineTotal = state.rooms.filter((r) => r.online).length;
   const analytics = state.analytics;
   const pendingReqs = analytics?.pendingRequests ?? 0;
@@ -509,17 +570,29 @@ export function AdminDashboard() {
             }}
           />
         ) : activeTab === 'templates' && activeProperty ? (
-          <TemplatesPanel
-            property={activeProperty}
-            rooms={propertyRooms}
-            templates={templates}
-            overrides={overrides}
-            canEdit={canManageProperty}
-            onUpdated={(msg) => {
-              load();
-              showToast(msg);
-            }}
-          />
+          <div className="space-y-6">
+            <TemplatesPanel
+              property={activeProperty}
+              rooms={propertyRooms}
+              templates={templates}
+              overrides={overrides}
+              canEdit={canEditActiveProperty}
+              onUpdated={(msg) => {
+                load();
+                showToast(msg);
+              }}
+            />
+            <SchedulesPanel
+              key={activeProperty.id}
+              property={activeProperty}
+              rooms={propertyRooms}
+              canEdit={canEditActiveProperty}
+              onUpdated={(msg) => {
+                load();
+                showToast(msg);
+              }}
+            />
+          </div>
         ) : activeTab === 'requests' ? (
           <ConciergeRequestsPanel
             requests={requests}
@@ -583,6 +656,10 @@ export function AdminDashboard() {
                           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
                             <Wifi className="h-3.5 w-3.5" /> Online ({r.connectedDisplays})
                           </span>
+                        ) : r.deviceInfo?.status === 'offline' ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+                            <WifiOff className="h-3.5 w-3.5" /> Offline
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-xs text-white/45">
                             <WifiOff className="h-3.5 w-3.5" /> Standby
@@ -629,13 +706,14 @@ export function AdminDashboard() {
                       <th className="px-4 py-2.5">Device</th>
                       <th className="px-4 py-2.5">Platform</th>
                       <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5">Last Heartbeat</th>
                       <th className="px-4 py-2.5 text-right">Session Security</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/8">
                     {devices.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-4 py-5 text-center text-white/45">
+                        <td colSpan={5} className="px-4 py-5 text-center text-white/45">
                           No paired device sessions yet. Use /pair to register a Smart TV or Mini PC.
                         </td>
                       </tr>
@@ -646,14 +724,22 @@ export function AdminDashboard() {
                           <td className="px-4 py-2.5 uppercase text-white/65">{dev.platform}</td>
                           <td className="px-4 py-2.5">
                             <span
+                              data-testid={`device-status-${dev.id}`}
                               className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                                 dev.status === 'revoked'
                                   ? 'bg-rose-500/20 text-rose-200'
-                                  : 'bg-emerald-500/20 text-emerald-200'
+                                  : dev.status === 'offline'
+                                    ? 'bg-amber-500/20 text-amber-200'
+                                    : dev.status === 'maintenance'
+                                      ? 'bg-sky-500/20 text-sky-200'
+                                      : 'bg-emerald-500/20 text-emerald-200'
                               }`}
                             >
                               {dev.status}
                             </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-white/55">
+                            {dev.lastHeartbeatAt ? new Date(dev.lastHeartbeatAt).toLocaleString() : 'Never'}
                           </td>
                           <td className="px-4 py-2.5 text-right">
                             {canManageProperty && dev.status !== 'revoked' ? (
@@ -696,9 +782,9 @@ export function AdminDashboard() {
                       </tr>
                     ) : (
                       auditLogs.map((log) => (
-                        <tr key={log.id}>
-                          <td className="px-4 py-2.5 text-white/55">
-                            {new Date(log.timestamp).toLocaleTimeString()}
+                        <tr key={log.id} data-testid="audit-row" data-action={log.action} data-property={log.propertyId ?? ''}>
+                          <td className="px-4 py-2.5 text-white/55" title={log.timestamp}>
+                            {new Date(log.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
                           </td>
                           <td className="px-4 py-2.5 font-mono text-white/80">{log.actor}</td>
                           <td className="px-4 py-2.5 font-semibold text-amber-300">{log.action}</td>
@@ -737,6 +823,14 @@ export function AdminDashboard() {
                       <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-white/70">
                         {prop.type}
                       </span>
+                      {prop.archivedAt && (
+                        <span
+                          data-testid={`property-archived-badge-${prop.id}`}
+                          className="rounded-md bg-neutral-500/30 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-200"
+                        >
+                          Archived
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -751,7 +845,7 @@ export function AdminDashboard() {
                 )}
               </div>
 
-              {activeProperty && canManageProperty && (
+              {activeProperty && canEditActiveProperty && (
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setAddingRoom((v) => !v)}
@@ -765,9 +859,82 @@ export function AdminDashboard() {
                   >
                     <Settings className="h-3.5 w-3.5 text-amber-300" /> Property Settings
                   </button>
+                  {isSuperAdmin && (
+                    <button
+                      data-testid="property-archive"
+                      onClick={() => handleArchiveProperty(activeProperty)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-white/80 hover:bg-white/10"
+                    >
+                      <Archive className="h-3.5 w-3.5 text-neutral-300" /> Archive
+                    </button>
+                  )}
                 </div>
               )}
             </div>
+
+            {activeProperty?.archivedAt && (
+              <div
+                data-testid="property-archived-banner"
+                className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-400/30 bg-neutral-500/10 p-4"
+              >
+                <div className="text-sm text-white/80">
+                  <p className="font-semibold text-white">This property is archived and read-only.</p>
+                  <p className="mt-0.5 text-xs text-white/60">
+                    Archived {new Date(activeProperty.archivedAt).toLocaleString()}
+                    {activeProperty.archivedBy ? ` by ${activeProperty.archivedBy}` : ''}. Its displays were unpaired.
+                  </p>
+                </div>
+                {isSuperAdmin && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      data-testid="property-restore"
+                      onClick={() => handleRestoreProperty(activeProperty)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/25"
+                    >
+                      <ArchiveRestore className="h-3.5 w-3.5" /> Restore
+                    </button>
+                    <button
+                      data-testid="property-delete-open"
+                      onClick={() => {
+                        setDeletingProp((v) => !v);
+                        setDeleteConfirmName('');
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-500/25"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete permanently
+                    </button>
+                  </div>
+                )}
+                {isSuperAdmin && deletingProp && (
+                  <form
+                    data-testid="property-delete-form"
+                    onSubmit={(e) => handleDeleteProperty(e, activeProperty)}
+                    className="flex w-full flex-wrap items-end gap-3 border-t border-white/10 pt-3"
+                  >
+                    <div className="min-w-[260px] flex-1">
+                      <label className="block text-xs text-rose-200/90">
+                        Deletes all rooms, guests, reservations, photos and devices of this property. Type{' '}
+                        <strong>{activeProperty.name}</strong> to confirm.
+                      </label>
+                      <input
+                        data-testid="property-delete-confirm"
+                        value={deleteConfirmName}
+                        onChange={(e) => setDeleteConfirmName(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      data-testid="property-delete-submit"
+                      disabled={deleteConfirmName.trim() !== activeProperty.name.trim()}
+                      className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                    >
+                      Delete permanently
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
 
             {addingProp && (
               <form
@@ -872,7 +1039,7 @@ export function AdminDashboard() {
                 <p className="mt-1 text-xs text-white/65">
                   Add your first room so you can check in guests and pair a Smart TV or Mini PC.
                 </p>
-                {canManageProperty && (
+                {canEditActiveProperty && (
                   <button
                     onClick={() => setAddingRoom(true)}
                     className="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-semibold text-neutral-950 hover:bg-amber-300"
@@ -942,19 +1109,23 @@ export function AdminDashboard() {
                   </div>
 
                   <div className="mt-5 flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => setEditingRoom(room)}
-                      className="flex-1 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-amber-200"
-                    >
-                      Stay / Occasion
-                    </button>
-                    <button
-                      onClick={() => setIntegratingRoom(room)}
-                      title="Airbnb iCal & Hotel PMS Sync"
-                      className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-2 text-xs font-medium text-white hover:bg-white/15"
-                    >
-                      <CalendarSync className="h-3.5 w-3.5 text-sky-300" />
-                    </button>
+                    {!activeProperty?.archivedAt && (
+                      <>
+                        <button
+                          onClick={() => setEditingRoom(room)}
+                          className="flex-1 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-amber-200"
+                        >
+                          Stay / Occasion
+                        </button>
+                        <button
+                          onClick={() => setIntegratingRoom(room)}
+                          title="Airbnb iCal & Hotel PMS Sync"
+                          className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-2 text-xs font-medium text-white hover:bg-white/15"
+                        >
+                          <CalendarSync className="h-3.5 w-3.5 text-sky-300" />
+                        </button>
+                      </>
+                    )}
                     <Link
                       to={
                         room.stay?.guestToken
@@ -967,7 +1138,7 @@ export function AdminDashboard() {
                     >
                       <Smartphone className="h-3.5 w-3.5 text-emerald-300" />
                     </Link>
-                    {canManageProperty && (
+                    {canEditActiveProperty && (
                       <button
                         onClick={() => handleToggleMaintenance(room)}
                         title={
@@ -1040,13 +1211,13 @@ export function AdminDashboard() {
                   <select
                     value={pairRoomId}
                     onChange={(e) => setPairRoomId(e.target.value)}
-                    disabled={state.rooms.length === 0}
+                    disabled={pairableRooms.length === 0}
                     className="rounded-xl border border-white/20 bg-black/50 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400 disabled:opacity-50"
                   >
-                    {state.rooms.length === 0 ? (
+                    {pairableRooms.length === 0 ? (
                       <option value="">Add a property &amp; room above first</option>
                     ) : (
-                      state.rooms.map((r) => (
+                      pairableRooms.map((r) => (
                         <option key={r.id} value={r.id}>
                           {r.name} (Room {r.roomNumber})
                         </option>
@@ -1074,6 +1245,8 @@ export function AdminDashboard() {
         <RoomEditorModal
           room={editingRoom}
           defaultCheckoutTime={activeProperty.defaultCheckoutTime}
+          timeZone={activeProperty.timezone}
+          canManageRoom={canEditActiveProperty}
           onClose={() => setEditingRoom(null)}
           onSaved={() => {
             load();
@@ -1086,7 +1259,7 @@ export function AdminDashboard() {
         <IntegrationsModal
           room={integratingRoom}
           pmsSecretInfo={state.integrationSecrets?.[integratingRoom.propertyId] ?? null}
-          canEdit={canManageProperty}
+          canEdit={canEditActiveProperty}
           onClose={() => setIntegratingRoom(null)}
           onUpdated={(msg) => {
             load();

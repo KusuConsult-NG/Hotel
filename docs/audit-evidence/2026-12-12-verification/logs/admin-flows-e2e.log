@@ -1,0 +1,2 @@
+{"check":"ADMIN-PREVIEW-IFRAME","pass":true,"h1":"Welcome, Tunde","srcHasPreview":true}
+{"check":"ADMIN-PMS-SECRET-ROTATE","pass":true,"notConfiguredBefore":true,"webhookStatusWithNewSecret":400,"errors":[]}

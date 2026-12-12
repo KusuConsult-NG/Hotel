@@ -102,3 +102,151 @@ Now passing (previously failing): AUD-001, 002, 003, 004, 005, 006, 007, 008, 01
 Test changes made to match the new security model (behaviour asserted is unchanged or stricter): fixtures set `DEFAULT_ADMIN_PASSWORD` instead of relying on `admin123`; TV reads use a device/preview/admin token; AUD-003/013 use a rotated per-property secret; AUD-014 asserts no fabricated values; the priority test uses a fixed clock; the E2E checkout check builds its own stay ending 11:59 PM; AUD-023 uses a strong `JWT_SECRET` because placeholders now abort boot.
 
 Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video.
+
+## P1 Lifecycle Remediation — Re-verification (2026-12-12)
+
+Evidence: `docs/audit-evidence/2026-12-12-p1-fixes/` (`logs/`, `screenshots/p1-01…p1-08`, `screenshots/p1-e2e-results.json`).
+
+| Gate | Command | Result |
+| :--- | :--- | :--- |
+| Typecheck | `npm run typecheck` | exit 0 (`logs/typecheck.log`) |
+| Unit / integration | `npm test` | **44/44 pass** (24 earlier + 20 new in `tests/p1_lifecycle.test.ts`) (`logs/npm-test.log`) |
+| Audit regression suite | `npm run test:audit` | **31/31 pass** — was 25/31; AUD-009, 015, 016, 017, 019, 020 now pass (`logs/test-audit.log`) |
+| Production build | `npm run build` | exit 0 (`logs/build.log`) |
+| Dependency audit | `npm audit` | 0 vulnerabilities |
+| P1 browser E2E | `node tests/e2e/p1-e2e.mjs` | **7/7 pass** (`logs/p1-e2e.log`) |
+| Audit browser E2E | `node tests/e2e/audit-e2e.mjs` | 22/24 — the 2 failures are TV-WELCOME-IMAGES / TV-WELCOME-CONSOLE (images.unsplash.com blocked in the sandbox, AUD-032, P2) |
+| Admin flows E2E | `node tests/e2e/admin-flows-e2e.mjs` | 2/2 pass |
+
+New unit/integration tests (`tests/p1_lifecycle.test.ts`): P1-9a…9e (reservation state machine; checkout/cancel/edit/extend; manual and iCal stays backed by reservations), P1-10a…10c (ISO date / checkout-time validation; unique room numbers; migration 003 de-duplicates a legacy DB), P1-11a…11c (mode timeline; **real-clock** scheduler push at an occasion boundary; override expiry in property timezone), P1-12 (inactivity setting), P1-13a/13b (Wi-Fi security + hidden), P1-14a…14f (guest edit/delete/anonymise, guest photo upload/scope/purge, occasions persisted and scrubbed, display schedules CRUD + resolver, room delete).
+
+P1 browser checks (Chromium, 1920×1080):
+- `P1-TV-INACTIVITY-SETTING` — property set to 15 s; guide still open at 8 s, closed at 15 070 ms.
+- `P1-TV-WIFI-QR-SECURITY` — QR pixel-decoded to `WIFI:T:WEP;S:P1-WEP-3vk5;P:abcde;H:true;;`, label "WEP".
+- `P1-TV-OCCASION-LIVE-SWITCH` — online TV switched to "Happy Birthday, …" ≈454 ms after the occasion start. The server push on its own is covered by P1-11b.
+- `P1-TV-OFFLINE-TIMELINE` — stream and API blocked; the TV switched to the occasion from the cached `modeTimeline` ≈244 ms after the start.
+- `P1-ADMIN-SCHEDULE-UI` — schedule created in Templates → Display schedules; the room resolved to `maintenance`.
+- `P1-ADMIN-EXTEND-UI` — checkout extended to 2026-12-16 from the Reservations panel; same reservation id.
+- `P1-ADMIN-ROOM-RENAME-UI` — room renamed in the room editor; no page errors.
+
+Not verified in this pass: the Guest Profiles panel UI (API-level only), and property delete/archive (not implemented). Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video.
+
+## P2 Robustness Remediation — Re-verification (2026-12-12)
+Evidence: `docs/audit-evidence/2026-12-12-p2-fixes/` (`logs/`, `screenshots/p2-01…p2-08`, `screenshots/p2-e2e-results.json`, `screenshots/p2-sse-reconnect-result.json`).
+
+| Gate | Command | Result |
+| :--- | :--- | :--- |
+| Typecheck | `npm run typecheck` | exit 0 (`logs/typecheck.log`) |
+| Unit / integration | `npm test` | **56/56 pass** (44 earlier + 12 new in `tests/p2_robustness.test.ts`) (`logs/npm-test.log`) |
+| Audit regression suite | `npm run test:audit` | **31/31 pass** (`logs/test-audit.log`) |
+| Production build | `npm run build` | exit 0 (`logs/build.log`) |
+| Dependency audit | `npm audit` | 0 vulnerabilities (`logs/npm-audit.log`; sharp 0.35.6 — 0.34.5 carried a high-severity advisory) |
+| P2 browser E2E | `DB_PATH=… node tests/e2e/p2-e2e.mjs` | **7/7 pass** (`logs/p2-e2e.log`) |
+| SSE reconnect | `node tests/e2e/p2-sse-reconnect.mjs` | **pass** — server killed and restarted; TV reopened the stream with a new ticket and showed maintenance (`logs/p2-sse-reconnect.log`) |
+| Audit browser E2E | `node tests/e2e/audit-e2e.mjs` | **24/24 pass** — was 22/24; TV-WELCOME-IMAGES / TV-WELCOME-CONSOLE now pass with local backgrounds (`logs/audit-e2e.log`) |
+| P1 browser E2E | `node tests/e2e/p1-e2e.mjs` | 7/7 pass (`logs/p1-e2e.log`) |
+| Admin flows E2E | `node tests/e2e/admin-flows-e2e.mjs` | 2/2 pass (`logs/admin-flows-e2e.log`) |
+
+New unit/integration tests (`tests/p2_robustness.test.ts`):
+- P2-15a: uploaded JPEG is re-encoded; EXIF/GPS removed; longest edge capped at 2560. P2-15b: a PNG with an appended HTML/script payload is stored without the payload; a truncated image and an HTML file disguised as `.png` get 400; no files left behind.
+- P2-16a: heartbeat endpoint updates `last_heartbeat_at`; the sweep marks a device offline after 3 missed 60 s beats and writes `DEVICE_OFFLINE`; the next beat brings it back online. P2-16b: an open stream counts as a heartbeat; a foreign room or revoked token gets 401; a revoked device stays revoked.
+- P2-17: default backgrounds are local files; no `unsplash.com` in server or client sources.
+- P2-18a: `?token=`, `?authToken=`, `?preview=` and `?t=` are refused by the API; the same credentials in headers work. P2-18b: signed media URLs are room/scope-bound, expire and reject tampering; admin signed-url endpoint returns 404 for other tenants. P2-18c: stream tickets are single-use, expire, and are bound to their room; admin ticket works. P2-18d: TV cache drops guest data after 24 h or past checkout, drops everything after 7 days, removes the legacy key.
+- P2-19a: `properties`/`rooms` have no `data_json`; settings and lists round-trip through columns and child tables. P2-19b: stay derived from the room's single `checked_in` reservation (partial UNIQUE index enforced); checkout clears `greeting_name`. P2-19c: migration 004 converts a legacy JSON-blob database.
+
+P2 browser checks (Chromium, 1920×1080):
+- `P2-TV-LOCAL-IMAGES` — hero `/backgrounds/welcome-suite.svg` loaded; no external image requests. (Fonts still come from fonts.googleapis.com / fonts.gstatic.com — see KNOWN_ISSUES.)
+- `P2-TV-HERO-FALLBACK` — broken background URL replaced by the gradient fallback.
+- `P2-TV-NO-TOKEN-URLS` — 11 TV requests, none with a token in the URL; stream opened with `?ticket=`; heartbeat sent.
+- `P2-TV-PORTRAIT-SIGNED` — occasion portrait loaded from `/api/media/<id>?exp=…&sig=…`.
+- `P2-ADMIN-FLEET-OFFLINE` — device with an aged heartbeat reported offline by the API ≈25 s later (sweep interval 30 s); fleet badge offline → online after its TV opened.
+- `P2-ADMIN-GUEST-PROFILE-UI` — Guest Profiles panel: signed photo rendered, edit saved, delete removed the row, no page errors.
+- `P2-ADMIN-NO-TOKEN-URLS` — 51 admin requests, 0 with a token in the URL; admin stream uses a ticket.
+
+Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video. Still **FAILED**: REQ-015 (AUD-037), REQ-023 (property delete/archive).
+
+## Remaining FAILED requirements — REQ-015 (AUD-037) and REQ-023 (2026-12-12)
+Evidence: `docs/audit-evidence/2026-12-12-final-fixes/` (`logs/`, `screenshots/final-01…final-07`, `screenshots/final-e2e-results.json`).
+
+| Gate | Command | Result |
+| :--- | :--- | :--- |
+| Typecheck | `npm run typecheck` | exit 0 |
+| Unit / integration | `npm test` | **62/62 pass** (56 earlier + 6 new in `tests/remaining_failures.test.ts`) |
+| Audit regression suite | `npm run test:audit` | 31/31 pass |
+| Production build | `npm run build` | exit 0 |
+| Dependency audit | `npm audit` | 0 vulnerabilities |
+| Final browser E2E | `node tests/e2e/final-e2e.mjs` | **6/6 pass** (`logs/final-e2e.log`) |
+| Regression browser suites (same build) | audit / P1 / P2 / admin flows / SSE reconnect | 24/24, 7/7, 7/7, 2/2, pass |
+
+New unit/integration tests (`tests/remaining_failures.test.ts`):
+- R23-a: migration 005 adds `archived_at` / `archived_by`.
+- R23-b: archive is super-admin only (manager/receptionist 403, anonymous 401); refused (409) with a future reservation and with a checked-in guest; allowed after checkout; archiving twice is 409.
+- R23-c: archiving revokes the property's devices (token 401) and sends `revoke` (`property_archived`) on the open stream. Every write path returns 409 `PROPERTY_ARCHIVED`: room create/rename/stay, property settings, guest create/edit, reservation create, schedules, PMS secret rotation, TV pairing, uploads; the DB layer refuses the same writes. Reads still work. Another tenant's manager gets 403 (no archive-state leak); other properties stay editable.
+- R23-d: restore re-enables writes; old TV tokens stay revoked; the room can be paired again; archive/restore audited. Archived properties accept no new staff accounts.
+- R23-e: permanent delete is refused unless archived and needs the exact name (400 otherwise); it removes rooms, guests, reservations, devices/sessions, occasions, schedules, list tables, Wi-Fi configs, integration secrets, service requests, analytics and media rows **and files**; the property's staff can no longer log in; `DELETE_PROPERTY` is audited; another property is untouched.
+- AUD-037 guard: no TV client code calls `window.open` or links with `target="_blank"`.
+
+Defect found and fixed while testing: two pairings of the same room within one second produced the same device token (500 `UNIQUE constraint failed: device_sessions.token_hash`). Device tokens now carry a random `jti` (covered by R23-d, which pairs the same room twice in quick succession).
+
+Browser checks (Chromium; TV 1920×1080, admin 1600×1000):
+- `FINAL-TV-GUIDE-ENTER-DETAIL` — ▼ opens the guide; ▼ focuses card 1, ▼ moves a row to card 3; OK opens "Guide card 3" in a detail view; Back returns to the grid with card 3 still focused; Back again closes the guide. No page errors.
+- `FINAL-TV-GUIDE-APP-NO-POPUP` — OK on Netflix (no Android bridge): no new window, URL unchanged, cast hint shown.
+- `FINAL-TV-GUIDE-ANDROID-BRIDGE` — with a stubbed `window.AndroidBridge`, OK on Netflix calls `launchApp('com.netflix.ninja')`. The stub proves only the web side; launching on a real Android TV is **BLOCKED** (no hardware).
+- `FINAL-ADMIN-PROPERTY-ARCHIVE-UI` — Archive (confirm dialog) shows the Archived badge and read-only banner, hides Add Room and Stay / Occasion, removes the property's rooms from the pairing list; its paired TV went back to `/pair`.
+- `FINAL-ADMIN-PROPERTY-RESTORE-UI` — Restore removes the banner and brings back Add Room.
+- `FINAL-ADMIN-PROPERTY-DELETE-UI` — Delete stays disabled for an empty or wrong name, enables on the exact name; afterwards the property is gone from the dashboard and the API, and its old TV token gets 401.
+
+Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware (incl. physical remote and app launch), reference video. Still **IMPLEMENTED — NOT VERIFIED**: REQ-002, 020, 022, 031.
+
+## Verification pass — REQ-002, REQ-020, REQ-022, REQ-031 (2026-12-12)
+Evidence: `docs/audit-evidence/2026-12-12-verification/` (`logs/`, `screenshots/verify-01…verify-09`, `screenshots/verify-e2e-results.json`).
+
+| Gate | Command | Result |
+| :--- | :--- | :--- |
+| Typecheck | `npm run typecheck` | exit 0 |
+| Unit / integration | `npm test` | **67/67 pass** (62 earlier + 5 new in `tests/verification_pass.test.ts`) |
+| Audit regression suite | `npm run test:audit` | 31/31 pass |
+| Production build | `npm run build` | exit 0 |
+| Dependency audit | `npm audit` | 0 vulnerabilities |
+| Verification browser E2E | `node tests/e2e/verify-e2e.mjs` | **5/5 pass** (`logs/verify-e2e.log`) |
+| Regression browser suites (same build) | final / audit / P1 / P2 / admin flows / SSE reconnect | 6/6, 24/24, 7/7, 7/7, 2/2, pass |
+
+**Defect found and fixed (tenant isolation, S1):** a super admin could create a manager or receptionist without a property (the API accepted a missing `propertyId`), and such an account was treated as having access to every property — `canAccessProperty` returned true and every list endpoint, `/api/state` and the audit log were unfiltered for it. Now: managers/receptionists must be assigned an existing property (400 otherwise; roles validated), an account without a property has access to nothing, and migration 006 deactivates any existing unscoped staff account. ISO-UNSCOPED-a/b **fail on the previous code** (checked by running them against the stashed fix) and pass now.
+
+New unit/integration tests (`tests/verification_pass.test.ts`):
+- ISO-UNSCOPED-a: staff without a property, with a missing property or with an unknown role → 400; super admins are stored unscoped; a manager cannot create staff for another property.
+- ISO-UNSCOPED-b: an existing unscoped receptionist sees 0 properties/rooms/audit/guests/reservations/devices/requests and cannot write; migration 006 deactivates it; scoped accounts unaffected.
+- REQ-002: uploaded logo re-encoded, applied by a manager, in the TV payload with name/subtitle, served without credentials as PNG; receptionist cannot change branding (403).
+- REQ-022: role matrix (create property, create room, property settings, staff list, reservations, audit, archive) for super admin / manager / receptionist; each scoped role sees only its property in `/api/state`.
+- REQ-031: room renames by managers of two properties are audited with actor, property and time; each scoped user's audit view holds only its property; logins audited; unauthenticated 401.
+
+Browser checks (Chromium; TV 1920×1080, admin 1600×1000):
+- `VERIFY-TV-LOGO-UPLOAD` — Property Settings → Upload Logo → Save & Broadcast: the already-open TV showed the 256 px logo (loaded) live, src equal to the stored `logoUrl`.
+- `VERIFY-ROLE-MANAGER-UI` — one property tab; Add Room, Property Settings, Team & Staff visible; Add Property and Archive absent; staff list shows the property's receptionist but not the other property's manager or the super admin.
+- `VERIFY-ROLE-RECEPTION-UI` — one property tab; no Add Room / Property Settings / Team & Staff / Archive; Stay / Occasion available; checked a reservation in from the Reservations panel (status `checked_in`).
+- `VERIFY-AUDIT-LOG-UI` — manager's Fleet & Activity Log shows "CHECK_IN … desk-… Checked in Ifeoma (…)" with date and time, 0 rows from the other property; the super admin's view contains both properties.
+- `VERIFY-CHECKOUT-PURGE-E2E` — TV showed "Happy Birthday, Ifeoma" with the portrait (200) and the concierge answered (200). After "Check Out & Purge" in the dashboard the open TV showed the property welcome without the name; portrait 404, concierge 401, name absent from TV page and localStorage, reservation `checked_out` with no greeting name, room stay cleared, guest photo removed. **Kept:** the guest profile (name) and the audit line naming the guest — retention is the open owner decision AUD-042.
+
+REQ-020 therefore stays **IMPLEMENTED — NOT VERIFIED** until AUD-042 is decided. Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video.
+
+## Erase at checkout — REQ-020 (2026-12-12)
+Owner decision: erase guest personal data at checkout (DEC-031, closes AUD-042). Evidence: `docs/audit-evidence/2026-12-12-erase-at-checkout/` (`logs/`, `screenshots/verify-07…verify-10`, `verify-e2e-results.json`).
+
+| Gate | Result |
+| :--- | :--- |
+| `npm run typecheck` | exit 0 |
+| `npm test` | **70/70 pass** (67 + 3 new in `tests/guest_erasure.test.ts`) |
+| `npm run test:audit` | 31/31 pass |
+| `npm run build` | exit 0 |
+| `npm audit` | 0 vulnerabilities |
+| `verify-e2e.mjs` | 5/5 pass |
+| Regression browser suites | final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass |
+
+New tests — all three **fail on the previous code** (run against the stashed change: 0/3) and pass now:
+- ERASE-a: reservation checkout erases name, email, phone, welcome note, greeting name, the name in service requests (title, notes, guest name) and in the room's audit lines; the reservation dates/room, `CHECK_IN`/`CHECKOUT_PURGE` actions and an `ERASE_GUEST_DATA` entry remain; an audit line in another room that happens to contain the same first name is untouched.
+- ERASE-b: a guest with another upcoming booking keeps the profile after the first checkout and is erased when the last stay is checked out from the room.
+- ERASE-c: the checkout-deadline scheduler path (`checkoutAndPurgeRoom`) erases too.
+
+Browser (`VERIFY-CHECKOUT-PURGE-E2E`, now requiring erasure): the guest (with email, phone, photo, a birthday occasion and a concierge request "Extra towels for Ifeoma") is checked out from the dashboard. The TV dropped the name in ≈47 ms; portrait 404; concierge 401; the guest now reads "Erased guest" with no email/phone/photo; none of first name, surname, email or phone appears in the admin guests, reservations, requests or audit APIs, nor in the dashboard's audit log or guests view (screenshot verify-10 shows `Checked in guest gst-…` and `Extra towels for guest gst-…`).
+
+**REQ-020 → VERIFIED.** Matrix: 40/45 VERIFIED, 0 IMPLEMENTED — NOT VERIFIED, 0 FAILED, 5 BLOCKED.
