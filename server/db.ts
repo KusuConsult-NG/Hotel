@@ -479,7 +479,7 @@ export function addProperty(input: {
     id,
     name: input.name,
     subtitle: input.subtitle || (input.type === 'hotel' ? 'LUXURY SUITE' : 'SERVICED APARTMENT'),
-    locationLabel: input.locationLabel || 'City Center',
+    locationLabel: input.locationLabel || 'Plateau State',
     type: input.type,
     logoText:
       input.name
@@ -487,8 +487,8 @@ export function addProperty(input: {
         .slice(0, 2)
         .map((w) => w[0]?.toUpperCase() || '')
         .join('') || 'HT',
-    latitude: 6.5244,
-    longitude: 3.3792,
+    latitude: 9.8965,
+    longitude: 8.8583,
     timezone: 'Africa/Lagos',
     defaultCheckoutTime: '11:00 AM',
     wifiSsid: input.wifiSsid || 'Guest_WiFi',

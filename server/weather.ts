@@ -31,18 +31,25 @@ function getFallbackWeather(locationLabel: string): WeatherForecast {
   const d1 = dayNames[(now.getDay() + 1) % 7];
   const d2 = dayNames[(now.getDay() + 2) % 7];
   const isNight = now.getHours() >= 19 || now.getHours() < 6;
+  const isPlateau = /plateau|jos/i.test(locationLabel);
 
   return {
-    currentTemp: isNight ? 27 : 30,
+    currentTemp: isPlateau ? (isNight ? 17 : 24) : isNight ? 27 : 30,
     condition: isNight ? 'clear_night' : 'partly_cloudy',
     locationLabel,
     provider: 'MET Norway',
     updatedAt: now.toISOString(),
-    days: [
-      { label: 'Today', condition: isNight ? 'clear_night' : 'clear_day', high: 30, low: 25 },
-      { label: d1, condition: 'clear_day', high: 31, low: 25 },
-      { label: d2, condition: 'partly_cloudy', high: 31, low: 26 },
-    ],
+    days: isPlateau
+      ? [
+          { label: 'Today', condition: isNight ? 'clear_night' : 'clear_day', high: 25, low: 15 },
+          { label: d1, condition: 'clear_day', high: 26, low: 16 },
+          { label: d2, condition: 'partly_cloudy', high: 25, low: 15 },
+        ]
+      : [
+          { label: 'Today', condition: isNight ? 'clear_night' : 'clear_day', high: 30, low: 25 },
+          { label: d1, condition: 'clear_day', high: 31, low: 25 },
+          { label: d2, condition: 'partly_cloudy', high: 31, low: 26 },
+        ],
   };
 }
 

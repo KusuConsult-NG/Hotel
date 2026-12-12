@@ -17,6 +17,15 @@ const ACCENT_PRESETS = [
   { label: 'Royal Plum', hex: '#581c87' },
 ];
 
+const CITY_PRESETS = [
+  { label: 'Jos, Plateau State', lat: 9.8965, lon: 8.8583 },
+  { label: 'Abuja (FCT)', lat: 9.0765, lon: 7.3986 },
+  { label: 'Lagos State', lat: 6.5244, lon: 3.3792 },
+  { label: 'Port Harcourt', lat: 4.8156, lon: 7.0498 },
+  { label: 'Kano State', lat: 12.0022, lon: 8.592 },
+  { label: 'Enugu State', lat: 6.4584, lon: 7.5464 },
+];
+
 export function PropertySettingsModal({
   property,
   onClose,
@@ -27,6 +36,8 @@ export function PropertySettingsModal({
   const [name, setName] = useState(property.name);
   const [subtitle, setSubtitle] = useState(property.subtitle);
   const [locationLabel, setLocationLabel] = useState(property.locationLabel);
+  const [latitude, setLatitude] = useState(String(property.latitude));
+  const [longitude, setLongitude] = useState(String(property.longitude));
   const [wifiSsid, setWifiSsid] = useState(property.wifiSsid);
   const [wifiPassword, setWifiPassword] = useState(property.wifiPassword);
   const [whatsappContact, setWhatsappContact] = useState(property.whatsappContact);
@@ -74,6 +85,8 @@ export function PropertySettingsModal({
         name: name.trim(),
         subtitle: subtitle.trim(),
         locationLabel: locationLabel.trim(),
+        latitude: Number(latitude) || property.latitude,
+        longitude: Number(longitude) || property.longitude,
         logoUrl: logoUrl.trim() || undefined,
         defaultWelcomeImage: defaultWelcomeImage.trim() || property.defaultWelcomeImage,
         defaultCheckoutImage: defaultCheckoutImage.trim() || property.defaultCheckoutImage,
@@ -179,6 +192,49 @@ export function PropertySettingsModal({
                     className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs text-white/70">Weather Latitude</label>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    value={latitude}
+                    onChange={(e) => setLatitude(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-white/70">Weather Longitude</label>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    value={longitude}
+                    onChange={(e) => setLongitude(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs text-white/70">Quick Location Preset (Updates Live Weather)</label>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {CITY_PRESETS.map((city) => (
+                    <button
+                      type="button"
+                      key={city.label}
+                      onClick={() => {
+                        setLocationLabel(city.label);
+                        setLatitude(String(city.lat));
+                        setLongitude(String(city.lon));
+                      }}
+                      className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] text-white/80 hover:border-amber-400/50 hover:bg-amber-400/15 hover:text-amber-200"
+                    >
+                      {city.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs text-white/70">Default Checkout</label>
                   <input

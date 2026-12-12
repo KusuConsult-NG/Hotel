@@ -141,7 +141,7 @@ export function AdminDashboard() {
   const [addingProp, setAddingProp] = useState(false);
   const [newPropName, setNewPropName] = useState('');
   const [newPropType, setNewPropType] = useState<'hotel' | 'shortlet'>('hotel');
-  const [newPropCity, setNewPropCity] = useState('Lagos State');
+  const [newPropCity, setNewPropCity] = useState('Plateau State');
 
   const [runningMaint, setRunningMaint] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
