@@ -349,10 +349,10 @@ DEC-032 closes the two gaps left by §12: a guest whose only booking is cancelle
 | AUD-036 | Occasion windows already used the property timezone; the remaining UTC "today" defaults in the room editor and reservation form now use the property calendar (P3-TZ) |
 | AUD-038 | The TV no longer renders a fake "HDMI3 1920*1080P @ 60Hz · Key Card Wake" OSD; it shows "Welcome / Display ready" (`P3-TV-WAKE-NOTICE`) |
 | AUD-040 | Analytics already required a device token and the PMS secret compare was constant-time; the last fixture default (`mini-duplex-1` in the concierge route) is removed |
-| AUD-041 | Kiosk server fixed at build time, HTTPS required for release, cleartext only in debug to the emulator host, JS bridge and navigation limited to the server, package names validated; rules unit-tested on the JVM (6/6). APK not built here (no SDK) |
+| AUD-041 | Kiosk server fixed at build time, HTTPS required for release, cleartext only in debug to the emulator host, JS bridge and navigation limited to the server, package names validated; rules unit-tested on the JVM (6/6). debug APK built in CI; not run on a TV |
 | Known issue: JWT after deactivation | Fixed: tokens follow the live account (P3-JWT-a/b/c, fail on the previous code) |
 | Known issue: Google Fonts CDN | Fixed: fonts bundled; TV makes no third-party requests |
-| Plan item 20 | `.github/workflows/ci.yml`: gates, all browser suites, Android JUnit + debug APK. Not yet observed running |
+| Plan item 20 | `.github/workflows/ci.yml`: gates, all browser suites, Android JUnit + debug APK — all three jobs green in GitHub Actions run 49033790873 (https://github.com/KusuConsult-NG/Hotel/actions/runs/49033790873) |
 | Plan items 21–22 | Still BLOCKED (reference video, hardware pilot, Docker/Render) |
 
 Matrix unchanged: **40/45 VERIFIED**, 0 FAILED, 5 BLOCKED. **The application is not complete** while the blocked items stand.

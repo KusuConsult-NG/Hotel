@@ -284,7 +284,8 @@ Evidence: `docs/audit-evidence/2026-12-12-p3/` (`logs/`, `screenshots/p3-01…02
 | Android kiosk JUnit (`KioskPolicyTest`, compiled with kotlinc 2.0.21, JUnit 4.13.2) | **6/6 pass** (`logs/android-kiosk-junit.log`) |
 | `p3-e2e.mjs` (new) | **3/3 pass** |
 | Other browser suites | erase 2/2, verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass |
-| Android APK build / on-device | **BLOCKED** here (no Android SDK, no hardware); CI job `android` builds it — not yet observed green |
+| GitHub Actions CI, run 49033790873 on `a37d4e3` | **success**: gates (npm test 76/76, audit 31/31, build, npm audit), browser E2E 57/57 checks, Android `testDebugUnitTest` + `assembleDebug` BUILD SUCCESSFUL (debug APK artifact 814 KB) — `logs/ci-*.log`, https://github.com/KusuConsult-NG/Hotel/actions/runs/49033790873 |
+| Android on-device / physical remote | **BLOCKED** (no hardware) |
 
 - P3-JWT-a/b/c (fail on the previous code, 0/3; pass now): a removed or deactivated receptionist/manager gets 401 on the next request; a manager demoted to receptionist gets 403 on manager routes; a receptionist moved to another property sees only the new one.
 - P3-TZ: date defaults follow the property calendar (23:30 UTC on 12 Dec is 13 Dec in Lagos, 12 Dec in Honolulu; month/year roll-over; invalid zone falls back).
@@ -293,3 +294,4 @@ Evidence: `docs/audit-evidence/2026-12-12-p3/` (`logs/`, `screenshots/p3-01…02
 - `P3-REMOVED-STAFF-SESSION`: a receptionist removed while signed in is back at the login form on the next load.
 - Kotlin JUnit: only the configured origin is trusted (downgrade to http, look-alike hosts, `user@host` tricks, other ports, `javascript:`/`file:` refused); only `/tv/<room>` pages on that server are saved for reboot; an old saved URL to another server falls back to pairing; package names validated; remote keys map to ArrowUp/Down/Left/Right, Enter (OK and Enter), Escape (Back).
 - The string-grep Android test in `tests/phase2_3.test.ts` is now an explicitly labelled static wiring check; the behaviour lives in the JUnit tests.
+- First CI attempt (`aba8716`) was rejected by GitHub before any job ran: `runner.temp` is not allowed in job-level `env` (confirmed with actionlint 1.7.7); fixed in `a37d4e3`.

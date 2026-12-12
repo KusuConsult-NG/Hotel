@@ -1,0 +1,908 @@
+﻿2026-12-12T22:21:28.7243937Z Current runner version: '2.338.2'
+2026-12-12T22:21:28.7265779Z ##[group]Runner Image Provisioner
+2026-12-12T22:21:28.7266493Z Hosted Compute Agent
+2026-12-12T22:21:28.7267099Z Version: 20261111.635
+2026-12-12T22:21:28.7267703Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-12T22:21:28.7268304Z Build Date: 2026-11-11T01:49:01Z
+2026-12-12T22:21:28.7268941Z Worker ID: {1cd89b4d-fb1d-40b5-a317-ac804add1ae4}
+2026-12-12T22:21:28.7269579Z Region: eastus2
+2026-12-12T22:21:28.7270072Z Cloud: Azure
+2026-12-12T22:21:28.7270713Z ##[endgroup]
+2026-12-12T22:21:28.7272487Z ##[group]Operating System
+2026-12-12T22:21:28.7273254Z Ubuntu
+2026-12-12T22:21:28.7273714Z 24.04.5
+2026-12-12T22:21:28.7274175Z LTS
+2026-12-12T22:21:28.7274733Z ##[endgroup]
+2026-12-12T22:21:28.7275222Z ##[group]Runner Image
+2026-12-12T22:21:28.7275780Z Image: ubuntu-24.04
+2026-12-12T22:21:28.7276327Z Version: 20261129.29.1
+2026-12-12T22:21:28.7277453Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-12T22:21:28.7278794Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-12T22:21:28.7279644Z ##[endgroup]
+2026-12-12T22:21:28.7280610Z ##[group]GITHUB_TOKEN Permissions
+2026-12-12T22:21:28.7282752Z Contents: read
+2026-12-12T22:21:28.7283269Z Metadata: read
+2026-12-12T22:21:28.7284035Z ##[endgroup]
+2026-12-12T22:21:28.7285898Z Secret source: Actions
+2026-12-12T22:21:28.7286722Z Cache mode: write
+2026-12-12T22:21:28.7287394Z Prepare workflow directory
+2026-12-12T22:21:28.7562655Z Prepare all required actions
+2026-12-12T22:21:28.7617709Z Getting action download info
+2026-12-12T22:21:29.0421622Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-12T22:21:29.2026021Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-12-12T22:21:29.4382749Z Complete job name: Gates (typecheck, tests, audit suite, build)
+2026-12-12T22:21:29.5083536Z ##[group]Run actions/checkout@v4
+2026-12-12T22:21:29.5084220Z with:
+2026-12-12T22:21:29.5084578Z   repository: KusuConsult-NG/Hotel
+2026-12-12T22:21:29.5087777Z   token: ***
+2026-12-12T22:21:29.5088129Z   ssh-strict: true
+2026-12-12T22:21:29.5088483Z   ssh-user: git
+2026-12-12T22:21:29.5088839Z   persist-credentials: true
+2026-12-12T22:21:29.5089224Z   clean: true
+2026-12-12T22:21:29.5089577Z   sparse-checkout-cone-mode: true
+2026-12-12T22:21:29.5089987Z   fetch-depth: 1
+2026-12-12T22:21:29.5090334Z   fetch-tags: false
+2026-12-12T22:21:29.5090684Z   show-progress: true
+2026-12-12T22:21:29.5091034Z   lfs: false
+2026-12-12T22:21:29.5091514Z   submodules: false
+2026-12-12T22:21:29.5091873Z   set-safe-directory: true
+2026-12-12T22:21:29.5092284Z   allow-unsafe-pr-checkout: false
+2026-12-12T22:21:29.5092856Z ##[endgroup]
+2026-12-12T22:21:29.7006467Z Syncing repository: KusuConsult-NG/Hotel
+2026-12-12T22:21:29.7008854Z ##[group]Getting Git version info
+2026-12-12T22:21:29.7009905Z Working directory is '/home/runner/work/Hotel/Hotel'
+2026-12-12T22:21:29.7011640Z [command]/usr/bin/git version
+2026-12-12T22:21:29.7061480Z git version 2.56.1
+2026-12-12T22:21:29.7077549Z ##[endgroup]
+2026-12-12T22:21:29.7091834Z Temporarily overriding HOME='/home/runner/work/_temp/a47885c5-454e-42db-875a-a3d10d59f31b' before making global git config changes
+2026-12-12T22:21:29.7093669Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-12T22:21:29.7096230Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Hotel/Hotel
+2026-12-12T22:21:29.7145995Z Deleting the contents of '/home/runner/work/Hotel/Hotel'
+2026-12-12T22:21:29.7150754Z ##[group]Initializing the repository
+2026-12-12T22:21:29.7154813Z [command]/usr/bin/git init /home/runner/work/Hotel/Hotel
+2026-12-12T22:21:29.8140076Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-12T22:21:29.8142149Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-12T22:21:29.8143771Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-12T22:21:29.8144783Z hint: call:
+2026-12-12T22:21:29.8145348Z hint:
+2026-12-12T22:21:29.8145998Z hint: 	git config --global init.defaultBranch <name>
+2026-12-12T22:21:29.8146836Z hint:
+2026-12-12T22:21:29.8147647Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-12T22:21:29.8148920Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-12T22:21:29.8149609Z hint:
+2026-12-12T22:21:29.8149984Z hint: 	git branch -m <name>
+2026-12-12T22:21:29.8150426Z hint:
+2026-12-12T22:21:29.8151243Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-12T22:21:29.8152665Z Initialized empty Git repository in /home/runner/work/Hotel/Hotel/.git/
+2026-12-12T22:21:29.8159298Z [command]/usr/bin/git remote add origin https://github.com/KusuConsult-NG/Hotel
+2026-12-12T22:21:29.8244652Z ##[endgroup]
+2026-12-12T22:21:29.8245401Z ##[group]Disabling automatic garbage collection
+2026-12-12T22:21:29.8247890Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-12T22:21:29.8283143Z ##[endgroup]
+2026-12-12T22:21:29.8283808Z ##[group]Setting up auth
+2026-12-12T22:21:29.8288285Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-12T22:21:29.8326959Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-12T22:21:29.8738422Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-12T22:21:29.8773269Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-12T22:21:29.8977283Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-12T22:21:29.9015607Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-12T22:21:29.9217031Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-12T22:21:29.9259223Z ##[endgroup]
+2026-12-12T22:21:29.9269455Z ##[group]Fetching the repository
+2026-12-12T22:21:29.9271803Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +a37d4e388e93ce166f73648501bd239151349c0f:refs/remotes/origin/kusu/focused-bell-p63sdr
+2026-12-12T22:21:31.4771792Z From https://github.com/KusuConsult-NG/Hotel
+2026-12-12T22:21:31.4774221Z  * [new ref]         a37d4e388e93ce166f73648501bd239151349c0f -> origin/kusu/focused-bell-p63sdr
+2026-12-12T22:21:31.4778112Z ##[endgroup]
+2026-12-12T22:21:31.4779537Z ##[group]Determining the checkout info
+2026-12-12T22:21:31.4781086Z ##[endgroup]
+2026-12-12T22:21:31.4783915Z [command]/usr/bin/git sparse-checkout disable
+2026-12-12T22:21:31.4844443Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-12T22:21:31.4880836Z ##[group]Checking out the ref
+2026-12-12T22:21:31.4884463Z [command]/usr/bin/git checkout --progress --force -B kusu/focused-bell-p63sdr refs/remotes/origin/kusu/focused-bell-p63sdr
+2026-12-12T22:21:31.6067599Z Switched to a new branch 'kusu/focused-bell-p63sdr'
+2026-12-12T22:21:31.6069636Z branch 'kusu/focused-bell-p63sdr' set up to track 'origin/kusu/focused-bell-p63sdr'.
+2026-12-12T22:21:31.6081480Z ##[endgroup]
+2026-12-12T22:21:31.6126945Z [command]/usr/bin/git log -1 --format=%H
+2026-12-12T22:21:31.6155695Z a37d4e388e93ce166f73648501bd239151349c0f
+2026-12-12T22:21:31.6494060Z ##[group]Run actions/setup-node@v4
+2026-12-12T22:21:31.6495069Z with:
+2026-12-12T22:21:31.6495775Z   node-version: 22
+2026-12-12T22:21:31.6496622Z   cache: npm
+2026-12-12T22:21:31.6497590Z   always-auth: false
+2026-12-12T22:21:31.6498403Z   check-latest: false
+2026-12-12T22:21:31.6508589Z   token: ***
+2026-12-12T22:21:31.6509358Z ##[endgroup]
+2026-12-12T22:21:31.7722913Z Found in cache @ /opt/hostedtoolcache/node/22.23.5/x64
+2026-12-12T22:21:31.7725366Z (node:2107) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-12T22:21:31.7727850Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-12T22:21:31.7729743Z ##[group]Environment details
+2026-12-12T22:21:32.0670565Z node: v22.23.5
+2026-12-12T22:21:32.0670904Z npm: 10.9.9
+2026-12-12T22:21:32.0671357Z yarn: 1.22.22
+2026-12-12T22:21:32.0672001Z ##[endgroup]
+2026-12-12T22:21:32.0687431Z [command]/opt/hostedtoolcache/node/22.23.5/x64/bin/npm config get cache
+2026-12-12T22:21:32.1591006Z /home/runner/.npm
+2026-12-12T22:21:32.2809761Z npm cache is not found
+2026-12-12T22:21:32.2946033Z ##[group]Run npm ci
+2026-12-12T22:21:32.2946381Z [36;1mnpm ci[0m
+2026-12-12T22:21:32.2993703Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:21:32.2994033Z ##[endgroup]
+2026-12-12T22:21:36.4370988Z 
+2026-12-12T22:21:36.4376903Z added 221 packages, and audited 228 packages in 4s
+2026-12-12T22:21:36.4377169Z 
+2026-12-12T22:21:36.4377333Z 48 packages are looking for funding
+2026-12-12T22:21:36.4377619Z   run `npm fund` for details
+2026-12-12T22:21:36.4378965Z 
+2026-12-12T22:21:36.4379129Z found 0 vulnerabilities
+2026-12-12T22:21:36.4853355Z ##[group]Run npm run typecheck
+2026-12-12T22:21:36.4853610Z [36;1mnpm run typecheck[0m
+2026-12-12T22:21:36.4894052Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:21:36.4894263Z ##[endgroup]
+2026-12-12T22:21:36.5683089Z 
+2026-12-12T22:21:36.5683768Z > smart-hotel-tv@1.0.0 typecheck
+2026-12-12T22:21:36.5684109Z > tsc --noEmit
+2026-12-12T22:21:36.5684223Z 
+2026-12-12T22:21:40.8562486Z ##[group]Run npm test
+2026-12-12T22:21:40.8562719Z [36;1mnpm test[0m
+2026-12-12T22:21:40.8599741Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:21:40.8599956Z ##[endgroup]
+2026-12-12T22:21:40.9409451Z 
+2026-12-12T22:21:40.9410071Z > smart-hotel-tv@1.0.0 test
+2026-12-12T22:21:40.9410558Z > tsx --test tests/*.test.ts
+2026-12-12T22:21:40.9410759Z 
+2026-12-12T22:21:41.0423398Z TAP version 13
+2026-12-12T22:21:41.8675061Z # (node:2256) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:41.8676270Z # (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:42.1560464Z # Subtest: REQ-020: guest personal data erased at checkout (DEC-031)
+2026-12-12T22:21:42.1611845Z     # Subtest: ERASE-a: checkout erases profile, notes, request names and audit names; keeps the stay record
+2026-12-12T22:21:42.1653048Z     ok 1 - ERASE-a: checkout erases profile, notes, request names and audit names; keeps the stay record
+2026-12-12T22:21:42.1742117Z       ---
+2026-12-12T22:21:42.1742556Z       duration_ms: 153.434478
+2026-12-12T22:21:42.1742902Z       type: 'test'
+2026-12-12T22:21:42.1743181Z       ...
+2026-12-12T22:21:42.2289470Z     # Subtest: ERASE-b: a guest with another upcoming booking keeps the profile until the last stay ends
+2026-12-12T22:21:42.2292042Z     ok 2 - ERASE-b: a guest with another upcoming booking keeps the profile until the last stay ends
+2026-12-12T22:21:42.2292587Z       ---
+2026-12-12T22:21:42.2292826Z       duration_ms: 75.008508
+2026-12-12T22:21:42.2293121Z       type: 'test'
+2026-12-12T22:21:42.2302067Z       ...
+2026-12-12T22:21:42.2733174Z     # Subtest: ERASE-c: the deadline scheduler path erases too (checkoutAndPurgeRoom)
+2026-12-12T22:21:42.2762367Z     ok 3 - ERASE-c: the deadline scheduler path erases too (checkoutAndPurgeRoom)
+2026-12-12T22:21:42.2763175Z       ---
+2026-12-12T22:21:42.2763599Z       duration_ms: 46.098738
+2026-12-12T22:21:42.2764093Z       type: 'test'
+2026-12-12T22:21:42.2764583Z       ...
+2026-12-12T22:21:42.3433377Z     # Subtest: ERASE-d: cancelling the only booking of a guest erases them; a guest with another booking keeps the profile
+2026-12-12T22:21:42.3452250Z     ok 4 - ERASE-d: cancelling the only booking of a guest erases them; a guest with another booking keeps the profile
+2026-12-12T22:21:42.3492301Z       ---
+2026-12-12T22:21:42.3542174Z       duration_ms: 67.318171
+2026-12-12T22:21:42.3571739Z       type: 'test'
+2026-12-12T22:21:42.3572524Z       ...
+2026-12-12T22:21:42.4107779Z     # Subtest: ERASE-e: start-up clean-up erases guests whose stays ended earlier; leaves open and unbooked profiles; idempotent
+2026-12-12T22:21:42.4109511Z     ok 5 - ERASE-e: start-up clean-up erases guests whose stays ended earlier; leaves open and unbooked profiles; idempotent
+2026-12-12T22:21:42.4110489Z       ---
+2026-12-12T22:21:42.4110918Z       duration_ms: 63.675064
+2026-12-12T22:21:42.4111713Z       type: 'test'
+2026-12-12T22:21:42.4112195Z       ...
+2026-12-12T22:21:42.4119049Z     1..5
+2026-12-12T22:21:42.4119711Z ok 1 - REQ-020: guest personal data erased at checkout (DEC-031)
+2026-12-12T22:21:42.4120496Z   ---
+2026-12-12T22:21:42.4121944Z   duration_ms: 627.335196
+2026-12-12T22:21:42.4122421Z   type: 'suite'
+2026-12-12T22:21:42.4123305Z   ...
+2026-12-12T22:21:42.4482863Z # (node:2257) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:42.4484166Z # (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:42.4512267Z # Subtest: P0 stop-ship regressions
+2026-12-12T22:21:42.4513156Z     # Subtest: AUD-035: buckets forecast days by the property timezone, not UTC
+2026-12-12T22:21:42.4513983Z     ok 1 - AUD-035: buckets forecast days by the property timezone, not UTC
+2026-12-12T22:21:42.4514543Z       ---
+2026-12-12T22:21:42.4514888Z       duration_ms: 20.012295
+2026-12-12T22:21:42.4515271Z       type: 'test'
+2026-12-12T22:21:42.4541575Z       ...
+2026-12-12T22:21:42.4572479Z     # Subtest: AUD-014: never fabricates weather; stale data keeps its original fetch time
+2026-12-12T22:21:42.4589129Z     ok 2 - AUD-014: never fabricates weather; stale data keeps its original fetch time
+2026-12-12T22:21:42.4621808Z       ---
+2026-12-12T22:21:42.4636842Z       duration_ms: 42.411495
+2026-12-12T22:21:42.4642027Z       type: 'test'
+2026-12-12T22:21:42.4642472Z       ...
+2026-12-12T22:21:42.4643182Z     # Subtest: AUD-021: computes the checkout deadline in the property timezone (incl. DST)
+2026-12-12T22:21:42.4644185Z     ok 3 - AUD-021: computes the checkout deadline in the property timezone (incl. DST)
+2026-12-12T22:21:42.4644935Z       ---
+2026-12-12T22:21:42.4645340Z       duration_ms: 4.361201
+2026-12-12T22:21:42.4645785Z       type: 'test'
+2026-12-12T22:21:42.4646179Z       ...
+2026-12-12T22:21:42.4646844Z     # Subtest: AUD-022: deadline purge removes expired stays even with a manual mode override
+2026-12-12T22:21:42.4647845Z     ok 4 - AUD-022: deadline purge removes expired stays even with a manual mode override
+2026-12-12T22:21:42.4648544Z       ---
+2026-12-12T22:21:42.4648940Z       duration_ms: 38.34039
+2026-12-12T22:21:42.4649363Z       type: 'test'
+2026-12-12T22:21:42.4649755Z       ...
+2026-12-12T22:21:42.4650475Z     # Subtest: AUD-012: a new iCal booking never inherits the previous guest name, note, occasion or token
+2026-12-12T22:21:42.4651756Z     ok 5 - AUD-012: a new iCal booking never inherits the previous guest name, note, occasion or token
+2026-12-12T22:21:42.4652512Z       ---
+2026-12-12T22:21:42.4652915Z       duration_ms: 35.850517
+2026-12-12T22:21:42.4653372Z       type: 'test'
+2026-12-12T22:21:42.4653781Z       ...
+2026-12-12T22:21:42.4654443Z     # Subtest: AUD-013: a PMS check_in for a new guest starts from scratch; update_stay merges
+2026-12-12T22:21:42.4655517Z     ok 6 - AUD-013: a PMS check_in for a new guest starts from scratch; update_stay merges
+2026-12-12T22:21:42.4656264Z       ---
+2026-12-12T22:21:42.4656750Z       duration_ms: 17.003198
+2026-12-12T22:21:42.4657203Z       type: 'test'
+2026-12-12T22:21:42.4657613Z       ...
+2026-12-12T22:21:42.4658299Z     # Subtest: updateRoomStay ignores client-supplied guest tokens and rotates on a new guest
+2026-12-12T22:21:42.4659320Z     ok 7 - updateRoomStay ignores client-supplied guest tokens and rotates on a new guest
+2026-12-12T22:21:42.4660407Z       ---
+2026-12-12T22:21:42.4660811Z       duration_ms: 44.622421
+2026-12-12T22:21:42.4661437Z       type: 'test'
+2026-12-12T22:21:42.4661842Z       ...
+2026-12-12T22:21:42.4662518Z     # Subtest: AUD-003: per-property PMS secrets are hashed, resolve to one property and rotate
+2026-12-12T22:21:42.4663510Z     ok 8 - AUD-003: per-property PMS secrets are hashed, resolve to one property and rotate
+2026-12-12T22:21:42.4664209Z       ---
+2026-12-12T22:21:42.4664605Z       duration_ms: 5.181576
+2026-12-12T22:21:42.4665043Z       type: 'test'
+2026-12-12T22:21:42.4665444Z       ...
+2026-12-12T22:21:42.4666100Z     # Subtest: AUD-023/028: rejects published default passwords and placeholder JWT secrets
+2026-12-12T22:21:42.4667056Z     ok 9 - AUD-023/028: rejects published default passwords and placeholder JWT secrets
+2026-12-12T22:21:42.4667698Z       ---
+2026-12-12T22:21:42.4668066Z       duration_ms: 0.723402
+2026-12-12T22:21:42.4678428Z       type: 'test'
+2026-12-12T22:21:42.4767351Z       ...
+2026-12-12T22:21:42.4782488Z     1..9
+2026-12-12T22:21:42.4832550Z ok 2 - P0 stop-ship regressions
+2026-12-12T22:21:42.4833105Z   ---
+2026-12-12T22:21:42.4833677Z   duration_ms: 472.289581
+2026-12-12T22:21:42.4834124Z   type: 'suite'
+2026-12-12T22:21:42.4834496Z   ...
+2026-12-12T22:21:42.4835190Z # (node:2259) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:42.4835823Z # (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:42.4836299Z # Subtest: P1 lifecycle correctness
+2026-12-12T22:21:42.4837107Z     # Subtest: P1-9a: created → cancelled allowed; cancelled cannot be checked in or cancelled again
+2026-12-12T22:21:42.4838091Z     ok 1 - P1-9a: created → cancelled allowed; cancelled cannot be checked in or cancelled again
+2026-12-12T22:21:42.4838553Z       ---
+2026-12-12T22:21:42.4838829Z       duration_ms: 50.933454
+2026-12-12T22:21:42.4839138Z       type: 'test'
+2026-12-12T22:21:42.4839410Z       ...
+2026-12-12T22:21:42.5436940Z     # Subtest: P1-9b: reservation checkout purges the room; a checked-in reservation cannot be cancelled; double checkout is 409
+2026-12-12T22:21:42.5452169Z     ok 2 - P1-9b: reservation checkout purges the room; a checked-in reservation cannot be cancelled; double checkout is 409
+2026-12-12T22:21:42.5452869Z       ---
+2026-12-12T22:21:42.5453123Z       duration_ms: 67.862608
+2026-12-12T22:21:42.5453413Z       type: 'test'
+2026-12-12T22:21:42.5453586Z       ...
+2026-12-12T22:21:42.6096663Z     # Subtest: P1-9c: extending a checked-in reservation updates the live stay and re-checks conflicts (AUD-009)
+2026-12-12T22:21:42.6098221Z     ok 3 - P1-9c: extending a checked-in reservation updates the live stay and re-checks conflicts (AUD-009)
+2026-12-12T22:21:42.6099054Z       ---
+2026-12-12T22:21:42.6099466Z       duration_ms: 64.344146
+2026-12-12T22:21:42.6099904Z       type: 'test'
+2026-12-12T22:21:42.6100276Z       ...
+2026-12-12T22:21:42.6490881Z     # Subtest: P1-9d: a manual stay (room editor) is backed by a reservation, so the conflict engine sees it
+2026-12-12T22:21:42.6492827Z     ok 4 - P1-9d: a manual stay (room editor) is backed by a reservation, so the conflict engine sees it
+2026-12-12T22:21:42.6493641Z       ---
+2026-12-12T22:21:42.6494061Z       duration_ms: 40.447616
+2026-12-12T22:21:42.6494573Z       type: 'test'
+2026-12-12T22:21:42.6494969Z       ...
+2026-12-12T22:21:42.6712870Z     # Subtest: P1-9e: an iCal booking that collides with an open reservation is not applied and the reason is recorded
+2026-12-12T22:21:42.6742173Z     ok 5 - P1-9e: an iCal booking that collides with an open reservation is not applied and the reason is recorded
+2026-12-12T22:21:42.6759072Z       ---
+2026-12-12T22:21:42.6759615Z       duration_ms: 19.718129
+2026-12-12T22:21:42.6760091Z       type: 'test'
+2026-12-12T22:21:42.6760496Z       ...
+2026-12-12T22:21:42.7122790Z     # Subtest: P1-10a: stay and reservation input is validated (dates, checkout time, modes)
+2026-12-12T22:21:42.7152118Z     ok 6 - P1-10a: stay and reservation input is validated (dates, checkout time, modes)
+2026-12-12T22:21:42.7183159Z       ---
+2026-12-12T22:21:42.7183620Z       duration_ms: 41.388816
+2026-12-12T22:21:42.7211770Z       type: 'test'
+2026-12-12T22:21:42.7230241Z       ...
+2026-12-12T22:21:42.9823018Z     # Subtest: P1-10b: room numbers are unique per property (case/space-insensitive); same number allowed in another property; rename checks it
+2026-12-12T22:21:42.9824552Z     ok 7 - P1-10b: room numbers are unique per property (case/space-insensitive); same number allowed in another property; rename checks it
+2026-12-12T22:21:42.9825447Z       ---
+2026-12-12T22:21:42.9825725Z       duration_ms: 75.563701
+2026-12-12T22:21:42.9826074Z       type: 'test'
+2026-12-12T22:21:42.9826446Z       ...
+2026-12-12T22:21:42.9827028Z     # Subtest: P1-10c: migration 003 de-duplicates legacy room numbers before adding the unique index
+2026-12-12T22:21:42.9828042Z     ok 8 - P1-10c: migration 003 de-duplicates legacy room numbers before adding the unique index
+2026-12-12T22:21:42.9828753Z       ---
+2026-12-12T22:21:42.9829003Z       duration_ms: 195.963253
+2026-12-12T22:21:42.9829407Z       type: 'test'
+2026-12-12T22:21:42.9829796Z       ...
+2026-12-12T22:21:43.9257427Z     # Subtest: P1-11a: the TV payload carries a mode timeline (occasion start/end, checkout day) evaluated by the priority engine
+2026-12-12T22:21:43.9267451Z     ok 9 - P1-11a: the TV payload carries a mode timeline (occasion start/end, checkout day) evaluated by the priority engine
+2026-12-12T22:21:43.9268061Z       ---
+2026-12-12T22:21:43.9268456Z       duration_ms: 943.998582
+2026-12-12T22:21:43.9268839Z       type: 'test'
+2026-12-12T22:21:43.9269189Z       ...
+2026-12-12T22:21:47.2612520Z     # Subtest: P1-11b: the scheduler pushes an occasion start to connected TVs at the boundary (real clock, AUD-027)
+2026-12-12T22:21:47.2613997Z     ok 10 - P1-11b: the scheduler pushes an occasion start to connected TVs at the boundary (real clock, AUD-027)
+2026-12-12T22:21:47.2614824Z       ---
+2026-12-12T22:21:47.2615353Z       duration_ms: 3334.998677
+2026-12-12T22:21:47.2615711Z       type: 'test'
+2026-12-12T22:21:47.2615971Z       ...
+2026-12-12T22:21:47.2729623Z     # Subtest: P1-11c: zoneless override expiry is wall time in the property timezone (Africa/Lagos = UTC+1)
+2026-12-12T22:21:47.2730671Z     ok 11 - P1-11c: zoneless override expiry is wall time in the property timezone (Africa/Lagos = UTC+1)
+2026-12-12T22:21:47.2731483Z       ---
+2026-12-12T22:21:47.2732311Z       duration_ms: 12.620044
+2026-12-12T22:21:47.2732631Z       type: 'test'
+2026-12-12T22:21:47.2732873Z       ...
+2026-12-12T22:21:47.3051691Z     # Subtest: P1-12: guest-guide inactivity timeout is a validated property setting delivered to the TV
+2026-12-12T22:21:47.3053443Z     ok 12 - P1-12: guest-guide inactivity timeout is a validated property setting delivered to the TV
+2026-12-12T22:21:47.3054076Z       ---
+2026-12-12T22:21:47.3054333Z       duration_ms: 31.79548
+2026-12-12T22:21:47.3054627Z       type: 'test'
+2026-12-12T22:21:47.3054897Z       ...
+2026-12-12T22:21:47.3055418Z     # Subtest: P1-13a: QR encoder supports WPA/WPA3/WEP/open and hidden networks (AUD-020)
+2026-12-12T22:21:47.3056130Z     ok 13 - P1-13a: QR encoder supports WPA/WPA3/WEP/open and hidden networks (AUD-020)
+2026-12-12T22:21:47.3056642Z       ---
+2026-12-12T22:21:47.3056888Z       duration_ms: 0.317671
+2026-12-12T22:21:47.3057184Z       type: 'test'
+2026-12-12T22:21:47.3057423Z       ...
+2026-12-12T22:21:47.3388089Z     # Subtest: P1-13b: Wi-Fi security / hidden are configured per property (validated) and room overrides apply
+2026-12-12T22:21:47.3389111Z     ok 14 - P1-13b: Wi-Fi security / hidden are configured per property (validated) and room overrides apply
+2026-12-12T22:21:47.3389786Z       ---
+2026-12-12T22:21:47.3390042Z       duration_ms: 33.586763
+2026-12-12T22:21:47.3390336Z       type: 'test'
+2026-12-12T22:21:47.3390566Z       ...
+2026-12-12T22:21:47.3767769Z     # Subtest: P1-14a: guest edit updates the live TV name; validation; tenant scope
+2026-12-12T22:21:47.3769343Z     ok 15 - P1-14a: guest edit updates the live TV name; validation; tenant scope
+2026-12-12T22:21:47.3769860Z       ---
+2026-12-12T22:21:47.3770110Z       duration_ms: 37.984357
+2026-12-12T22:21:47.3770402Z       type: 'test'
+2026-12-12T22:21:47.3770640Z       ...
+2026-12-12T22:21:47.8470770Z     # Subtest: P1-14b: guest delete — refused with open reservation, hard delete without history, anonymise with history; managers only
+2026-12-12T22:21:47.8472688Z     ok 16 - P1-14b: guest delete — refused with open reservation, hard delete without history, anonymise with history; managers only
+2026-12-12T22:21:47.8473405Z       ---
+2026-12-12T22:21:47.8473663Z       duration_ms: 470.002437
+2026-12-12T22:21:47.8474030Z       type: 'test'
+2026-12-12T22:21:47.8474278Z       ...
+2026-12-12T22:21:47.9086792Z     # Subtest: P1-14c: guest photo — sniffed upload, shown as the occasion portrait, readable only in scope, purged at checkout (AUD-031)
+2026-12-12T22:21:47.9092280Z     ok 17 - P1-14c: guest photo — sniffed upload, shown as the occasion portrait, readable only in scope, purged at checkout (AUD-031)
+2026-12-12T22:21:47.9092791Z       ---
+2026-12-12T22:21:47.9092968Z       duration_ms: 61.650321
+2026-12-12T22:21:47.9093170Z       type: 'test'
+2026-12-12T22:21:47.9093341Z       ...
+2026-12-12T22:21:47.9489283Z     # Subtest: P1-14d: occasions are persisted in special_occasions, need a resident guest, use property time and are scrubbed at checkout (AUD-016/036)
+2026-12-12T22:21:47.9490728Z     ok 18 - P1-14d: occasions are persisted in special_occasions, need a resident guest, use property time and are scrubbed at checkout (AUD-016/036)
+2026-12-12T22:21:47.9493830Z       ---
+2026-12-12T22:21:47.9494498Z       duration_ms: 40.290001
+2026-12-12T22:21:47.9494882Z       type: 'test'
+2026-12-12T22:21:47.9495135Z       ...
+2026-12-12T22:21:48.3307938Z     # Subtest: P1-14e: display schedules — CRUD, scope, validation, resolver priority and guest-mode guard (REQ-028)
+2026-12-12T22:21:48.3309140Z     ok 19 - P1-14e: display schedules — CRUD, scope, validation, resolver priority and guest-mode guard (REQ-028)
+2026-12-12T22:21:48.3309791Z       ---
+2026-12-12T22:21:48.3310034Z       duration_ms: 381.637671
+2026-12-12T22:21:48.3310329Z       type: 'test'
+2026-12-12T22:21:48.3310568Z       ...
+2026-12-12T22:21:48.3710217Z     # Subtest: P1-14f: room delete — refused with a resident guest or open reservation; otherwise removes room, devices and media
+2026-12-12T22:21:48.3711507Z     ok 20 - P1-14f: room delete — refused with a resident guest or open reservation; otherwise removes room, devices and media
+2026-12-12T22:21:48.3712237Z       ---
+2026-12-12T22:21:48.3712569Z       duration_ms: 34.455542
+2026-12-12T22:21:48.3712902Z       type: 'test'
+2026-12-12T22:21:48.3713153Z       ...
+2026-12-12T22:21:48.3713367Z     1..20
+2026-12-12T22:21:48.3713654Z ok 3 - P1 lifecycle correctness
+2026-12-12T22:21:48.3713956Z   ---
+2026-12-12T22:21:48.3714190Z   duration_ms: 6586.418165
+2026-12-12T22:21:48.3714466Z   type: 'suite'
+2026-12-12T22:21:48.3714715Z   ...
+2026-12-12T22:21:48.3941808Z # (node:2319) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:48.3942436Z # (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:48.3943494Z # Subtest: P2 robustness & integrity
+2026-12-12T22:21:48.3944062Z     # Subtest: P2-15a: a JPEG with EXIF/GPS is stored re-encoded without metadata; oversized images are scaled down
+2026-12-12T22:21:48.3945129Z     ok 1 - P2-15a: a JPEG with EXIF/GPS is stored re-encoded without metadata; oversized images are scaled down
+2026-12-12T22:21:48.3945773Z       ---
+2026-12-12T22:21:48.3946037Z       duration_ms: 287.256705
+2026-12-12T22:21:48.3946380Z       type: 'test'
+2026-12-12T22:21:48.3946643Z       ...
+2026-12-12T22:21:48.3947233Z     # Subtest: P2-15b: a PNG/HTML polyglot keeps only pixels; corrupt or non-image content is rejected
+2026-12-12T22:21:48.3948139Z     ok 2 - P2-15b: a PNG/HTML polyglot keeps only pixels; corrupt or non-image content is rejected
+2026-12-12T22:21:48.3949211Z       ---
+2026-12-12T22:21:48.3949472Z       duration_ms: 23.094686
+2026-12-12T22:21:48.3949771Z       type: 'test'
+2026-12-12T22:21:48.3950017Z       ...
+2026-12-12T22:21:48.3950661Z     # Subtest: P2-16a: heartbeats keep a device online; missed heartbeats mark it offline; a new beat brings it back
+2026-12-12T22:21:48.3951905Z     ok 3 - P2-16a: heartbeats keep a device online; missed heartbeats mark it offline; a new beat brings it back
+2026-12-12T22:21:48.3952529Z       ---
+2026-12-12T22:21:48.3952779Z       duration_ms: 15.417038
+2026-12-12T22:21:48.3953076Z       type: 'test'
+2026-12-12T22:21:48.3953331Z       ...
+2026-12-12T22:21:48.3953893Z     # Subtest: P2-16b: an open TV stream counts as a heartbeat; revoked or foreign tokens cannot beat
+2026-12-12T22:21:48.3954737Z     ok 4 - P2-16b: an open TV stream counts as a heartbeat; revoked or foreign tokens cannot beat
+2026-12-12T22:21:48.3955277Z       ---
+2026-12-12T22:21:48.3955532Z       duration_ms: 547.678904
+2026-12-12T22:21:48.3955845Z       type: 'test'
+2026-12-12T22:21:48.3956086Z       ...
+2026-12-12T22:21:48.3956529Z     # Subtest: P2-17: default backgrounds are bundled locally, not hot-linked
+2026-12-12T22:21:48.3957191Z     ok 5 - P2-17: default backgrounds are bundled locally, not hot-linked
+2026-12-12T22:21:48.3957641Z       ---
+2026-12-12T22:21:48.3957886Z       duration_ms: 1.415487
+2026-12-12T22:21:48.3958183Z       type: 'test'
+2026-12-12T22:21:48.3958430Z       ...
+2026-12-12T22:21:48.3958989Z     # Subtest: P2-18a: TV, guest and media endpoints refuse tokens in query strings and accept headers
+2026-12-12T22:21:48.3960114Z     ok 6 - P2-18a: TV, guest and media endpoints refuse tokens in query strings and accept headers
+2026-12-12T22:21:48.3960707Z       ---
+2026-12-12T22:21:48.3960964Z       duration_ms: 59.370188
+2026-12-12T22:21:48.3961439Z       type: 'test'
+2026-12-12T22:21:48.3961682Z       ...
+2026-12-12T22:21:48.3962728Z     # Subtest: P2-18b: private media via signed URLs — scoped to one asset, expiring, tamper-proof; admins get them per asset
+2026-12-12T22:21:48.3963926Z     ok 7 - P2-18b: private media via signed URLs — scoped to one asset, expiring, tamper-proof; admins get them per asset
+2026-12-12T22:21:48.3964584Z       ---
+2026-12-12T22:21:48.3964825Z       duration_ms: 23.052108
+2026-12-12T22:21:48.3965113Z       type: 'test'
+2026-12-12T22:21:48.3965341Z       ...
+2026-12-12T22:21:48.3965931Z     # Subtest: P2-18c: streams open only with a single-use, room-bound ticket; admin stream likewise
+2026-12-12T22:21:48.3966803Z     ok 8 - P2-18c: streams open only with a single-use, room-bound ticket; admin stream likewise
+2026-12-12T22:21:48.3967328Z       ---
+2026-12-12T22:21:48.3967585Z       duration_ms: 26.45932
+2026-12-12T22:21:48.3967873Z       type: 'test'
+2026-12-12T22:21:48.3968121Z       ...
+2026-12-12T22:21:48.3968949Z     # Subtest: P2-18d: the TV offline cache expires — guest data after 24 h or at the checkout deadline, everything after 7 days
+2026-12-12T22:21:48.3970154Z     ok 9 - P2-18d: the TV offline cache expires — guest data after 24 h or at the checkout deadline, everything after 7 days
+2026-12-12T22:21:48.3970793Z       ---
+2026-12-12T22:21:48.3971048Z       duration_ms: 0.657754
+2026-12-12T22:21:48.3972148Z       type: 'test'
+2026-12-12T22:21:48.3972405Z       ...
+2026-12-12T22:21:48.3973060Z     # Subtest: P2-19a: properties and rooms have no JSON blob; settings round-trip through columns and child tables
+2026-12-12T22:21:48.3974058Z     ok 10 - P2-19a: properties and rooms have no JSON blob; settings round-trip through columns and child tables
+2026-12-12T22:21:48.3974665Z       ---
+2026-12-12T22:21:48.3974919Z       duration_ms: 12.469842
+2026-12-12T22:21:48.3975230Z       type: 'test'
+2026-12-12T22:21:48.3975474Z       ...
+2026-12-12T22:21:48.3976058Z     # Subtest: P2-19b: the live stay is derived from the one checked-in reservation (enforced by the schema)
+2026-12-12T22:21:48.3976957Z     ok 11 - P2-19b: the live stay is derived from the one checked-in reservation (enforced by the schema)
+2026-12-12T22:21:48.3977757Z       ---
+2026-12-12T22:21:48.3978009Z       duration_ms: 54.080361
+2026-12-12T22:21:48.3978304Z       type: 'test'
+2026-12-12T22:21:48.3978556Z       ...
+2026-12-12T22:21:48.3979224Z     # Subtest: P2-19c: migration 004 moves a legacy blob database (settings, lists, a stay without reservation, an occasion) into tables
+2026-12-12T22:21:48.3980366Z     ok 12 - P2-19c: migration 004 moves a legacy blob database (settings, lists, a stay without reservation, an occasion) into tables
+2026-12-12T22:21:48.3981029Z       ---
+2026-12-12T22:21:48.3981439Z       duration_ms: 141.842743
+2026-12-12T22:21:48.3981730Z       type: 'test'
+2026-12-12T22:21:48.3981966Z       ...
+2026-12-12T22:21:48.3982183Z     1..12
+2026-12-12T22:21:48.3982473Z ok 4 - P2 robustness & integrity
+2026-12-12T22:21:48.3982778Z   ---
+2026-12-12T22:21:48.3983029Z   duration_ms: 1745.374983
+2026-12-12T22:21:48.3983308Z   type: 'suite'
+2026-12-12T22:21:48.3983543Z   ...
+2026-12-12T22:21:48.3984132Z # (node:2338) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:48.3984918Z # (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:48.3985427Z # Subtest: P3 hardening
+2026-12-12T22:21:48.3986002Z     # Subtest: P3-JWT-a: a removed staff member is refused immediately, not when the token expires
+2026-12-12T22:21:48.3986835Z     ok 1 - P3-JWT-a: a removed staff member is refused immediately, not when the token expires
+2026-12-12T22:21:48.3987372Z       ---
+2026-12-12T22:21:48.3987643Z       duration_ms: 106.419112
+2026-12-12T22:21:48.3987967Z       type: 'test'
+2026-12-12T22:21:48.3988208Z       ...
+2026-12-12T22:21:48.3988824Z     # Subtest: P3-JWT-b: a deactivated account is refused immediately
+2026-12-12T22:21:48.3989403Z     ok 2 - P3-JWT-b: a deactivated account is refused immediately
+2026-12-12T22:21:48.3989807Z       ---
+2026-12-12T22:21:48.3990047Z       duration_ms: 86.546214
+2026-12-12T22:21:48.3990351Z       type: 'test'
+2026-12-12T22:21:48.3990595Z       ...
+2026-12-12T22:21:48.3991039Z     # Subtest: P3-JWT-c: role and property changes apply on the next request
+2026-12-12T22:21:48.3991877Z     ok 3 - P3-JWT-c: role and property changes apply on the next request
+2026-12-12T22:21:48.3992317Z       ---
+2026-12-12T22:21:48.3992563Z       duration_ms: 177.829096
+2026-12-12T22:21:48.3992863Z       type: 'test'
+2026-12-12T22:21:48.3993111Z       ...
+2026-12-12T22:21:48.3993568Z     # Subtest: P3-TZ: date defaults are the property calendar date, not the UTC date
+2026-12-12T22:21:48.4011900Z     ok 4 - P3-TZ: date defaults are the property calendar date, not the UTC date
+2026-12-12T22:21:48.4017476Z       ---
+2026-12-12T22:21:48.4017903Z       duration_ms: 11.009739
+2026-12-12T22:21:48.4023007Z       type: 'test'
+2026-12-12T22:21:48.4023451Z       ...
+2026-12-12T22:21:48.4023828Z     1..4
+2026-12-12T22:21:48.4024227Z ok 5 - P3 hardening
+2026-12-12T22:21:48.4024629Z   ---
+2026-12-12T22:21:48.4025055Z   duration_ms: 623.684183
+2026-12-12T22:21:48.4025518Z   type: 'suite'
+2026-12-12T22:21:48.4025906Z   ...
+2026-12-12T22:21:48.4026738Z # (node:2363) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:48.4027764Z # (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:48.4028928Z # Subtest: Phase 1 Remediation — Database, Security, Reservations & Device Revocation
+2026-12-12T22:21:48.4029930Z     # Subtest: REQ-032 & REQ-040: applies 19-table migration with zero video fixtures in clean DB
+2026-12-12T22:21:48.4030874Z     ok 1 - REQ-032 & REQ-040: applies 19-table migration with zero video fixtures in clean DB
+2026-12-12T22:21:48.4032108Z       ---
+2026-12-12T22:21:48.4032464Z       duration_ms: 0.950578
+2026-12-12T22:21:48.4032917Z       type: 'test'
+2026-12-12T22:21:48.4033407Z       ...
+2026-12-12T22:21:48.4034038Z     # Subtest: REQ-022 & REQ-033: authenticates bootstrap super admin and rejects invalid/tampered tokens
+2026-12-12T22:21:48.4035363Z     ok 2 - REQ-022 & REQ-033: authenticates bootstrap super admin and rejects invalid/tampered tokens
+2026-12-12T22:21:48.4054918Z       ---
+2026-12-12T22:21:48.4055128Z       duration_ms: 106.16074
+2026-12-12T22:21:48.4055345Z       type: 'test'
+2026-12-12T22:21:48.4055523Z       ...
+2026-12-12T22:21:48.4055916Z     # Subtest: REQ-031 & REQ-033: enforces strict cross-property isolation for users, audit logs & requests
+2026-12-12T22:21:48.4056490Z     ok 3 - REQ-031 & REQ-033: enforces strict cross-property isolation for users, audit logs & requests
+2026-12-12T22:21:48.4056849Z       ---
+2026-12-12T22:21:48.4057019Z       duration_ms: 105.775329
+2026-12-12T22:21:48.4057218Z       type: 'test'
+2026-12-12T22:21:48.4057390Z       ...
+2026-12-12T22:21:48.4057804Z     # Subtest: REQ-016, REQ-017 & REQ-020: enforces reservation conflict prevention, rotating guest token & checkout PII purge
+2026-12-12T22:21:48.4058455Z     ok 4 - REQ-016, REQ-017 & REQ-020: enforces reservation conflict prevention, rotating guest token & checkout PII purge
+2026-12-12T22:21:48.4058880Z       ---
+2026-12-12T22:21:48.4059072Z       duration_ms: 35.359855
+2026-12-12T22:21:48.4059266Z       type: 'test'
+2026-12-12T22:21:48.4059429Z       ...
+2026-12-12T22:21:48.4059862Z     # Subtest: REQ-014 & REQ-019: deterministic screen priority (maintenance > override > checkout > occasion > welcome > vacant)
+2026-12-12T22:21:48.4060539Z     ok 5 - REQ-014 & REQ-019: deterministic screen priority (maintenance > override > checkout > occasion > welcome > vacant)
+2026-12-12T22:21:48.4060933Z       ---
+2026-12-12T22:21:48.4061336Z       duration_ms: 23.407164
+2026-12-12T22:21:48.4061534Z       type: 'test'
+2026-12-12T22:21:48.4061699Z       ...
+2026-12-12T22:21:48.4062204Z     # Subtest: REQ-030 & REQ-034: device pairing session registration & immediate revocation
+2026-12-12T22:21:48.4062704Z     ok 6 - REQ-030 & REQ-034: device pairing session registration & immediate revocation
+2026-12-12T22:21:48.4063015Z       ---
+2026-12-12T22:21:48.4063181Z       duration_ms: 4.735815
+2026-12-12T22:21:48.4063379Z       type: 'test'
+2026-12-12T22:21:48.4063541Z       ...
+2026-12-12T22:21:48.4063859Z     # Subtest: REQ-007 & REQ-038: encodes valid Wi-Fi QR payloads and parses iCal/PMS check-ins
+2026-12-12T22:21:48.4064343Z     ok 7 - REQ-007 & REQ-038: encodes valid Wi-Fi QR payloads and parses iCal/PMS check-ins
+2026-12-12T22:21:48.4064654Z       ---
+2026-12-12T22:21:48.4064815Z       duration_ms: 8.953158
+2026-12-12T22:21:48.4065012Z       type: 'test'
+2026-12-12T22:21:48.4065184Z       ...
+2026-12-12T22:21:48.4065336Z     1..7
+2026-12-12T22:21:48.4065769Z ok 6 - Phase 1 Remediation — Database, Security, Reservations & Device Revocation
+2026-12-12T22:21:48.4066097Z   ---
+2026-12-12T22:21:48.4066261Z   duration_ms: 348.371046
+2026-12-12T22:21:48.4066455Z   type: 'suite'
+2026-12-12T22:21:48.4066609Z   ...
+2026-12-12T22:21:48.4067027Z # (node:2381) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:48.4067531Z # (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:48.4068090Z # Subtest: Phase 2 & 3 — Lifecycle Replacement, Restart Recovery, Maintenance & Android TV
+2026-12-12T22:21:48.4068599Z     # Subtest: REQ-016 & REQ-020: new guest assignment never displays previous guest name or token
+2026-12-12T22:21:48.4069091Z     ok 1 - REQ-016 & REQ-020: new guest assignment never displays previous guest name or token
+2026-12-12T22:21:48.4069418Z       ---
+2026-12-12T22:21:48.4069582Z       duration_ms: 23.718219
+2026-12-12T22:21:48.4069772Z       type: 'test'
+2026-12-12T22:21:48.4069929Z       ...
+2026-12-12T22:21:48.4070262Z     # Subtest: REQ-014 & REQ-023: toggles room maintenance mode and restores active stay cleanly
+2026-12-12T22:21:48.4070740Z     ok 2 - REQ-014 & REQ-023: toggles room maintenance mode and restores active stay cleanly
+2026-12-12T22:21:48.4071052Z       ---
+2026-12-12T22:21:48.4071303Z       duration_ms: 21.338379
+2026-12-12T22:21:48.4071486Z       type: 'test'
+2026-12-12T22:21:48.4071788Z       ...
+2026-12-12T22:21:48.4072115Z     # Subtest: REQ-032: persists properties, guests & reservations cleanly across full DB restart
+2026-12-12T22:21:48.4072618Z     ok 3 - REQ-032: persists properties, guests & reservations cleanly across full DB restart
+2026-12-12T22:21:48.4072942Z       ---
+2026-12-12T22:21:48.4073101Z       duration_ms: 15.500692
+2026-12-12T22:21:48.4073293Z       type: 'test'
+2026-12-12T22:21:48.4073465Z       ...
+2026-12-12T22:21:48.4073818Z     # Subtest: REQ-009 (Offline Fallback): weather never fabricates data when the provider is unreachable
+2026-12-12T22:21:48.4074367Z     ok 4 - REQ-009 (Offline Fallback): weather never fabricates data when the provider is unreachable
+2026-12-12T22:21:48.4074709Z       ---
+2026-12-12T22:21:48.4074866Z       duration_ms: 0.671905
+2026-12-12T22:21:48.4075052Z       type: 'test'
+2026-12-12T22:21:48.4075214Z       ...
+2026-12-12T22:21:48.4075600Z     # Subtest: DEF-007 / REQ-030 / AUD-041: Android kiosk wiring (static check; behaviour is unit-tested in Kotlin)
+2026-12-12T22:21:48.4076170Z     ok 5 - DEF-007 / REQ-030 / AUD-041: Android kiosk wiring (static check; behaviour is unit-tested in Kotlin)
+2026-12-12T22:21:48.4076516Z       ---
+2026-12-12T22:21:48.4076672Z       duration_ms: 0.423848
+2026-12-12T22:21:48.4076862Z       type: 'test'
+2026-12-12T22:21:48.4077023Z       ...
+2026-12-12T22:21:48.4077169Z     1..5
+2026-12-12T22:21:48.4077572Z ok 7 - Phase 2 & 3 — Lifecycle Replacement, Restart Recovery, Maintenance & Android TV
+2026-12-12T22:21:48.4077888Z   ---
+2026-12-12T22:21:48.4078057Z   duration_ms: 132.510057
+2026-12-12T22:21:48.4078255Z   type: 'suite'
+2026-12-12T22:21:48.4078416Z   ...
+2026-12-12T22:21:48.4078909Z # (node:2399) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:48.4079406Z # (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:48.4079912Z # Subtest: Phase 4 & 5 — Scheduled Occasions, Display Templates & Screen Overrides
+2026-12-12T22:21:48.4080421Z     # Subtest: REQ-018: activates special occasion strictly within configured start_at / end_at window
+2026-12-12T22:21:48.4080949Z     ok 1 - REQ-018: activates special occasion strictly within configured start_at / end_at window
+2026-12-12T22:21:48.4081391Z       ---
+2026-12-12T22:21:48.4081555Z       duration_ms: 73.432309
+2026-12-12T22:21:48.4081744Z       type: 'test'
+2026-12-12T22:21:48.4081903Z       ...
+2026-12-12T22:21:48.4082232Z     # Subtest: REQ-028: enforces time-limited screen_overrides priority and automatic expiry
+2026-12-12T22:21:48.4082717Z     ok 2 - REQ-028: enforces time-limited screen_overrides priority and automatic expiry
+2026-12-12T22:21:48.4083038Z       ---
+2026-12-12T22:21:48.4083200Z       duration_ms: 9.382428
+2026-12-12T22:21:48.4083387Z       type: 'test'
+2026-12-12T22:21:48.4083542Z       ...
+2026-12-12T22:21:48.4083810Z     # Subtest: REQ-027: creates, lists & deletes reusable Display Templates
+2026-12-12T22:21:48.4084197Z     ok 3 - REQ-027: creates, lists & deletes reusable Display Templates
+2026-12-12T22:21:48.4084468Z       ---
+2026-12-12T22:21:48.4084624Z       duration_ms: 3.064179
+2026-12-12T22:21:48.4084805Z       type: 'test'
+2026-12-12T22:21:48.4084962Z       ...
+2026-12-12T22:21:48.4085117Z     1..3
+2026-12-12T22:21:48.4085475Z ok 8 - Phase 4 & 5 — Scheduled Occasions, Display Templates & Screen Overrides
+2026-12-12T22:21:48.4085776Z   ---
+2026-12-12T22:21:48.4085938Z   duration_ms: 155.310477
+2026-12-12T22:21:48.4086118Z   type: 'suite'
+2026-12-12T22:21:48.4086275Z   ...
+2026-12-12T22:21:49.8948003Z # (node:2407) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:49.8949086Z # (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:49.8949794Z # Subtest: REQ-023 property lifecycle and AUD-037 guide guard
+2026-12-12T22:21:49.8950438Z     # Subtest: R23-a: migration 005 adds archived_at/archived_by to properties
+2026-12-12T22:21:49.8951318Z     ok 1 - R23-a: migration 005 adds archived_at/archived_by to properties
+2026-12-12T22:21:49.8952702Z       ---
+2026-12-12T22:21:49.8961938Z       duration_ms: 0.938801
+2026-12-12T22:21:49.8962268Z       type: 'test'
+2026-12-12T22:21:49.8962508Z       ...
+2026-12-12T22:21:49.8962939Z     # Subtest: R23-b: archive is super-admin only and refused while a guest is resident or a reservation is open
+2026-12-12T22:21:49.8963881Z     ok 2 - R23-b: archive is super-admin only and refused while a guest is resident or a reservation is open
+2026-12-12T22:21:49.8964397Z       ---
+2026-12-12T22:21:49.8964701Z       duration_ms: 310.909253
+2026-12-12T22:21:49.8965094Z       type: 'test'
+2026-12-12T22:21:49.8965369Z       ...
+2026-12-12T22:21:49.8966095Z     # Subtest: R23-c: archiving unpairs every TV (token 401, live stream revoked) and makes the property read-only
+2026-12-12T22:21:49.8967060Z     ok 3 - R23-c: archiving unpairs every TV (token 401, live stream revoked) and makes the property read-only
+2026-12-12T22:21:49.8967472Z       ---
+2026-12-12T22:21:49.8967657Z       duration_ms: 656.248728
+2026-12-12T22:21:49.8967878Z       type: 'test'
+2026-12-12T22:21:49.8968042Z       ...
+2026-12-12T22:21:49.8968382Z     # Subtest: R23-d: restore re-opens the property for writes; old TV tokens stay revoked
+2026-12-12T22:21:49.8968910Z     ok 4 - R23-d: restore re-opens the property for writes; old TV tokens stay revoked
+2026-12-12T22:21:49.8969239Z       ---
+2026-12-12T22:21:49.8969414Z       duration_ms: 99.386365
+2026-12-12T22:21:49.8969613Z       type: 'test'
+2026-12-12T22:21:49.8969796Z       ...
+2026-12-12T22:21:49.8970485Z     # Subtest: R23-e: permanent delete needs archive + typed name, removes all property data and files, deactivates its staff
+2026-12-12T22:21:49.8971379Z     ok 5 - R23-e: permanent delete needs archive + typed name, removes all property data and files, deactivates its staff
+2026-12-12T22:21:49.8971826Z       ---
+2026-12-12T22:21:49.8972003Z       duration_ms: 150.69466
+2026-12-12T22:21:49.8972196Z       type: 'test'
+2026-12-12T22:21:49.8972363Z       ...
+2026-12-12T22:21:49.8972699Z     # Subtest: AUD-037 guard: no client code opens a browser window or tab (kiosk must stay in place)
+2026-12-12T22:21:49.8973287Z     ok 6 - AUD-037 guard: no client code opens a browser window or tab (kiosk must stay in place)
+2026-12-12T22:21:49.8973617Z       ---
+2026-12-12T22:21:49.8973809Z       duration_ms: 1.792154
+2026-12-12T22:21:49.8974080Z       type: 'test'
+2026-12-12T22:21:49.8974303Z       ...
+2026-12-12T22:21:49.8974489Z     1..6
+2026-12-12T22:21:49.8974820Z ok 9 - REQ-023 property lifecycle and AUD-037 guide guard
+2026-12-12T22:21:49.8975151Z   ---
+2026-12-12T22:21:49.8975362Z   duration_ms: 1450.107016
+2026-12-12T22:21:49.8975622Z   type: 'suite'
+2026-12-12T22:21:49.8975824Z   ...
+2026-12-12T22:21:49.9139565Z # (node:2435) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:49.9140484Z # (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:49.9144263Z # Subtest: Verification pass: REQ-002 / REQ-022 / REQ-031 and unscoped staff
+2026-12-12T22:21:49.9145327Z     # Subtest: ISO-UNSCOPED-a: managers/receptionists cannot be created without an existing property; roles are validated
+2026-12-12T22:21:49.9146465Z     ok 1 - ISO-UNSCOPED-a: managers/receptionists cannot be created without an existing property; roles are validated
+2026-12-12T22:21:49.9147206Z       ---
+2026-12-12T22:21:49.9147474Z       duration_ms: 81.714737
+2026-12-12T22:21:49.9147788Z       type: 'test'
+2026-12-12T22:21:49.9148040Z       ...
+2026-12-12T22:21:49.9148721Z     # Subtest: ISO-UNSCOPED-b: an existing unscoped receptionist sees and changes nothing; migration 006 deactivates it
+2026-12-12T22:21:49.9149836Z     ok 2 - ISO-UNSCOPED-b: an existing unscoped receptionist sees and changes nothing; migration 006 deactivates it
+2026-12-12T22:21:49.9150487Z       ---
+2026-12-12T22:21:49.9150743Z       duration_ms: 85.030239
+2026-12-12T22:21:49.9151040Z       type: 'test'
+2026-12-12T22:21:49.9151905Z       ...
+2026-12-12T22:21:49.9152511Z     # Subtest: REQ-002: an uploaded logo is re-encoded, applied to the property and served publicly to the TV
+2026-12-12T22:21:49.9153475Z     ok 3 - REQ-002: an uploaded logo is re-encoded, applied to the property and served publicly to the TV
+2026-12-12T22:21:49.9154033Z       ---
+2026-12-12T22:21:49.9154288Z       duration_ms: 740.753969
+2026-12-12T22:21:49.9154589Z       type: 'test'
+2026-12-12T22:21:49.9154831Z       ...
+2026-12-12T22:21:49.9155634Z     # Subtest: REQ-022: permissions per role — super admin, manager, receptionist
+2026-12-12T22:21:49.9156444Z     ok 4 - REQ-022: permissions per role — super admin, manager, receptionist
+2026-12-12T22:21:49.9156937Z       ---
+2026-12-12T22:21:49.9157190Z       duration_ms: 186.399586
+2026-12-12T22:21:49.9157481Z       type: 'test'
+2026-12-12T22:21:49.9157711Z       ...
+2026-12-12T22:21:49.9158208Z     # Subtest: REQ-031: actions are audited with actor and property; the audit API is tenant-scoped
+2026-12-12T22:21:49.9159004Z     ok 5 - REQ-031: actions are audited with actor and property; the audit API is tenant-scoped
+2026-12-12T22:21:49.9159494Z       ---
+2026-12-12T22:21:49.9159726Z       duration_ms: 289.11648
+2026-12-12T22:21:49.9160011Z       type: 'test'
+2026-12-12T22:21:49.9160244Z       ...
+2026-12-12T22:21:49.9160437Z     1..5
+2026-12-12T22:21:49.9160861Z ok 10 - Verification pass: REQ-002 / REQ-022 / REQ-031 and unscoped staff
+2026-12-12T22:21:49.9161476Z   ---
+2026-12-12T22:21:49.9161725Z   duration_ms: 1914.477287
+2026-12-12T22:21:49.9162018Z   type: 'suite'
+2026-12-12T22:21:49.9162272Z   ...
+2026-12-12T22:21:49.9162489Z 1..10
+2026-12-12T22:21:49.9162710Z # tests 76
+2026-12-12T22:21:49.9163192Z # suites 10
+2026-12-12T22:21:49.9163415Z # pass 76
+2026-12-12T22:21:49.9163663Z # fail 0
+2026-12-12T22:21:49.9163875Z # cancelled 0
+2026-12-12T22:21:49.9164125Z # skipped 0
+2026-12-12T22:21:49.9164341Z # todo 0
+2026-12-12T22:21:49.9164599Z # duration_ms 8889.912504
+2026-12-12T22:21:49.9320719Z ##[group]Run npm run test:audit
+2026-12-12T22:21:49.9320967Z [36;1mnpm run test:audit[0m
+2026-12-12T22:21:49.9358203Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:21:49.9358417Z ##[endgroup]
+2026-12-12T22:21:50.0140626Z 
+2026-12-12T22:21:50.0141078Z > smart-hotel-tv@1.0.0 test:audit
+2026-12-12T22:21:50.0141666Z > tsx --test --test-reporter=spec tests/audit/*.test.ts
+2026-12-12T22:21:50.6850863Z 
+2026-12-12T22:21:50.6851654Z (node:2496) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:50.6872263Z (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:51.2299782Z ▶ Independent audit — HTTP integration
+2026-12-12T22:21:51.2300450Z   ✔ AUTH-1: valid admin login 200, wrong password 401, unauthenticated admin route 401 (43.808325ms)
+2026-12-12T22:21:51.2323626Z   ✔ AUTH-2: receptionist forbidden from manager-only routes (403) (3.081445ms)
+2026-12-12T22:21:51.2364592Z   ✔ ISO-1: property A manager cannot see property B in /api/state, guests, reservations (3.650478ms)
+2026-12-12T22:21:51.2494887Z   ✔ RES-1: overlapping reservation on the same room returns 409 (13.409043ms)
+2026-12-12T22:21:51.2593586Z   ✔ AUD-001: cross-property check-in must be rejected WITHOUT mutating the other tenant (8.187138ms)
+2026-12-12T22:21:51.2626126Z   ✔ AUD-002: manager of property A must not delete property B display templates (4.746702ms)
+2026-12-12T22:21:51.2796589Z   ✔ AUD-003: tenant manager must not be able to drive another tenant's rooms via the PMS webhook (16.716914ms)
+2026-12-12T22:21:51.6301076Z   ✔ AUD-004: unauthenticated GET /api/tv/:roomId must not expose guest PII or the guest token (shipped config) (350.187532ms)
+2026-12-12T22:21:51.6512606Z   ✔ AUD-005: device revocation must stop the room display from receiving data (shipped config) (20.883761ms)
+2026-12-12T22:21:51.6717260Z   ✔ AUD-006: checking in a second reservation into an occupied room must be rejected (8.902908ms)
+2026-12-12T22:21:51.6955974Z   ✔ AUD-007: a checked-out reservation must not be checkable-in again (35.071268ms)
+2026-12-12T22:21:51.7251763Z   ✔ AUD-008: editing a checked-in stay (Room editor) must keep the reservation link so checkout closes it (28.40322ms)
+2026-12-12T22:21:51.7558715Z   ✔ AUD-009: extending a stay must update the reservation so the extended nights cannot be double-booked (32.02806ms)
+2026-12-12T22:21:51.7606495Z   ✔ AUD-010: reservation must reject a guest belonging to a different property (5.199822ms)
+2026-12-12T22:21:51.7664167Z   ✔ AUD-011: reservation dates must be validated as real ISO dates (4.261443ms)
+2026-12-12T22:21:51.8224025Z   ✔ AUD-012: iCal turnover must never show the previous guest's name or occasion to the next guest (56.828407ms)
+2026-12-12T22:21:51.8804381Z   ✔ AUD-013: PMS check-in of a new guest must not inherit the previous guest's occasion/welcome note (57.551293ms)
+2026-12-12T22:21:52.0249240Z   ✔ AUD-014: weather fallback must not be presented as live MET Norway data (144.947126ms)
+2026-12-12T22:21:52.0384382Z   ✔ AUD-015: documented reservation checkout / edit / cancel and guest edit endpoints must exist (13.606106ms)
+2026-12-12T22:21:52.0386020Z   ✔ AUD-016: scheduled occasions / display schedules must be persisted in their relational tables (0.176452ms)
+2026-12-12T22:21:52.0412276Z   ✔ AUD-017: duplicate room numbers within one property must be rejected (2.111608ms)
+2026-12-12T22:21:52.0480084Z   ✔ AUD-018: receptionist must not upload private media tagged to another property's room (7.484657ms)
+2026-12-12T22:21:52.0566619Z   ✔ AUD-019: upload must reject non-image content even with an image MIME header (3.049437ms)
+2026-12-12T22:21:52.0568131Z ✔ Independent audit — HTTP integration (1443.377971ms)
+2026-12-12T22:21:52.9876263Z (node:2497) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:21:52.9877446Z (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:21:52.9879116Z ▶ Independent audit — lifecycle / realtime / restart / production boot
+2026-12-12T22:21:52.9880354Z   ✔ LIFE-1: full lifecycle via HTTP — create → check-in → welcome payload → checkout → vacant, token revoked (870.772325ms)
+2026-12-12T22:21:52.9901077Z   ✔ SSE-1: TV stream receives a live update containing the newly checked-in guest (33.31783ms)
+2026-12-12T22:21:52.9916574Z   ✔ AUD-020: QR payload escaping follows the WIFI: URI scheme AND security type is configurable (0.377149ms)
+2026-12-12T22:21:52.9918059Z   ✔ AUD-021: after the checkout DEADLINE passes, the departed guest must no longer be displayed (6.740755ms)
+2026-12-12T22:21:52.9919646Z   ✔ AUD-022: stays with a manual mode override must still be auto-purged after checkout (21.72334ms)
+2026-12-12T22:21:52.9921409Z   ✔ RESTART-1: device token and reservations survive a full process restart (DB reopen) (7.764662ms)
+2026-12-12T22:21:52.9922786Z   ✔ AUD-023: NODE_ENV=production clean boot must not create a login with a public default password (558.504585ms)
+2026-12-12T22:21:52.9924184Z   ✔ AUD-023b: production refuses a published default admin password and a placeholder JWT secret (702.299985ms)
+2026-12-12T22:21:52.9925540Z ✔ Independent audit — lifecycle / realtime / restart / production boot (2401.299155ms)
+2026-12-12T22:21:53.0208948Z ℹ tests 31
+2026-12-12T22:21:53.0209185Z ℹ suites 2
+2026-12-12T22:21:53.0209365Z ℹ pass 31
+2026-12-12T22:21:53.0209542Z ℹ fail 0
+2026-12-12T22:21:53.0209739Z ℹ cancelled 0
+2026-12-12T22:21:53.0209935Z ℹ skipped 0
+2026-12-12T22:21:53.0210105Z ℹ todo 0
+2026-12-12T22:21:53.0210316Z ℹ duration_ms 2925.971245
+2026-12-12T22:21:53.0630311Z ##[group]Run npm run build
+2026-12-12T22:21:53.0630678Z [36;1mnpm run build[0m
+2026-12-12T22:21:53.0669437Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:21:53.0669664Z ##[endgroup]
+2026-12-12T22:21:53.1476873Z 
+2026-12-12T22:21:53.1477469Z > smart-hotel-tv@1.0.0 build
+2026-12-12T22:21:53.1477815Z > vite build
+2026-12-12T22:21:53.1477935Z 
+2026-12-12T22:21:53.4026475Z [36mvite v6.4.6 [32mbuilding for production...[36m[39m
+2026-12-12T22:21:53.4527506Z transforming...
+2026-12-12T22:21:55.3306010Z [32m✓[39m 1623 modules transformed.
+2026-12-12T22:21:55.5289585Z rendering chunks...
+2026-12-12T22:21:55.5416308Z computing gzip size...
+2026-12-12T22:21:55.5543456Z [2mdist/[22m[32mindex.html                                                     [39m[1m[2m  0.54 kB[22m[1m[22m[2m │ gzip:   0.36 kB[22m
+2026-12-12T22:21:55.5544892Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-400-normal-Cg2kxhWu.woff2  [39m[1m[2m  4.10 kB[22m[1m[22m
+2026-12-12T22:21:55.5546393Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-800-normal-CxbopLd3.woff2  [39m[1m[2m  4.14 kB[22m[1m[22m
+2026-12-12T22:21:55.5547807Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-600-normal-Y4VTTRme.woff2  [39m[1m[2m  4.20 kB[22m[1m[22m
+2026-12-12T22:21:55.5549192Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-700-normal-CV6qDkkj.woff2  [39m[1m[2m  4.27 kB[22m[1m[22m
+2026-12-12T22:21:55.5550552Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-500-normal-DiU8zqi-.woff2  [39m[1m[2m  4.28 kB[22m[1m[22m
+2026-12-12T22:21:55.5552126Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-400-normal-DMkecbls.woff2              [39m[1m[2m  4.97 kB[22m[1m[22m
+2026-12-12T22:21:55.5553440Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-300-normal-Bdr24Bqb.woff2              [39m[1m[2m  5.06 kB[22m[1m[22m
+2026-12-12T22:21:55.5554720Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-600-normal-Cc8MFFhd.woff2              [39m[1m[2m  5.10 kB[22m[1m[22m
+2026-12-12T22:21:55.5556050Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-700-normal-DlLaEgI2.woff2              [39m[1m[2m  5.10 kB[22m[1m[22m
+2026-12-12T22:21:55.5557337Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-500-normal-DOriooB6.woff2              [39m[1m[2m  5.11 kB[22m[1m[22m
+2026-12-12T22:21:55.5558640Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-400-normal-DGGRlc-M.woff2               [39m[1m[2m  5.26 kB[22m[1m[22m
+2026-12-12T22:21:55.5559947Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-300-normal-l2DDyC6M.woff2               [39m[1m[2m  5.35 kB[22m[1m[22m
+2026-12-12T22:21:55.5561272Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-500-normal-C4iEst2y.woff2               [39m[1m[2m  5.43 kB[22m[1m[22m
+2026-12-12T22:21:55.5562478Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-600-normal-DRtmH8MT.woff2               [39m[1m[2m  5.43 kB[22m[1m[22m
+2026-12-12T22:21:55.5563696Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-700-normal-qfdV9bQt.woff2               [39m[1m[2m  5.44 kB[22m[1m[22m
+2026-12-12T22:21:55.5564940Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-400-normal-B8TCSmUq.woff   [39m[1m[2m  5.60 kB[22m[1m[22m
+2026-12-12T22:21:55.5566228Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-800-normal-BkoGl_sr.woff   [39m[1m[2m  5.69 kB[22m[1m[22m
+2026-12-12T22:21:55.5567524Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-600-normal-5YsyKbU1.woff   [39m[1m[2m  5.74 kB[22m[1m[22m
+2026-12-12T22:21:55.5568767Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-700-normal-BCh_uG_5.woff   [39m[1m[2m  5.78 kB[22m[1m[22m
+2026-12-12T22:21:55.5570066Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-500-normal-CvE5C8T-.woff   [39m[1m[2m  5.79 kB[22m[1m[22m
+2026-12-12T22:21:55.5606771Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-400-normal-Bbgyi5SW.woff               [39m[1m[2m  6.50 kB[22m[1m[22m
+2026-12-12T22:21:55.5608284Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-300-normal-DDGmYYdT.woff               [39m[1m[2m  6.59 kB[22m[1m[22m
+2026-12-12T22:21:55.5609629Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-500-normal-mJboJaSs.woff               [39m[1m[2m  6.60 kB[22m[1m[22m
+2026-12-12T22:21:55.5610933Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-700-normal-BZaoP0fm.woff               [39m[1m[2m  6.63 kB[22m[1m[22m
+2026-12-12T22:21:55.5612586Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-600-normal-BuLX-rYi.woff               [39m[1m[2m  6.64 kB[22m[1m[22m
+2026-12-12T22:21:55.5613895Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-400-normal-KugGGMne.woff                [39m[1m[2m  7.06 kB[22m[1m[22m
+2026-12-12T22:21:55.5615171Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-300-normal-DLbbeei1.woff                [39m[1m[2m  7.13 kB[22m[1m[22m
+2026-12-12T22:21:55.5616438Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-500-normal-2j5mBUwD.woff                [39m[1m[2m  7.19 kB[22m[1m[22m
+2026-12-12T22:21:55.5617718Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-600-normal-B8X0CLgF.woff                [39m[1m[2m  7.21 kB[22m[1m[22m
+2026-12-12T22:21:55.5619010Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-700-normal-BoQ6DsYi.woff                [39m[1m[2m  7.22 kB[22m[1m[22m
+2026-12-12T22:21:55.5620274Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-400-normal-obahsSVq.woff2                [39m[1m[2m  7.71 kB[22m[1m[22m
+2026-12-12T22:21:55.5621683Z [2mdist/[22m[2massets/[22m[32minter-greek-400-normal-B4URO6DV.woff2                   [39m[1m[2m  7.78 kB[22m[1m[22m
+2026-12-12T22:21:55.5622964Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-300-normal-BnqRxXuy.woff2                [39m[1m[2m  7.81 kB[22m[1m[22m
+2026-12-12T22:21:55.5624280Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-500-normal-BasfLYem.woff2                [39m[1m[2m  7.90 kB[22m[1m[22m
+2026-12-12T22:21:55.5625575Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-700-normal-CjBOestx.woff2                [39m[1m[2m  7.90 kB[22m[1m[22m
+2026-12-12T22:21:55.5626849Z [2mdist/[22m[2massets/[22m[32minter-greek-500-normal-BIZE56-Y.woff2                   [39m[1m[2m  7.92 kB[22m[1m[22m
+2026-12-12T22:21:55.5628104Z [2mdist/[22m[2massets/[22m[32minter-greek-700-normal-C3JjAnD8.woff2                   [39m[1m[2m  7.92 kB[22m[1m[22m
+2026-12-12T22:21:55.5629372Z [2mdist/[22m[2massets/[22m[32minter-greek-600-normal-plRanbMR.woff2                   [39m[1m[2m  7.94 kB[22m[1m[22m
+2026-12-12T22:21:55.5630642Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-600-normal-CWCymEST.woff2                [39m[1m[2m  7.97 kB[22m[1m[22m
+2026-12-12T22:21:55.5632034Z [2mdist/[22m[2massets/[22m[32minter-greek-300-normal-DmGD3g_f.woff2                   [39m[1m[2m  8.00 kB[22m[1m[22m
+2026-12-12T22:21:55.5633296Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-400-normal-HOLc17fK.woff                 [39m[1m[2m  9.78 kB[22m[1m[22m
+2026-12-12T22:21:55.5634563Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-300-normal-LR1W_oT8.woff                 [39m[1m[2m  9.82 kB[22m[1m[22m
+2026-12-12T22:21:55.5635825Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-700-normal-DrXBdSj3.woff                 [39m[1m[2m  9.91 kB[22m[1m[22m
+2026-12-12T22:21:55.5637083Z [2mdist/[22m[2massets/[22m[32minter-greek-400-normal-q2sYcFCs.woff                    [39m[1m[2m  9.92 kB[22m[1m[22m
+2026-12-12T22:21:55.5638361Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-600-normal-4D_pXhcN.woff                 [39m[1m[2m  9.94 kB[22m[1m[22m
+2026-12-12T22:21:55.5639656Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-500-normal-CxZf_p3X.woff                 [39m[1m[2m  9.94 kB[22m[1m[22m
+2026-12-12T22:21:55.5641061Z [2mdist/[22m[2massets/[22m[32minter-greek-500-normal-Xzm54t5V.woff                    [39m[1m[2m  9.98 kB[22m[1m[22m
+2026-12-12T22:21:55.5642451Z [2mdist/[22m[2massets/[22m[32minter-greek-700-normal-BUv2fZ6O.woff                    [39m[1m[2m  9.98 kB[22m[1m[22m
+2026-12-12T22:21:55.5643724Z [2mdist/[22m[2massets/[22m[32minter-greek-300-normal-BrhSP0vQ.woff                    [39m[1m[2m 10.00 kB[22m[1m[22m
+2026-12-12T22:21:55.5644966Z [2mdist/[22m[2massets/[22m[32minter-greek-600-normal-BZpKdvQh.woff                    [39m[1m[2m 10.03 kB[22m[1m[22m
+2026-12-12T22:21:55.5646433Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-400-normal-BQZuk6qB.woff2            [39m[1m[2m 10.23 kB[22m[1m[22m
+2026-12-12T22:21:55.5647762Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-300-normal-CgCALhwJ.woff2            [39m[1m[2m 10.36 kB[22m[1m[22m
+2026-12-12T22:21:55.5649069Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-500-normal-B0yAr1jD.woff2            [39m[1m[2m 10.43 kB[22m[1m[22m
+2026-12-12T22:21:55.5650387Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-600-normal-Dfes3d0z.woff2            [39m[1m[2m 10.48 kB[22m[1m[22m
+2026-12-12T22:21:55.5651818Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-700-normal-BjwYoWNd.woff2            [39m[1m[2m 10.50 kB[22m[1m[22m
+2026-12-12T22:21:55.5653150Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-400-normal-D127hM_v.woff2   [39m[1m[2m 10.59 kB[22m[1m[22m
+2026-12-12T22:21:55.5654502Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-800-normal-B6BjB2Ju.woff2   [39m[1m[2m 10.80 kB[22m[1m[22m
+2026-12-12T22:21:55.5655860Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-500-normal-9VZagAe1.woff2   [39m[1m[2m 10.86 kB[22m[1m[22m
+2026-12-12T22:21:55.5657226Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-600-normal-DQgPU_Cg.woff2   [39m[1m[2m 10.90 kB[22m[1m[22m
+2026-12-12T22:21:55.5658572Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-700-normal-BajbvANd.woff2   [39m[1m[2m 11.01 kB[22m[1m[22m
+2026-12-12T22:21:55.5659985Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-400-normal-Dhut76fR.woff2       [39m[1m[2m 11.82 kB[22m[1m[22m
+2026-12-12T22:21:55.5661791Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-800-normal-CusIZhrK.woff2       [39m[1m[2m 11.90 kB[22m[1m[22m
+2026-12-12T22:21:55.5663156Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-600-normal-DLTa1BUW.woff2       [39m[1m[2m 12.19 kB[22m[1m[22m
+2026-12-12T22:21:55.5664501Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-700-normal-CfpNZvy6.woff2       [39m[1m[2m 12.24 kB[22m[1m[22m
+2026-12-12T22:21:55.5665835Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-500-normal-Bf-nb4oT.woff2       [39m[1m[2m 12.31 kB[22m[1m[22m
+2026-12-12T22:21:55.5667152Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-400-normal-DQukG94-.woff             [39m[1m[2m 13.34 kB[22m[1m[22m
+2026-12-12T22:21:55.5668442Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-300-normal-RId2JxDB.woff             [39m[1m[2m 13.40 kB[22m[1m[22m
+2026-12-12T22:21:55.5669743Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-700-normal-LO58E6JB.woff             [39m[1m[2m 13.41 kB[22m[1m[22m
+2026-12-12T22:21:55.5671023Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-500-normal-BmqWE9Dz.woff             [39m[1m[2m 13.45 kB[22m[1m[22m
+2026-12-12T22:21:55.5672575Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-600-normal-Bcila6Z-.woff             [39m[1m[2m 13.46 kB[22m[1m[22m
+2026-12-12T22:21:55.5673911Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-400-normal-2ppkqaOR.woff    [39m[1m[2m 15.31 kB[22m[1m[22m
+2026-12-12T22:21:55.5675275Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-800-normal-BPkb-LBK.woff    [39m[1m[2m 15.41 kB[22m[1m[22m
+2026-12-12T22:21:55.5676758Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-600-normal-B0WRRYJ1.woff    [39m[1m[2m 15.61 kB[22m[1m[22m
+2026-12-12T22:21:55.5678142Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-700-normal-8-d-IyIQ.woff    [39m[1m[2m 15.62 kB[22m[1m[22m
+2026-12-12T22:21:55.5679485Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-500-normal-CqEEAICU.woff    [39m[1m[2m 15.62 kB[22m[1m[22m
+2026-12-12T22:21:55.5680840Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-400-normal-BDKaGhyp.woff        [39m[1m[2m 15.73 kB[22m[1m[22m
+2026-12-12T22:21:55.5682440Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-800-normal-BRNHt2w0.woff        [39m[1m[2m 15.78 kB[22m[1m[22m
+2026-12-12T22:21:55.5683763Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-600-normal-BR_Ojra4.woff        [39m[1m[2m 16.08 kB[22m[1m[22m
+2026-12-12T22:21:55.5685086Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-500-normal-DYtqi0QS.woff        [39m[1m[2m 16.12 kB[22m[1m[22m
+2026-12-12T22:21:55.5686423Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-700-normal-DqEcQeE5.woff        [39m[1m[2m 16.14 kB[22m[1m[22m
+2026-12-12T22:21:55.5687722Z [2mdist/[22m[2massets/[22m[32minter-latin-400-normal-C38fXH4l.woff2                   [39m[1m[2m 23.66 kB[22m[1m[22m
+2026-12-12T22:21:55.5688981Z [2mdist/[22m[2massets/[22m[32minter-latin-300-normal-BVlfKGgI.woff2                   [39m[1m[2m 23.92 kB[22m[1m[22m
+2026-12-12T22:21:55.5690224Z [2mdist/[22m[2massets/[22m[32minter-latin-500-normal-Cerq10X2.woff2                   [39m[1m[2m 24.27 kB[22m[1m[22m
+2026-12-12T22:21:55.5691600Z [2mdist/[22m[2massets/[22m[32minter-latin-700-normal-Yt3aPRUw.woff2                   [39m[1m[2m 24.36 kB[22m[1m[22m
+2026-12-12T22:21:55.5692864Z [2mdist/[22m[2massets/[22m[32minter-latin-600-normal-LgqL8muc.woff2                   [39m[1m[2m 24.45 kB[22m[1m[22m
+2026-12-12T22:21:55.5694116Z [2mdist/[22m[2massets/[22m[32minter-latin-400-normal-CyCys3Eg.woff                    [39m[1m[2m 30.70 kB[22m[1m[22m
+2026-12-12T22:21:55.5695349Z [2mdist/[22m[2massets/[22m[32minter-latin-300-normal-i8F0SvXL.woff                    [39m[1m[2m 31.01 kB[22m[1m[22m
+2026-12-12T22:21:55.5696609Z [2mdist/[22m[2massets/[22m[32minter-latin-600-normal-CiBQ2DWP.woff                    [39m[1m[2m 31.26 kB[22m[1m[22m
+2026-12-12T22:21:55.5697860Z [2mdist/[22m[2massets/[22m[32minter-latin-500-normal-BL9OpVg8.woff                    [39m[1m[2m 31.28 kB[22m[1m[22m
+2026-12-12T22:21:55.5699092Z [2mdist/[22m[2massets/[22m[32minter-latin-700-normal-BLAVimhd.woff                    [39m[1m[2m 31.32 kB[22m[1m[22m
+2026-12-12T22:21:55.5700364Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-400-normal-C1nco2VV.woff2               [39m[1m[2m 35.00 kB[22m[1m[22m
+2026-12-12T22:21:55.5701764Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-300-normal-CPgO9Ksf.woff2               [39m[1m[2m 35.88 kB[22m[1m[22m
+2026-12-12T22:21:55.5703083Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-500-normal-CV4jyFjo.woff2               [39m[1m[2m 36.02 kB[22m[1m[22m
+2026-12-12T22:21:55.5704382Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-700-normal-Ca8adRJv.woff2               [39m[1m[2m 36.24 kB[22m[1m[22m
+2026-12-12T22:21:55.5705662Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-600-normal-D2bJ5OIk.woff2               [39m[1m[2m 36.26 kB[22m[1m[22m
+2026-12-12T22:21:55.5706822Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-400-normal-77YHD8bZ.woff                [39m[1m[2m 47.56 kB[22m[1m[22m
+2026-12-12T22:21:55.5707959Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-500-normal-BxGbmqWO.woff                [39m[1m[2m 48.49 kB[22m[1m[22m
+2026-12-12T22:21:55.5709143Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-300-normal-Dp1L8vcn.woff                [39m[1m[2m 48.61 kB[22m[1m[22m
+2026-12-12T22:21:55.5710512Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-700-normal-TidjK2hL.woff                [39m[1m[2m 48.63 kB[22m[1m[22m
+2026-12-12T22:21:55.5711846Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-600-normal-CIVaiw4L.woff                [39m[1m[2m 48.67 kB[22m[1m[22m
+2026-12-12T22:21:55.5713120Z [2mdist/[22m[2massets/[22m[35mindex-Ddnus1bf.css                                      [39m[1m[2m100.23 kB[22m[1m[22m[2m │ gzip:  22.73 kB[22m
+2026-12-12T22:21:55.5714424Z [2mdist/[22m[2massets/[22m[36mindex-DLut2TMi.js                                       [39m[1m[2m481.86 kB[22m[1m[22m[2m │ gzip: 133.72 kB[22m
+2026-12-12T22:21:55.5715438Z [32m✓ built in 2.13s[39m
+2026-12-12T22:21:55.6184955Z ##[group]Run npm audit --audit-level=high
+2026-12-12T22:21:55.6185249Z [36;1mnpm audit --audit-level=high[0m
+2026-12-12T22:21:55.6237529Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:21:55.6237863Z ##[endgroup]
+2026-12-12T22:21:56.0312096Z found 0 vulnerabilities
+2026-12-12T22:21:56.0482649Z Post job cleanup.
+2026-12-12T22:21:56.1512643Z (node:2617) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-12T22:21:56.1513277Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-12T22:21:56.1699220Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/Hotel/Hotel --files-from manifest.txt --use-compress-program zstdmt
+2026-12-12T22:21:56.4105129Z (node:2617) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-12T22:21:57.4045920Z Sent 65874292 of 65874292 (100.0%), 62.8 MBs/sec
+2026-12-12T22:21:57.5884463Z Cache saved with the key: node-cache-Linux-x64-npm-5deb3a1e9e1753474d377047b0f504842dc101f8599773be77c7c4a29aad180d
+2026-12-12T22:21:57.6070878Z Post job cleanup.
+2026-12-12T22:21:57.6776408Z [command]/usr/bin/git version
+2026-12-12T22:21:57.6814735Z git version 2.56.1
+2026-12-12T22:21:57.6847173Z Temporarily overriding HOME='/home/runner/work/_temp/4565a26f-ebe7-4a62-a23a-585f0e652337' before making global git config changes
+2026-12-12T22:21:57.6848334Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-12T22:21:57.6851335Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Hotel/Hotel
+2026-12-12T22:21:57.6887220Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-12T22:21:57.6920078Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-12T22:21:57.7167526Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-12T22:21:57.7191910Z http.https://github.com/.extraheader
+2026-12-12T22:21:57.7200393Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-12T22:21:57.7237542Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-12T22:21:57.7461997Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-12T22:21:57.7514354Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-12T22:21:57.7885624Z Cleaning up orphan processes
+2026-12-12T22:21:57.8232805Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
