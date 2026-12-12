@@ -41,8 +41,8 @@ jobs:
     needs: gates
     timeout-minutes: 30
     env:
-      E2E_DIR: ${{ runner.temp }}/e2e
-      OUT: ${{ runner.temp }}/e2e/shots
+      E2E_DIR: /tmp/e2e
+      OUT: /tmp/e2e/shots
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,7 +68,7 @@ jobs:
       - name: Suites against the shared server
         env:
           BASE: http://localhost:3211
-          DB_PATH: ${{ runner.temp }}/e2e/hotel.db
+          DB_PATH: /tmp/e2e/hotel.db
         run: |
           node tests/e2e/verify-e2e.mjs
           node tests/e2e/final-e2e.mjs
@@ -86,7 +86,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: e2e-screenshots
-          path: ${{ runner.temp }}/e2e/shots
+          path: /tmp/e2e/shots
           if-no-files-found: ignore
       - if: failure()
         run: tail -n 200 "$E2E_DIR/server.log" || true
