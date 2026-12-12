@@ -57,3 +57,12 @@ All admin routes need a staff JWT and check `canAccessProperty` for the resource
 - `PUT /api/admin/properties/:id` additionally accepts `wifiSecurity` (`WPA`|`WPA3`|`WEP`|`nopass`), `wifiHidden`, `guideInactivitySeconds` (15–600), and validates `timezone` and `checkoutTime`.
 - Datetimes without an offset (`2026-12-12T18:00`) are read in the property timezone. Override `expiresAt` must be in the future.
 - TV payload: `modeTimeline: [{ at, mode }]` (next 48 h) and `effectiveWifi.{security, hidden}`.
+
+## P2 changes (2026-12-12)
+- **Credentials only in headers:** `Authorization: Bearer <admin JWT>`, `X-Device-Token`, `X-Preview-Token`, `X-Guest-Token`. Query parameters `token`, `authToken`, `preview`, `t` are ignored (401).
+- `POST /api/tv/:roomId/stream-ticket` (device/preview/admin header) → `{ ticket, expiresInSeconds: 60 }`. `GET /api/tv/:roomId/stream?ticket=` — single use, bound to the room; without one: 401 `STREAM_TICKET_REQUIRED`.
+- `POST /api/admin/stream-ticket` (Bearer) → `{ ticket }`. `GET /api/admin/stream?ticket=`.
+- `POST /api/tv/:roomId/heartbeat` (`X-Device-Token`; body `{ appVersion?, platform? }`) → device status. Sent every 60 s; an open stream also counts. Offline after 3 missed beats; admin SSE event `device_status`.
+- `GET /api/media/:id?exp=&sig=` — HMAC-signed media URL (TV payload: 12 h). Header credentials still accepted. `Referrer-Policy: no-referrer`.
+- `GET /api/admin/media/:assetId/signed-url` (Bearer, scope-checked; 404 outside the tenant) → `{ url, expiresAt }` (10 min).
+- Uploads (`/api/admin/upload`, `/api/admin/guests/:id/photo`): re-encoded; response `mimeType` may differ (GIF → PNG). Undecodable images: 400.

@@ -2,6 +2,8 @@
 
 > **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
 
+> **P2 robustness remediation — 2026-12-12.** Fixed and re-verified: AUD-019 (re-encode), AUD-030 (heartbeats/offline), AUD-032 (local backgrounds + fallback), AUD-033 (no tokens in API URLs: headers, signed media URLs, SSE tickets), AUD-034 (TV cache TTL), REQ-032 (properties/rooms normalized, `data_json` dropped). Matrix: **34/45 VERIFIED (75.6 %)**, 4 implemented-not-verified, 2 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §9 and `docs/TEST_RESULTS.md`. **Not complete.**
+
 > **P1 lifecycle remediation — 2026-12-12.** Fixed and re-verified: AUD-009, 015, 016, 017, 019, 020, 027, 031 (plus the reservation state machine, validation, inactivity setting). Matrix: **29/45 VERIFIED (64.4 %)**, 6 implemented-not-verified, 5 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §8 and `docs/TEST_RESULTS.md`. **Not complete.**
 
 > **P0 stop-ship remediation — 2026-12-12 (after the audit).** Fixed and re-verified: AUD-001, 002, 003, 004, 005, 010, 012, 013, 014, 018, 021, 022, 023, 024, 025, 028, 035. Also fixed in passing: AUD-006, 007, 008, 011, 039, and the analytics-spoofing and non-constant-time-compare parts of AUD-040. Config-only: AUD-029 (paid Render plan + disk, pending owner approval). Current matrix: **20/45 VERIFIED (44.4 %)**, 5 implemented-not-verified, 15 FAILED, 5 BLOCKED. **The application is not complete:** P1–P3 items remain (see `docs/KNOWN_ISSUES.md` and §6 of the audit report). Evidence: `docs/audit-evidence/2026-12-12-p0-fixes/`.

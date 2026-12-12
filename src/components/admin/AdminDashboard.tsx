@@ -55,6 +55,7 @@ import {
   fetchServiceRequestsApi,
   fetchUsersApi,
   getAuthToken,
+  openTicketedStream,
   getStoredUser,
   remoteReloadRoomApi,
   revokeDeviceApi,
@@ -197,23 +198,30 @@ export function AdminDashboard() {
     const timer = setInterval(load, 8000);
 
     // Real-time Admin SSE stream for instant guest request notifications
-    const token = getAuthToken();
-    const es = token ? new EventSource(`/api/admin/stream?token=${encodeURIComponent(token)}`) : null;
-    if (es) {
-      es.addEventListener('request_created', (event) => {
-        try {
-          const reqItem = JSON.parse((event as MessageEvent).data) as ServiceRequest;
-          showToast(`New Guest Request · Room ${reqItem.roomNumber}: ${reqItem.title}`);
-          load();
-        } catch {
-          // ignore
-        }
-      });
-    }
+    // One-time ticket instead of the JWT in the stream URL (AUD-033).
+    const stream = openTicketedStream({
+      ticketUrl: '/api/admin/stream-ticket',
+      ticketHeaders: (): Record<string, string> => {
+        const token = getAuthToken();
+        return token ? { Authorization: `Bearer ${token}` } : {};
+      },
+      streamUrl: (ticket) => `/api/admin/stream?ticket=${encodeURIComponent(ticket)}`,
+      setup: (es) => {
+        es.addEventListener('request_created', (event) => {
+          try {
+            const reqItem = JSON.parse((event as MessageEvent).data) as ServiceRequest;
+            showToast(`New Guest Request · Room ${reqItem.roomNumber}: ${reqItem.title}`);
+            load();
+          } catch {
+            // ignore
+          }
+        });
+      },
+    });
 
     return () => {
       clearInterval(timer);
-      es?.close();
+      stream.close();
     };
   }, [user, load, showToast]);
 
@@ -596,6 +604,10 @@ export function AdminDashboard() {
                           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
                             <Wifi className="h-3.5 w-3.5" /> Online ({r.connectedDisplays})
                           </span>
+                        ) : r.deviceInfo?.status === 'offline' ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+                            <WifiOff className="h-3.5 w-3.5" /> Offline
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-xs text-white/45">
                             <WifiOff className="h-3.5 w-3.5" /> Standby
@@ -642,13 +654,14 @@ export function AdminDashboard() {
                       <th className="px-4 py-2.5">Device</th>
                       <th className="px-4 py-2.5">Platform</th>
                       <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5">Last Heartbeat</th>
                       <th className="px-4 py-2.5 text-right">Session Security</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/8">
                     {devices.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-4 py-5 text-center text-white/45">
+                        <td colSpan={5} className="px-4 py-5 text-center text-white/45">
                           No paired device sessions yet. Use /pair to register a Smart TV or Mini PC.
                         </td>
                       </tr>
@@ -659,14 +672,22 @@ export function AdminDashboard() {
                           <td className="px-4 py-2.5 uppercase text-white/65">{dev.platform}</td>
                           <td className="px-4 py-2.5">
                             <span
+                              data-testid={`device-status-${dev.id}`}
                               className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                                 dev.status === 'revoked'
                                   ? 'bg-rose-500/20 text-rose-200'
-                                  : 'bg-emerald-500/20 text-emerald-200'
+                                  : dev.status === 'offline'
+                                    ? 'bg-amber-500/20 text-amber-200'
+                                    : dev.status === 'maintenance'
+                                      ? 'bg-sky-500/20 text-sky-200'
+                                      : 'bg-emerald-500/20 text-emerald-200'
                               }`}
                             >
                               {dev.status}
                             </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-white/55">
+                            {dev.lastHeartbeatAt ? new Date(dev.lastHeartbeatAt).toLocaleString() : 'Never'}
                           </td>
                           <td className="px-4 py-2.5 text-right">
                             {canManageProperty && dev.status !== 'revoked' ? (

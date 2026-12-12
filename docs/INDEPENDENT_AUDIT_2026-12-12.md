@@ -287,3 +287,19 @@ Plan items 9–14 were addressed. Evidence: `docs/audit-evidence/2026-12-12-p1-f
 | 14 Guests, rooms, schedules | AUD-015/016/031 | Guest edit/delete (anonymise when history exists) and photo upload/purge; room rename/delete; occasions in `special_occasions`; display schedules CRUD + resolver | P1-14a…14f; audit AUD-016 PASS; `P1-ADMIN-SCHEDULE-UI`, `P1-ADMIN-ROOM-RENAME-UI` |
 
 Fixed in passing: AUD-019 (upload magic-byte sniffing, P2). Gates: typecheck exit 0, `npm test` 44/44, `npm run test:audit` 31/31, build exit 0. Matrix after P1: **29/45 VERIFIED (64.4 %)**, 6 IMPLEMENTED — NOT VERIFIED, 5 FAILED (REQ-015 AUD-037, REQ-023 property delete/archive missing, REQ-030 AUD-030, REQ-032 JSON blobs, REQ-042 AUD-032), 5 BLOCKED. P2–P3 items and the AUD-042 retention decision remain open; **the application is not complete.**
+
+## 9. Post-audit P2 remediation (2026-12-12)
+
+Plan items 15–19 were addressed. Evidence: `docs/audit-evidence/2026-12-12-p2-fixes/`; results in `docs/TEST_RESULTS.md` (P2 section).
+
+| Plan item | Defects | Change | Re-verification |
+| :--- | :--- | :--- | :--- |
+| 15 Sniff + re-encode uploads | AUD-019 | After magic-byte sniffing, every image is decoded and re-encoded with sharp (auto-rotate, max edge 2560, metadata stripped, 50 MP input cap; GIF→PNG). The original upload is always deleted; undecodable files get 400 | P2-15a/b |
+| 16 Device heartbeats | AUD-030 | `POST /api/tv/:roomId/heartbeat` every 60 s; an open stream also counts. Sweep every 30 s marks devices offline after 3 missed beats (`DEVICE_OFFLINE` audit, `device_status` admin event). A beat never un-revokes and never overrides maintenance | P2-16a/b; `P2-ADMIN-FLEET-OFFLINE` |
+| 17 Local backgrounds | AUD-032 | Five default backgrounds bundled under `public/backgrounds/`; migration 004 rewrites the legacy Unsplash defaults; TV falls back to a gradient on image error | P2-17; `P2-TV-LOCAL-IMAGES`, `P2-TV-HERO-FALLBACK`; audit E2E 24/24 |
+| 18 Tokens out of URLs + cache TTL | AUD-033/034 | API reads credentials from headers only. Media: HMAC-signed URLs (TV 12 h, admin 10 min). SSE: single-use 60 s stream tickets, client reconnects with a fresh ticket. Concierge token moved from the address bar to sessionStorage + header. TV cache v2: 7-day TTL, guest data dropped after 24 h or past checkout | P2-18a–d; `P2-TV-NO-TOKEN-URLS`, `P2-ADMIN-NO-TOKEN-URLS`, `P2-SSE-RECONNECT-AFTER-RESTART` |
+| 19 Normalize properties/rooms | REQ-032 | Migration 004: settings to columns, lists to child tables (new `checkout_checklist_items`), `data_json` dropped. The stay is derived from the room's single `checked_in` reservation (partial UNIQUE index) + guest + active occasion | P2-19a/b/c |
+
+Gates: typecheck exit 0, `npm test` 56/56, `npm run test:audit` 31/31, build exit 0, `npm audit` 0. Matrix after P2: **34/45 VERIFIED (75.6 %)**, 4 IMPLEMENTED — NOT VERIFIED (REQ-002, 020, 022, 031), 2 FAILED (REQ-015 AUD-037, REQ-023 property delete/archive), 5 BLOCKED.
+
+Residual URL credentials (documented, not regressions): the dashboard preview iframe still loads `/tv/:id?preview=<15-min token>` (the TV page moves it into a header); the concierge QR code is a capability link `/guest/:id?t=…` (stripped from the address bar on load). P3 items, AUD-036/037/038/040/041 and the AUD-042 retention decision remain open; **the application is not complete.**

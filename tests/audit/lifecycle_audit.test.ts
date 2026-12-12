@@ -74,12 +74,12 @@ describe('Independent audit — lifecycle / realtime / restart / production boot
     assert.equal(tv.room.stay.guestToken, undefined, 'raw guest token is not part of the TV payload');
     const gt = new URL(tv.conciergePath, base).searchParams.get('t');
     assert.ok(gt, 'concierge QR path carries the stay token');
-    assert.equal((await fetch(`${base}/api/guest/${room.id}?t=${gt}`)).status, 200);
+    assert.equal((await fetch(`${base}/api/guest/${room.id}`, { headers: { 'X-Guest-Token': gt! } })).status, 200);
     assert.equal((await api('POST', `/api/admin/rooms/${room.id}/checkout`)).status, 200);
     const tv2 = (await api('GET', `/api/tv/${room.id}`)).body;
     assert.equal(tv2.resolvedMode, 'vacant');
     assert.equal(tv2.room.stay, null);
-    assert.equal((await fetch(`${base}/api/guest/${room.id}?t=${gt}`)).status, 401);
+    assert.equal((await fetch(`${base}/api/guest/${room.id}`, { headers: { 'X-Guest-Token': gt! } })).status, 401);
   });
 
   it('SSE-1: TV stream receives a live update containing the newly checked-in guest', async () => {
@@ -90,7 +90,9 @@ describe('Independent audit — lifecycle / realtime / restart / production boot
     assert.equal((await fetch(`${base}/api/tv/${room.id}/stream`)).status, 401);
     // ...an admin preview uses a short-lived, room-scoped preview token
     const pv = (await api('POST', `/api/admin/rooms/${room.id}/preview-token`)).body;
-    const resp = await fetch(`${base}/api/tv/${room.id}/stream?preview=${encodeURIComponent(pv.token)}`, { signal: ctrl.signal });
+    // ...exchanged for a one-time stream ticket (AUD-033: no tokens in stream URLs)
+    const ticket = (await (await fetch(`${base}/api/tv/${room.id}/stream-ticket`, { method: 'POST', headers: { 'X-Preview-Token': pv.token } })).json()) as { ticket: string };
+    const resp = await fetch(`${base}/api/tv/${room.id}/stream?ticket=${encodeURIComponent(ticket.ticket)}`, { signal: ctrl.signal });
     assert.equal(resp.status, 200);
     const reader = resp.body!.getReader();
     const dec = new TextDecoder();

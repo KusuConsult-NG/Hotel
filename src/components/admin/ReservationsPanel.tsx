@@ -12,9 +12,9 @@ import {
   updateGuestApi,
   updateReservationApi,
   uploadGuestPhotoApi,
-  withAdminMediaAuth,
   type AdminRoom,
 } from '../../lib/api';
+import { AdminMediaImg } from './AdminMediaImg';
 
 interface ReservationsPanelProps {
   property: Property;
@@ -500,8 +500,8 @@ export function ReservationsPanel({
               <tr key={g.id} data-testid={`guest-row-${g.id}`}>
                 <td className="px-4 py-2">
                   {g.photoAssetId ? (
-                    <img
-                      src={withAdminMediaAuth(`/api/media/${g.photoAssetId}`)}
+                    <AdminMediaImg
+                      src={`/api/media/${g.photoAssetId}`}
                       alt={`${g.firstName} portrait`}
                       className="h-9 w-9 rounded-full object-cover"
                     />

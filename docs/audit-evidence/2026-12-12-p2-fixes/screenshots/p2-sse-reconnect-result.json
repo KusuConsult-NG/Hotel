@@ -1,0 +1,5 @@
+{
+  "id": "P2-SSE-RECONNECT-AFTER-RESTART",
+  "pass": true,
+  "detail": "before=\"Welcome to Demo Serviced Apartments\" after=\"Display Under Maintenance\" streamOpens=2 distinctTickets=true changeSeen≈9 s after restart"
+}

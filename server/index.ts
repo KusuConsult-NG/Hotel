@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
+import { reencodeUploadedImage } from './images.js';
 import crypto from 'node:crypto';
 import {
   issueDeviceToken,
@@ -15,6 +16,8 @@ import {
   verifyPreviewToken,
   verifyUserToken,
   type AuthedRequest,
+  signMediaUrl,
+  verifyMediaSignature,
 } from './auth.js';
 import {
   ConflictError,
@@ -35,6 +38,8 @@ import {
   listDisplaySchedules,
   listSpecialOccasions,
   roomsWithActiveGuest,
+  recordDeviceHeartbeat,
+  DEVICE_HEARTBEAT_INTERVAL_MS,
   setGuestPhoto,
   setRoomOccasion,
   updateGuest,
@@ -112,6 +117,7 @@ import type {
   Stay,
   TvPayload,
   UserRole,
+  DeviceRecord,
 } from './types.js';
 import { getWeatherForecast } from './weather.js';
 
@@ -284,6 +290,9 @@ export function createApp() {
           occasion.imageUrl = `/api/media/${guest.photoAssetId}`;
         }
       }
+      // Private media reaches the TV as a short-lived signed URL, never with a token (AUD-033).
+      const occasionAssetId = occasion.imageUrl?.match(/^\/api\/media\/([^/?#]+)/)?.[1];
+      if (occasionAssetId) occasion.imageUrl = signMediaUrl(decodeURIComponent(occasionAssetId));
       publicStay = { ...rest, occasion };
       if (guestToken) {
         conciergePath = `/guest/${encodeURIComponent(fullRoom.id)}?t=${encodeURIComponent(guestToken)}`;
@@ -386,9 +395,10 @@ export function createApp() {
 
   /** TV read access: paired device token, admin preview token, or an admin Bearer header. */
   function resolveTvAccess(req: express.Request, roomId: string): TvAccess | null {
-    const deviceToken = String(req.query.token || req.headers['x-device-token'] || '');
+    // Tokens travel in headers only, never in URLs (AUD-033).
+    const deviceToken = String(req.headers['x-device-token'] || '');
     if (hasValidDeviceToken(roomId, deviceToken)) return 'device';
-    const previewToken = String(req.query.preview || req.headers['x-preview-token'] || '');
+    const previewToken = String(req.headers['x-preview-token'] || '');
     if (hasValidPreviewToken(roomId, previewToken)) return 'preview';
     const bearer = bearerToken(req);
     const user = bearer ? verifyUserToken(bearer) : null;
@@ -463,9 +473,11 @@ export function createApp() {
     }
 
     if (asset.isPrivate) {
-      const adminToken = bearerToken(req) || String(req.query.authToken || '');
-      const deviceToken = String(req.query.token || req.headers['x-device-token'] || '');
-      const guestToken = String(req.query.t || req.headers['x-guest-token'] || '');
+      // Header credentials, or a short-lived URL signed for this asset (AUD-033). No tokens in query strings.
+      const validSignature = verifyMediaSignature(asset.id, req.query.exp, req.query.sig);
+      const adminToken = bearerToken(req);
+      const deviceToken = String(req.headers['x-device-token'] || '');
+      const guestToken = String(req.headers['x-guest-token'] || '');
 
       const adminUser = adminToken ? verifyUserToken(adminToken) : null;
       const validAdmin =
@@ -474,7 +486,7 @@ export function createApp() {
           !adminUser!.propertyId ||
           adminUser!.propertyId === asset.propertyId);
 
-      const previewToken = String(req.query.preview || req.headers['x-preview-token'] || '');
+      const previewToken = String(req.headers['x-preview-token'] || '');
       // Rooms whose display may show this asset: its own room, or, for a guest profile photo,
       // the room where that guest is currently checked in (AUD-031).
       const owner = asset.roomId ? null : guestOwningPhoto(asset.id);
@@ -484,7 +496,7 @@ export function createApp() {
       const validGuest =
         Boolean(guestToken) && roomIds.some((id) => !('error' in verifyGuestStayToken(id, guestToken)));
 
-      if (!validAdmin && !validDevice && !validPreview && !validGuest) {
+      if (!validSignature && !validAdmin && !validDevice && !validPreview && !validGuest) {
         res.status(401).json({ error: 'Authorization required to access private guest media' });
         return;
       }
@@ -497,7 +509,19 @@ export function createApp() {
     }
     res.setHeader('Content-Type', asset.mimeType);
     res.setHeader('Cache-Control', asset.isPrivate ? 'private, no-store' : 'public, max-age=86400');
+    res.setHeader('Referrer-Policy', 'no-referrer');
     res.sendFile(fullPath);
+  });
+
+  // Signed, expiring URL for an admin to display a private asset in an <img> (AUD-033).
+  app.get('/api/admin/media/:assetId/signed-url', requireAuth(), (req: AuthedRequest, res) => {
+    const asset = getMediaAssetById(req.params.assetId);
+    if (!asset || (asset.propertyId && !canAccessProperty(req, asset.propertyId)) || (!asset.propertyId && req.user?.role !== 'super_admin')) {
+      res.status(404).json({ error: 'Media asset not found' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ url: signMediaUrl(asset.id, 10 * 60) });
   });
 
   // ---------- TV CLIENT ENDPOINTS ----------
@@ -516,11 +540,72 @@ export function createApp() {
     res.json(payload);
   });
 
-  app.get('/api/tv/:roomId/stream', async (req, res) => {
+  // ---------- ONE-TIME STREAM TICKETS (AUD-033) ----------
+  // EventSource cannot send headers, so a client exchanges its header credential for a
+  // single-use ticket valid for 60 s and opens the stream with ?ticket=. A ticket proves
+  // nothing after use, so a logged or leaked stream URL is worthless.
+  const STREAM_TICKET_TTL_MS = 60_000;
+  type StreamTicket =
+    | { kind: 'tv'; roomId: string; access: TvAccess; deviceToken?: string; stillValid: () => boolean; expiresAt: number }
+    | { kind: 'admin'; userId: string; expiresAt: number };
+  const streamTickets = new Map<string, StreamTicket>();
+
+  function issueStreamTicket(ticket: StreamTicket): { ticket: string; expiresAt: string } {
+    const now = Date.now();
+    for (const [key, t] of streamTickets) if (t.expiresAt <= now) streamTickets.delete(key);
+    const raw = crypto.randomBytes(24).toString('base64url');
+    streamTickets.set(raw, ticket);
+    return { ticket: raw, expiresAt: new Date(ticket.expiresAt).toISOString() };
+  }
+
+  function consumeStreamTicket(raw: unknown): StreamTicket | null {
+    if (typeof raw !== 'string' || !raw) return null;
+    const ticket = streamTickets.get(raw);
+    if (!ticket) return null;
+    streamTickets.delete(raw);
+    return ticket.expiresAt > Date.now() ? ticket : null;
+  }
+
+  app.post('/api/tv/:roomId/stream-ticket', (req, res) => {
     const { roomId } = req.params;
     const access = resolveTvAccess(req, roomId);
     if (!access) {
       res.status(401).json({ error: 'Valid non-revoked room device token required', code: 'DEVICE_TOKEN_REQUIRED' });
+      return;
+    }
+    const deviceToken = String(req.headers['x-device-token'] || '');
+    const previewToken = String(req.headers['x-preview-token'] || '');
+    const bearer = bearerToken(req);
+    const stillValid =
+      access === 'device'
+        ? () => hasValidDeviceToken(roomId, deviceToken)
+        : access === 'preview'
+          ? () => hasValidPreviewToken(roomId, previewToken)
+          : () => Boolean(verifyUserToken(bearer));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(
+      issueStreamTicket({
+        kind: 'tv',
+        roomId,
+        access,
+        deviceToken: access === 'device' ? deviceToken : undefined,
+        stillValid,
+        expiresAt: Date.now() + STREAM_TICKET_TTL_MS,
+      })
+    );
+  });
+
+  app.post('/api/admin/stream-ticket', requireAuth(), (req: AuthedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(issueStreamTicket({ kind: 'admin', userId: req.user!.sub, expiresAt: Date.now() + STREAM_TICKET_TTL_MS }));
+  });
+
+  app.get('/api/tv/:roomId/stream', async (req, res) => {
+    const { roomId } = req.params;
+    const ticket = consumeStreamTicket(req.query.ticket);
+    const access = ticket && ticket.kind === 'tv' && ticket.roomId === roomId && ticket.stillValid() ? ticket.access : null;
+    if (!access) {
+      res.status(401).json({ error: 'A fresh stream ticket is required', code: 'STREAM_TICKET_REQUIRED' });
       return;
     }
 
@@ -541,31 +626,22 @@ export function createApp() {
     roomClients.get(roomId)!.add(res);
     if (access !== 'device') previewResponses.add(res);
 
-    const room = access === 'device' ? getRoomById(roomId) : null;
-    if (room) {
-      const platform =
-        req.query.platform === 'mini-pc'
-          ? 'mini-pc'
-          : req.query.platform === 'smart-tv'
-            ? 'smart-tv'
-            : 'browser';
-      room.deviceInfo = {
-        platform,
-        lastSeenAt: new Date().toISOString(),
-        appVersion: '2.1.0',
-      };
-      saveRoom(room);
-    }
+    // An open stream from a paired device is a heartbeat, renewed with every keep-alive (AUD-030).
+    const streamDeviceToken = ticket && ticket.kind === 'tv' ? ticket.deviceToken : undefined;
+    const platform =
+      req.query.platform === 'mini-pc' ? 'mini-pc' : req.query.platform === 'smart-tv' ? 'smart-tv' : 'browser';
+    const beat = () => {
+      if (!streamDeviceToken) return;
+      const result = recordDeviceHeartbeat(streamDeviceToken, roomId, { platform });
+      if (result?.cameOnline) announceDeviceStatus(result.device);
+    };
+    beat();
 
     sendSseEvent(res, 'update', payload);
 
     const heartbeat = setInterval(() => {
       res.write(': ping\n\n');
-      const r = access === 'device' ? getRoomById(roomId) : null;
-      if (r?.deviceInfo) {
-        r.deviceInfo.lastSeenAt = new Date().toISOString();
-        saveRoom(r);
-      }
+      beat();
     }, 25000);
 
     req.on('close', () => {
@@ -605,6 +681,31 @@ export function createApp() {
       roomId: session.roomId,
       deviceToken: session.deviceToken,
     });
+  });
+
+  function announceDeviceStatus(device: DeviceRecord) {
+    broadcastAdminEvent(device.propertyId, 'device_status', {
+      id: device.id,
+      roomId: device.roomId,
+      status: device.status,
+      lastHeartbeatAt: device.lastHeartbeatAt,
+    });
+  }
+
+  // Device heartbeat (AUD-030): paired TVs report every DEVICE_HEARTBEAT_INTERVAL_MS.
+  app.post('/api/tv/:roomId/heartbeat', (req, res) => {
+    const token = String(req.headers['x-device-token'] || '');
+    const body = (req.body || {}) as { platform?: DeviceRecord['platform']; appVersion?: string };
+    const result = recordDeviceHeartbeat(token, req.params.roomId, {
+      platform: body.platform,
+      appVersion: body.appVersion,
+    });
+    if (!result) {
+      res.status(401).json({ error: 'Valid non-revoked room device token required', code: 'DEVICE_TOKEN_REQUIRED' });
+      return;
+    }
+    if (result.cameOnline) announceDeviceStatus(result.device);
+    res.json({ ok: true, status: result.device.status, nextHeartbeatMs: DEVICE_HEARTBEAT_INTERVAL_MS });
   });
 
   // TV Analytics telemetry
@@ -653,7 +754,7 @@ export function createApp() {
   }
 
   app.get('/api/guest/:roomId', (req, res) => {
-    const guestToken = String(req.query.t || req.headers['x-guest-token'] || '');
+    const guestToken = String(req.headers['x-guest-token'] || '');
     const check = verifyGuestStayToken(req.params.roomId, guestToken);
     if ('error' in check) {
       res.status(check.status).json({ error: check.error });
@@ -695,7 +796,7 @@ export function createApp() {
   });
 
   app.post('/api/guest/:roomId/requests', (req, res) => {
-    const guestToken = String(req.query.t || req.headers['x-guest-token'] || '');
+    const guestToken = String(req.headers['x-guest-token'] || '');
     const check = verifyGuestStayToken(req.params.roomId, guestToken);
     if ('error' in check) {
       res.status(check.status).json({ error: check.error });
@@ -741,8 +842,8 @@ export function createApp() {
 
   // Real-time Admin SSE stream (guest request alerts & live fleet updates)
   app.get('/api/admin/stream', (req, res) => {
-    const token = String(req.query.token || '');
-    const user = token ? verifyUserToken(token) : null;
+    const ticket = consumeStreamTicket(req.query.ticket);
+    const user = ticket && ticket.kind === 'admin' ? getUserById(ticket.userId) : null;
     if (!user) {
       res.status(401).json({ error: 'Authentication required' });
       return;
@@ -1233,8 +1334,9 @@ export function createApp() {
         return;
       }
       const sniffed = sniffImageMime(req.file.path);
-      if (!sniffed) {
-        fs.rm(req.file.path, { force: true }, () => undefined);
+      const image = sniffed ? await reencodeUploadedImage(req.file.path, sniffed) : null;
+      if (!image) {
+        fs.rmSync(req.file.path, { force: true });
         res.status(400).json({ error: 'File content is not a JPEG, PNG, WebP or GIF image' });
         return;
       }
@@ -1242,9 +1344,9 @@ export function createApp() {
         propertyId: guest.propertyId,
         roomId: null,
         category: 'guest_photo',
-        filename: req.file.filename,
-        mimeType: sniffed,
-        sizeBytes: req.file.size,
+        filename: image.filename,
+        mimeType: image.mimeType,
+        sizeBytes: image.sizeBytes,
         isPrivate: true,
       });
       const updated = setGuestPhoto(guest.id, asset.id);
@@ -1784,7 +1886,7 @@ export function createApp() {
   );
 
   app.post('/api/admin/upload', requireAuth(), (req: AuthedRequest, res) => {
-    upload.single('file')(req, res, (err) => {
+    upload.single('file')(req, res, async (err) => {
       if (err) {
         res.status(400).json({ error: err.message || 'Invalid image upload' });
         return;
@@ -1794,7 +1896,7 @@ export function createApp() {
         return;
       }
       const rejectUpload = (status: number, error: string) => {
-        fs.rm(req.file!.path, { force: true }, () => undefined);
+        fs.rmSync(req.file!.path, { force: true });
         res.status(status).json({ error });
       };
       const category = String(req.body?.category || 'occasion_photo') as MediaAsset['category'];
@@ -1822,7 +1924,9 @@ export function createApp() {
       }
 
       const sniffed = sniffImageMime(req.file.path);
-      if (!sniffed) {
+      // Re-encode (AUD-019): the stored file is a fresh image without metadata or hidden payload.
+      const image = sniffed ? await reencodeUploadedImage(req.file.path, sniffed) : null;
+      if (!image) {
         rejectUpload(400, 'File content is not a JPEG, PNG, WebP or GIF image');
         return;
       }
@@ -1831,16 +1935,16 @@ export function createApp() {
         propertyId,
         roomId,
         category,
-        filename: req.file.filename,
-        mimeType: sniffed,
-        sizeBytes: req.file.size,
+        filename: image.filename,
+        mimeType: image.mimeType,
+        sizeBytes: image.sizeBytes,
         isPrivate,
       });
 
       res.json({
         assetId: asset.id,
         url: `/api/media/${asset.id}`,
-        filename: req.file.filename,
+        filename: image.filename,
         isPrivate,
       });
     });
@@ -1859,7 +1963,7 @@ export function createApp() {
     });
   }
 
-  return { app, broadcastRoomUpdate };
+  return { app, broadcastRoomUpdate, announceDeviceStatus };
 }
 
 const isMainModule =
@@ -1867,8 +1971,8 @@ const isMainModule =
 
 if (isMainModule) {
   const PORT = Number(process.env.PORT || 3001);
-  const { app, broadcastRoomUpdate } = createApp();
-  startBackgroundScheduler(broadcastRoomUpdate);
+  const { app, broadcastRoomUpdate, announceDeviceStatus } = createApp();
+  startBackgroundScheduler(broadcastRoomUpdate, { onDeviceOffline: announceDeviceStatus });
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Smart Hotel TV API listening on http://localhost:${PORT}`);
   });

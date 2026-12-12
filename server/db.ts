@@ -14,18 +14,22 @@ import {
   zonedWallTimeToInstant,
 } from './time.js';
 import type {
+  AmenityItem,
   AnalyticsSummary,
   AuditLogEntry,
   DeviceRecord,
   DisplaySchedule,
   DisplayTemplate,
   Guest,
+  GuestGuideItem,
+  HouseRuleItem,
   MediaAsset,
   Property,
   Reservation,
   ReservationStatus,
   ResolvedScreenMode,
   Room,
+  ScreenMode,
   ScreenOverrideRecord,
   ServiceRequest,
   ServiceRequestStatus,
@@ -34,6 +38,7 @@ import type {
   Stay,
   User,
   UserRole,
+  WifiSecurity,
 } from './types.js';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -534,86 +539,181 @@ export function getRecentAuditLogs(limit = 40, propertyId?: string | null): Audi
 
 // ---------- PROPERTIES & ROOMS ----------
 
-export function listProperties(): Property[] {
+// ---------- PROPERTIES (normalized, REQ-032) ----------
+// Settings are columns of `properties`; lists live in amenities, house_rules,
+// guest_guide_content, checkout_checklist_items and wifi_configurations (room_id NULL).
+
+type Row = Record<string, string | number | null>;
+
+function rowToProperty(r: Row): Property {
   const db = getDb();
-  const rows = db.prepare('SELECT data_json FROM properties ORDER BY rowid').all() as Array<{
-    data_json: string;
-  }>;
-  return rows.map((r) => JSON.parse(r.data_json) as Property);
+  const id = String(r.id);
+  const wifi = db
+    .prepare('SELECT ssid, password, security_type, hidden FROM wifi_configurations WHERE property_id = ? AND room_id IS NULL')
+    .get(id) as Row | undefined;
+  const amenities = db
+    .prepare('SELECT id, icon, title, subtitle FROM amenities WHERE property_id = ? ORDER BY sort_order, rowid')
+    .all(id) as Row[];
+  const houseRules = db
+    .prepare('SELECT id, icon, label FROM house_rules WHERE property_id = ? ORDER BY sort_order, rowid')
+    .all(id) as Row[];
+  const guide = db
+    .prepare(
+      'SELECT id, category, title, description, highlight FROM guest_guide_content WHERE property_id = ? ORDER BY sort_order, rowid'
+    )
+    .all(id) as Row[];
+  const checklist = db
+    .prepare('SELECT label FROM checkout_checklist_items WHERE property_id = ? ORDER BY sort_order, rowid')
+    .all(id) as Row[];
+  // Child ids are stored as "<propertyId>-<itemId>" so they are unique across properties.
+  const localId = (childId: unknown) => {
+    const v = String(childId);
+    return v.startsWith(`${id}-`) ? v.slice(id.length + 1) : v;
+  };
+  return {
+    id,
+    name: String(r.name ?? ''),
+    subtitle: String(r.subtitle ?? ''),
+    locationLabel: String(r.location_label ?? ''),
+    type: r.type === 'hotel' ? 'hotel' : 'shortlet',
+    logoText: String(r.logo_text ?? ''),
+    ...(r.logo_url ? { logoUrl: String(r.logo_url) } : {}),
+    latitude: Number(r.latitude ?? 0),
+    longitude: Number(r.longitude ?? 0),
+    timezone: String(r.timezone ?? 'Africa/Lagos'),
+    defaultCheckoutTime: String(r.default_checkout_time ?? '11:00 AM'),
+    wifiSsid: wifi ? String(wifi.ssid ?? '') : '',
+    wifiPassword: wifi ? String(wifi.password ?? '') : '',
+    wifiSecurity: (wifi ? String(wifi.security_type) : 'nopass') as WifiSecurity,
+    wifiHidden: wifi ? Number(wifi.hidden) === 1 : false,
+    guideInactivitySeconds: Number(r.guide_inactivity_seconds ?? 120),
+    whatsappContact: String(r.whatsapp_contact ?? ''),
+    accentColor: String(r.accent_color ?? '#9f1239'),
+    defaultWelcomeImage: String(r.default_welcome_image ?? ''),
+    defaultCheckoutImage: String(r.default_checkout_image ?? ''),
+    defaultWelcomeNote: String(r.default_welcome_note ?? ''),
+    checkoutChecklist: checklist.map((c) => String(c.label)),
+    farewellMessage: String(r.farewell_message ?? ''),
+    amenities: amenities.map((a) => ({
+      id: localId(a.id),
+      icon: String(a.icon) as AmenityItem['icon'],
+      title: String(a.title ?? ''),
+      subtitle: String(a.subtitle ?? ''),
+    })),
+    houseRules: houseRules.map((h) => ({
+      id: localId(h.id),
+      icon: String(h.icon) as HouseRuleItem['icon'],
+      label: String(h.label ?? ''),
+    })),
+    quietHours: String(r.quiet_hours ?? ''),
+    guestGuide: guide.map((g) => ({
+      id: localId(g.id),
+      category: String(g.category) as GuestGuideItem['category'],
+      title: String(g.title ?? ''),
+      description: String(g.description ?? ''),
+      ...(g.highlight ? { highlight: String(g.highlight) } : {}),
+    })),
+  };
+}
+
+export function listProperties(): Property[] {
+  const rows = getDb().prepare('SELECT * FROM properties ORDER BY rowid').all() as Row[];
+  return rows.map(rowToProperty);
 }
 
 export function getPropertyById(propertyId: string): Property | null {
-  const db = getDb();
-  const row = db.prepare('SELECT data_json FROM properties WHERE id = ?').get(propertyId) as
-    | { data_json: string }
-    | undefined;
-  return row ? (JSON.parse(row.data_json) as Property) : null;
+  const row = getDb().prepare('SELECT * FROM properties WHERE id = ?').get(propertyId) as Row | undefined;
+  return row ? rowToProperty(row) : null;
 }
+
+const PROPERTY_COLUMNS: Array<[column: string, value: (p: Property) => string | number | null]> = [
+  ['name', (p) => p.name],
+  ['subtitle', (p) => p.subtitle ?? ''],
+  ['location_label', (p) => p.locationLabel ?? ''],
+  ['type', (p) => (p.type === 'hotel' ? 'hotel' : 'shortlet')],
+  ['logo_text', (p) => p.logoText ?? ''],
+  ['logo_url', (p) => p.logoUrl || null],
+  ['latitude', (p) => Number(p.latitude) || 0],
+  ['longitude', (p) => Number(p.longitude) || 0],
+  ['timezone', (p) => p.timezone],
+  ['default_checkout_time', (p) => p.defaultCheckoutTime],
+  ['whatsapp_contact', (p) => p.whatsappContact ?? ''],
+  ['accent_color', (p) => p.accentColor ?? '#9f1239'],
+  ['default_welcome_image', (p) => p.defaultWelcomeImage ?? ''],
+  ['default_checkout_image', (p) => p.defaultCheckoutImage ?? ''],
+  ['default_welcome_note', (p) => p.defaultWelcomeNote ?? ''],
+  ['farewell_message', (p) => p.farewellMessage ?? ''],
+  ['quiet_hours', (p) => p.quietHours ?? ''],
+  ['guide_inactivity_seconds', (p) => Number(p.guideInactivitySeconds ?? 120)],
+];
 
 function syncNormalizedPropertyTables(property: Property) {
   const db = getDb();
-  // Sync amenities
   db.prepare('DELETE FROM amenities WHERE property_id = ?').run(property.id);
   const insAm = db.prepare(
     'INSERT INTO amenities (id, property_id, icon, title, subtitle, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
   );
-  property.amenities.forEach((a, i) =>
-    insAm.run(`${property.id}-${a.id}`, property.id, a.icon, a.title, a.subtitle, i)
+  (property.amenities || []).forEach((a, i) =>
+    insAm.run(`${property.id}-${a.id || `am-${i}`}`, property.id, a.icon, a.title ?? '', a.subtitle ?? '', i)
   );
 
-  // Sync house_rules
   db.prepare('DELETE FROM house_rules WHERE property_id = ?').run(property.id);
-  const insHr = db.prepare(
-    'INSERT INTO house_rules (id, property_id, icon, label, sort_order) VALUES (?, ?, ?, ?, ?)'
-  );
-  property.houseRules.forEach((h, i) =>
-    insHr.run(`${property.id}-${h.id}`, property.id, h.icon, h.label, i)
+  const insHr = db.prepare('INSERT INTO house_rules (id, property_id, icon, label, sort_order) VALUES (?, ?, ?, ?, ?)');
+  (property.houseRules || []).forEach((h, i) =>
+    insHr.run(`${property.id}-${h.id || `hr-${i}`}`, property.id, h.icon, h.label ?? '', i)
   );
 
-  // Sync guest_guide_content
   db.prepare('DELETE FROM guest_guide_content WHERE property_id = ?').run(property.id);
   const insGg = db.prepare(
     'INSERT INTO guest_guide_content (id, property_id, category, title, description, highlight, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)'
   );
-  property.guestGuide.forEach((g, i) =>
-    insGg.run(
-      `${property.id}-${g.id}`,
-      property.id,
-      g.category,
-      g.title,
-      g.description,
-      g.highlight ?? null,
-      i
-    )
+  (property.guestGuide || []).forEach((g, i) =>
+    insGg.run(`${property.id}-${g.id || `gg-${i}`}`, property.id, g.category, g.title ?? '', g.description ?? '', g.highlight ?? null, i)
   );
 
-  // Sync default wifi_configurations
-  db.prepare('DELETE FROM wifi_configurations WHERE property_id = ? AND room_id IS NULL').run(
-    property.id
-  );
+  db.prepare('DELETE FROM checkout_checklist_items WHERE property_id = ?').run(property.id);
+  const insCl = db.prepare('INSERT INTO checkout_checklist_items (id, property_id, label, sort_order) VALUES (?, ?, ?, ?)');
+  (property.checkoutChecklist || []).forEach((label, i) => insCl.run(`${property.id}-cl-${i}`, property.id, String(label), i));
+
+  db.prepare('DELETE FROM wifi_configurations WHERE property_id = ? AND room_id IS NULL').run(property.id);
   db.prepare(
     'INSERT INTO wifi_configurations (id, property_id, room_id, ssid, password, security_type, hidden, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)'
   ).run(
     `wifi-${property.id}`,
     property.id,
-    property.wifiSsid,
-    property.wifiPassword,
+    property.wifiSsid ?? '',
+    property.wifiPassword ?? '',
     effectiveWifiSecurity(property.wifiSecurity, property.wifiPassword),
     property.wifiHidden ? 1 : 0,
     new Date().toISOString()
   );
 }
 
-export function insertPropertyRecord(property: Property): Property {
+function inTransaction<T>(fn: () => T): T {
   const db = getDb();
-  db.prepare('INSERT INTO properties (id, slug, data_json, updated_at) VALUES (?, ?, ?, ?)').run(
-    property.id,
-    property.id,
-    JSON.stringify(property),
-    new Date().toISOString()
-  );
-  syncNormalizedPropertyTables(property);
-  return property;
+  if (db.isTransaction) return fn();
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export function insertPropertyRecord(property: Property): Property {
+  return inTransaction(() => {
+    const cols = PROPERTY_COLUMNS.map(([c]) => c);
+    getDb()
+      .prepare(
+        `INSERT INTO properties (id, slug, updated_at, ${cols.join(', ')}) VALUES (?, ?, ?, ${cols.map(() => '?').join(', ')})`
+      )
+      .run(property.id, property.id, new Date().toISOString(), ...PROPERTY_COLUMNS.map(([, v]) => v(property)));
+    syncNormalizedPropertyTables(property);
+    return getPropertyById(property.id)!;
+  });
 }
 
 /** Validate the settings a property patch may change; throws ValidationError. */
@@ -650,14 +750,13 @@ export function updateProperty(propertyId: string, patch: Partial<Property>): Pr
   const { id: _ignored, ...safePatch } = patch;
   const updated: Property = { ...current, ...safePatch, id: propertyId };
   if (patch.guideInactivitySeconds !== undefined) updated.guideInactivitySeconds = Number(patch.guideInactivitySeconds);
-  const db = getDb();
-  db.prepare('UPDATE properties SET data_json = ?, updated_at = ? WHERE id = ?').run(
-    JSON.stringify(updated),
-    new Date().toISOString(),
-    propertyId
-  );
-  syncNormalizedPropertyTables(updated);
-  return updated;
+  return inTransaction(() => {
+    getDb()
+      .prepare(`UPDATE properties SET updated_at = ?, ${PROPERTY_COLUMNS.map(([c]) => `${c} = ?`).join(', ')} WHERE id = ?`)
+      .run(new Date().toISOString(), ...PROPERTY_COLUMNS.map(([, v]) => v(updated)), propertyId);
+    syncNormalizedPropertyTables(updated);
+    return getPropertyById(propertyId)!;
+  });
 }
 
 export function addProperty(input: {
@@ -697,9 +796,9 @@ export function addProperty(input: {
     whatsappContact: input.whatsappContact || '',
     accentColor: input.type === 'hotel' ? '#1e3a5f' : '#9f1239',
     defaultWelcomeImage:
-      'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1400&q=85',
+      '/backgrounds/welcome-suite.svg',
     defaultCheckoutImage:
-      'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1400&q=85',
+      '/backgrounds/checkout-morning.svg',
     defaultWelcomeNote:
       'Your comfort is our priority. Please use the Do Not Disturb switch by the door whenever you need uninterrupted privacy.',
     checkoutChecklist: [
@@ -732,32 +831,99 @@ export function addProperty(input: {
   return insertPropertyRecord(property);
 }
 
+// ---------- ROOMS (normalized, REQ-032) ----------
+// Room settings are columns. The live stay is derived from the room's single checked_in
+// reservation (unique index), its guest and its active special_occasions row; device
+// info comes from the devices table. Nothing about a stay is stored on the room.
+
+const OCCASION_OFF: Stay['occasion'] = { enabled: false, type: 'birthday', headline: '', message: '' };
+
+function deriveStay(roomId: string): Stay | null {
+  const db = getDb();
+  const r = db
+    .prepare(
+      `SELECT r.*, g.first_name FROM reservations r JOIN guests g ON g.id = r.guest_id
+       WHERE r.room_id = ? AND r.status = 'checked_in' LIMIT 1`
+    )
+    .get(roomId) as Row | undefined;
+  if (!r) return null;
+  const o = db
+    .prepare(
+      `SELECT o.*, CASE WHEN m.id IS NOT NULL AND m.deleted_at IS NULL THEN m.id END AS live_photo
+       FROM special_occasions o LEFT JOIN media_assets m ON m.id = o.photo_asset_id
+       WHERE o.reservation_id = ? AND o.is_active = 1 ORDER BY o.created_at DESC, o.rowid DESC LIMIT 1`
+    )
+    .get(String(r.id)) as Row | undefined;
+  const imageUrl = o ? (o.live_photo ? `/api/media/${o.live_photo}` : o.image_url ? String(o.image_url) : undefined) : undefined;
+  const occasion: Stay['occasion'] = o
+    ? {
+        id: String(o.id),
+        enabled: true,
+        type: String(o.type) as Stay['occasion']['type'],
+        headline: String(o.headline ?? ''),
+        message: String(o.message ?? ''),
+        ...(imageUrl ? { imageUrl } : {}),
+        ...(o.requested_start_at ? { activeFrom: String(o.requested_start_at) } : {}),
+        ...(o.requested_end_at ? { activeUntil: String(o.requested_end_at) } : {}),
+      }
+    : { ...OCCASION_OFF };
+  return {
+    reservationId: String(r.id),
+    ...(r.external_booking_id ? { externalBookingId: String(r.external_booking_id) } : {}),
+    guestId: String(r.guest_id),
+    guestName: String(r.greeting_name || r.first_name || 'Guest'),
+    ...(r.guest_token ? { guestToken: String(r.guest_token) } : {}),
+    checkIn: String(r.check_in_date),
+    checkOut: String(r.check_out_date),
+    checkoutTime: String(r.checkout_time || '11:00 AM'),
+    ...(r.custom_welcome_note ? { customWelcomeNote: String(r.custom_welcome_note) } : {}),
+    status: 'active',
+    modeOverride: (String(r.mode_override || 'auto') as ScreenMode),
+    source: (r.source === 'ical' || r.source === 'pms' ? r.source : 'manual') as Stay['source'],
+    occasion,
+  };
+}
+
+function rowToRoom(r: Row): Room {
+  const id = String(r.id);
+  const deviceInfo = deviceInfoForRoom(id);
+  return {
+    id,
+    propertyId: String(r.property_id),
+    name: String(r.name ?? ''),
+    roomNumber: String(r.room_number ?? ''),
+    status: (r.status as Room['status']) || 'available',
+    ...(r.wifi_ssid_override ? { wifiSsidOverride: String(r.wifi_ssid_override) } : {}),
+    ...(r.wifi_password_override ? { wifiPasswordOverride: String(r.wifi_password_override) } : {}),
+    ...(r.wifi_security_override ? { wifiSecurityOverride: String(r.wifi_security_override) as WifiSecurity } : {}),
+    ...(r.wifi_hidden_override === 0 || r.wifi_hidden_override === 1 ? { wifiHiddenOverride: r.wifi_hidden_override === 1 } : {}),
+    ...(r.ical_url ? { icalUrl: String(r.ical_url) } : {}),
+    ...(r.pms_room_id ? { pmsRoomId: String(r.pms_room_id) } : {}),
+    ...(r.last_ical_sync_at ? { lastIcalSyncAt: String(r.last_ical_sync_at) } : {}),
+    ...(r.last_ical_sync_status ? { lastIcalSyncStatus: String(r.last_ical_sync_status) } : {}),
+    stay: deriveStay(id),
+    ...(deviceInfo ? { deviceInfo } : {}),
+  };
+}
+
 export function listRooms(propertyId?: string | null): Room[] {
   const db = getDb();
   const rows = propertyId
-    ? (db
-        .prepare('SELECT data_json FROM rooms WHERE property_id = ? ORDER BY rowid')
-        .all(propertyId) as Array<{ data_json: string }>)
-    : (db.prepare('SELECT data_json FROM rooms ORDER BY rowid').all() as Array<{
-        data_json: string;
-      }>);
-  return rows.map((r) => JSON.parse(r.data_json) as Room);
+    ? (db.prepare('SELECT * FROM rooms WHERE property_id = ? ORDER BY rowid').all(propertyId) as Row[])
+    : (db.prepare('SELECT * FROM rooms ORDER BY rowid').all() as Row[]);
+  return rows.map(rowToRoom);
 }
 
 export function getRoomById(roomId: string): Room | null {
-  const db = getDb();
-  const row = db.prepare('SELECT data_json FROM rooms WHERE id = ?').get(roomId) as
-    | { data_json: string }
-    | undefined;
-  return row ? (JSON.parse(row.data_json) as Room) : null;
+  const row = getDb().prepare('SELECT * FROM rooms WHERE id = ?').get(roomId) as Row | undefined;
+  return row ? rowToRoom(row) : null;
 }
 
 export function getRoomByPmsId(pmsRoomId: string, propertyId: string): Room | null {
-  const db = getDb();
-  const row = db
-    .prepare('SELECT data_json FROM rooms WHERE lower(pms_room_id) = lower(?) AND property_id = ?')
-    .get(pmsRoomId, propertyId) as { data_json: string } | undefined;
-  return row ? (JSON.parse(row.data_json) as Room) : null;
+  const row = getDb()
+    .prepare('SELECT * FROM rooms WHERE lower(pms_room_id) = lower(?) AND property_id = ?')
+    .get(pmsRoomId, propertyId) as Row | undefined;
+  return row ? rowToRoom(row) : null;
 }
 
 // ---------- PER-PROPERTY INTEGRATION SECRETS (AUD-003) ----------
@@ -830,37 +996,75 @@ export function resolveIntegrationSecret(
   return row.property_id;
 }
 
-export function insertRoomRecord(room: Room): Room {
+const ROOM_COLUMNS: Array<[column: string, value: (r: Room) => string | number | null]> = [
+  ['property_id', (r) => r.propertyId],
+  ['room_number', (r) => r.roomNumber],
+  ['status', (r) => r.status || (r.stay ? 'occupied' : 'available')],
+  ['pms_room_id', (r) => r.pmsRoomId || null],
+  ['name', (r) => r.name ?? ''],
+  ['wifi_ssid_override', (r) => r.wifiSsidOverride || null],
+  ['wifi_password_override', (r) => r.wifiPasswordOverride || null],
+  ['wifi_security_override', (r) => r.wifiSecurityOverride || null],
+  ['wifi_hidden_override', (r) => (r.wifiHiddenOverride === undefined ? null : r.wifiHiddenOverride ? 1 : 0)],
+  ['ical_url', (r) => r.icalUrl || null],
+  ['last_ical_sync_at', (r) => r.lastIcalSyncAt || null],
+  ['last_ical_sync_status', (r) => r.lastIcalSyncStatus || null],
+];
+
+/**
+ * Write a live stay onto its reservation (and occasion). A live stay must be backed by
+ * this room's checked_in reservation; anything else is a programming error.
+ */
+function persistStay(room: Room): void {
+  const stay = room.stay;
+  if (!stay || stay.status !== 'active') return;
   const db = getDb();
+  const res = stay.reservationId
+    ? (db.prepare('SELECT room_id, status FROM reservations WHERE id = ?').get(stay.reservationId) as Row | undefined)
+    : undefined;
+  if (!res || res.room_id !== room.id || res.status !== 'checked_in') {
+    throw new Error(`Room ${room.id}: a live stay must be backed by this room's checked-in reservation`);
+  }
   db.prepare(
-    'INSERT INTO rooms (id, property_id, room_number, status, pms_room_id, data_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    `UPDATE reservations SET check_in_date = ?, check_out_date = ?, checkout_time = ?, custom_welcome_note = ?,
+       guest_token = COALESCE(?, guest_token), mode_override = ?, external_booking_id = ?, greeting_name = ?,
+       source = ?, updated_at = ? WHERE id = ?`
   ).run(
-    room.id,
-    room.propertyId,
-    room.roomNumber,
-    room.status || (room.stay ? 'occupied' : 'available'),
-    room.pmsRoomId || null,
-    JSON.stringify(room),
-    new Date().toISOString()
+    stay.checkIn,
+    stay.checkOut,
+    stay.checkoutTime,
+    stay.customWelcomeNote ?? null,
+    stay.guestToken ?? null,
+    SCREEN_MODES.has(stay.modeOverride) ? stay.modeOverride : 'auto',
+    stay.externalBookingId ?? null,
+    stay.guestName || null,
+    stay.source === 'ical' || stay.source === 'pms' ? stay.source : 'manual',
+    new Date().toISOString(),
+    stay.reservationId!
   );
-  return room;
+  const property = getPropertyById(room.propertyId);
+  if (property) syncOccasionRecord(stay, room.id, property);
+}
+
+export function insertRoomRecord(room: Room): Room {
+  return inTransaction(() => {
+    const cols = ROOM_COLUMNS.map(([c]) => c);
+    getDb()
+      .prepare(`INSERT INTO rooms (id, updated_at, ${cols.join(', ')}) VALUES (?, ?, ${cols.map(() => '?').join(', ')})`)
+      .run(room.id, new Date().toISOString(), ...ROOM_COLUMNS.map(([, v]) => v(room)));
+    persistStay(room);
+    return getRoomById(room.id)!;
+  });
 }
 
 export function saveRoom(room: Room): Room {
-  const db = getDb();
-  const status = room.status || (room.stay ? 'occupied' : 'available');
-  db.prepare(
-    'UPDATE rooms SET property_id = ?, room_number = ?, status = ?, pms_room_id = ?, data_json = ?, updated_at = ? WHERE id = ?'
-  ).run(
-    room.propertyId,
-    room.roomNumber,
-    status,
-    room.pmsRoomId || null,
-    JSON.stringify({ ...room, status }),
-    new Date().toISOString(),
-    room.id
-  );
-  return { ...room, status };
+  return inTransaction(() => {
+    getDb()
+      .prepare(`UPDATE rooms SET updated_at = ?, ${ROOM_COLUMNS.map(([c]) => `${c} = ?`).join(', ')} WHERE id = ?`)
+      .run(new Date().toISOString(), ...ROOM_COLUMNS.map(([, v]) => v(room)), room.id);
+    persistStay(room);
+    return getRoomById(room.id)!;
+  });
 }
 
 export function isRoomNumberTaken(propertyId: string, roomNumber: string, excludeRoomId?: string): boolean {
@@ -1399,7 +1603,7 @@ export function checkOutReservation(reservationId: string, actor = 'system'): { 
   } else {
     const now = new Date().toISOString();
     getDb()
-      .prepare(`UPDATE reservations SET status = 'checked_out', guest_token = NULL, checked_out_at = ?, updated_at = ? WHERE id = ?`)
+      .prepare(`UPDATE reservations SET status = 'checked_out', guest_token = NULL, greeting_name = NULL, checked_out_at = ?, updated_at = ? WHERE id = ?`)
       .run(now, now, reservationId);
     purgeGuestPhotoAfterStay(current.guestId);
     logAudit({
@@ -1678,34 +1882,13 @@ export function isDeviceSessionActive(rawToken: string, roomId: string): boolean
   return true;
 }
 
-export function listDevices(propertyId?: string | null): DeviceRecord[] {
-  const db = getDb();
-  const rows = propertyId
-    ? (db
-        .prepare('SELECT * FROM devices WHERE property_id = ? ORDER BY created_at DESC')
-        .all(propertyId) as Array<Record<string, string | null>>)
-    : (db.prepare('SELECT * FROM devices ORDER BY created_at DESC').all() as Array<
-        Record<string, string | null>
-      >);
-  return rows.map((r) => ({
-    id: r.id!,
-    propertyId: r.property_id!,
-    roomId: r.room_id!,
-    platform: (r.platform as DeviceRecord['platform']) || 'smart-tv',
-    name: r.name!,
-    status: (r.status as DeviceRecord['status']) || 'offline',
-    appVersion: r.app_version || undefined,
-    lastHeartbeatAt: r.last_heartbeat_at || undefined,
-    createdAt: r.created_at!,
-  }));
-}
+// ---------- DEVICE HEARTBEATS (AUD-030) ----------
+/** A paired TV reports in at least this often (HTTP heartbeat, or every SSE keep-alive). */
+export const DEVICE_HEARTBEAT_INTERVAL_MS = 60_000;
+/** Missed heartbeats before a device is shown offline. */
+export const DEVICE_OFFLINE_AFTER_MISSED = 3;
 
-export function getDeviceById(deviceId: string): DeviceRecord | null {
-  const db = getDb();
-  const r = db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId) as
-    | Record<string, string | null>
-    | undefined;
-  if (!r) return null;
+function mapDeviceRow(r: Record<string, string | null>): DeviceRecord {
   return {
     id: r.id!,
     propertyId: r.property_id!,
@@ -1717,6 +1900,93 @@ export function getDeviceById(deviceId: string): DeviceRecord | null {
     lastHeartbeatAt: r.last_heartbeat_at || undefined,
     createdAt: r.created_at!,
   };
+}
+
+/**
+ * Records a heartbeat for the device that owns this (active) token. A revoked or
+ * maintenance device keeps its status; an offline one comes back online.
+ * Returns null when the token belongs to no active session of this room.
+ */
+export function recordDeviceHeartbeat(
+  rawToken: string,
+  roomId: string,
+  info: { platform?: DeviceRecord['platform']; appVersion?: string } = {},
+  now = new Date()
+): { device: DeviceRecord; cameOnline: boolean } | null {
+  if (!rawToken || !isDeviceSessionActive(rawToken, roomId)) return null;
+  const db = getDb();
+  const row = db
+    .prepare(
+      `SELECT d.* FROM device_sessions ds JOIN devices d ON d.id = ds.device_id
+       WHERE ds.token_hash = ? AND ds.room_id = ? AND ds.revoked_at IS NULL`
+    )
+    .get(hashToken(rawToken), roomId) as Record<string, string | null> | undefined;
+  if (!row) return null;
+  const before = row.status;
+  const platform = info.platform && ['smart-tv', 'mini-pc', 'browser'].includes(info.platform) ? info.platform : null;
+  const appVersion = typeof info.appVersion === 'string' ? info.appVersion.trim().slice(0, 32) || null : null;
+  db.prepare(
+    `UPDATE devices SET
+       status = CASE WHEN status IN ('revoked', 'maintenance') THEN status ELSE 'online' END,
+       last_heartbeat_at = ?,
+       platform = COALESCE(?, platform),
+       app_version = COALESCE(?, app_version)
+     WHERE id = ?`
+  ).run(now.toISOString(), platform, appVersion, row.id!);
+  const device = getDeviceById(row.id!)!;
+  return { device, cameOnline: before === 'offline' && device.status === 'online' };
+}
+
+/** Marks online devices offline after DEVICE_OFFLINE_AFTER_MISSED missed heartbeats. */
+export function markStaleDevicesOffline(now = new Date()): DeviceRecord[] {
+  const db = getDb();
+  const cutoff = new Date(now.getTime() - DEVICE_HEARTBEAT_INTERVAL_MS * DEVICE_OFFLINE_AFTER_MISSED).toISOString();
+  const stale = db
+    .prepare(
+      `SELECT * FROM devices WHERE status = 'online' AND (last_heartbeat_at IS NULL OR last_heartbeat_at < ?)`
+    )
+    .all(cutoff) as Array<Record<string, string | null>>;
+  const mark = db.prepare(`UPDATE devices SET status = 'offline' WHERE id = ? AND status = 'online'`);
+  for (const r of stale) mark.run(r.id!);
+  return stale.map((r) => ({ ...mapDeviceRow(r), status: 'offline' as const }));
+}
+
+/** Most recently seen, non-revoked device of a room, as shown on the room card. */
+export function deviceInfoForRoom(roomId: string): Room['deviceInfo'] | undefined {
+  const row = getDb()
+    .prepare(
+      `SELECT platform, app_version, last_heartbeat_at, status FROM devices
+       WHERE room_id = ? AND status != 'revoked'
+       ORDER BY COALESCE(last_heartbeat_at, created_at) DESC LIMIT 1`
+    )
+    .get(roomId) as Record<string, string | null> | undefined;
+  if (!row) return undefined;
+  return {
+    platform: (row.platform as NonNullable<Room['deviceInfo']>['platform']) || 'smart-tv',
+    lastSeenAt: row.last_heartbeat_at || '',
+    appVersion: row.app_version || undefined,
+    status: (row.status as NonNullable<Room['deviceInfo']>['status']) || 'offline',
+  };
+}
+
+export function listDevices(propertyId?: string | null): DeviceRecord[] {
+  const db = getDb();
+  const rows = propertyId
+    ? (db
+        .prepare('SELECT * FROM devices WHERE property_id = ? ORDER BY created_at DESC')
+        .all(propertyId) as Array<Record<string, string | null>>)
+    : (db.prepare('SELECT * FROM devices ORDER BY created_at DESC').all() as Array<
+        Record<string, string | null>
+      >);
+  return rows.map(mapDeviceRow);
+}
+
+export function getDeviceById(deviceId: string): DeviceRecord | null {
+  const db = getDb();
+  const r = db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId) as
+    | Record<string, string | null>
+    | undefined;
+  return r ? mapDeviceRow(r) : null;
 }
 
 export function revokeDevice(deviceId: string): DeviceRecord | null {
@@ -2233,7 +2503,8 @@ function mediaIdFromUrl(url: string | undefined): string | null {
 function scrubOccasionRecord(where: string, ...params: string[]): void {
   getDb()
     .prepare(
-      `UPDATE special_occasions SET headline = '', message = '', photo_asset_id = NULL, is_active = 0 WHERE ${where}`
+      `UPDATE special_occasions SET headline = '', message = '', photo_asset_id = NULL, image_url = NULL,
+         requested_start_at = NULL, requested_end_at = NULL, is_active = 0 WHERE ${where}`
     )
     .run(...params);
 }
@@ -2251,11 +2522,14 @@ function syncOccasionRecord(stay: Stay, roomId: string, property: Property): voi
     delete occ.id;
     return;
   }
+  // start_at / end_at are the effective window; requested_* keep what staff entered, so an
+  // occasion "for the whole stay" follows the stay when it is extended.
   const startAt =
     occ.activeFrom || zonedWallTimeToInstant(stay.checkIn, 0, property.timezone)?.toISOString() || new Date().toISOString();
   const endAt =
     occ.activeUntil || getStayCheckoutDeadline(stay, property)?.toISOString() || new Date(Date.now() + 86400000).toISOString();
   const photo = mediaIdFromUrl(occ.imageUrl);
+  const imageUrl = !photo && occ.imageUrl && !occ.imageUrl.startsWith('/api/media/') ? occ.imageUrl : null;
   const existing = occ.id
     ? (db.prepare('SELECT id FROM special_occasions WHERE id = ? AND reservation_id = ?').get(occ.id, stay.reservationId) as
         | { id: string }
@@ -2263,15 +2537,32 @@ function syncOccasionRecord(stay: Stay, roomId: string, property: Property): voi
     : undefined;
   if (existing) {
     db.prepare(
-      `UPDATE special_occasions SET type = ?, headline = ?, message = ?, photo_asset_id = ?, start_at = ?, end_at = ?,
-         is_active = 1 WHERE id = ?`
-    ).run(occ.type, occ.headline, occ.message, photo, startAt, endAt, existing.id);
+      `UPDATE special_occasions SET type = ?, headline = ?, message = ?, photo_asset_id = ?, image_url = ?, start_at = ?, end_at = ?,
+         requested_start_at = ?, requested_end_at = ?, is_active = 1 WHERE id = ?`
+    ).run(occ.type, occ.headline, occ.message, photo, imageUrl, startAt, endAt, occ.activeFrom ?? null, occ.activeUntil ?? null, existing.id);
   } else {
+    // One active occasion per stay: a new one retires (and scrubs) any previous one.
+    scrubOccasionRecord('reservation_id = ? AND is_active = 1', stay.reservationId);
     occ.id = `occ-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
     db.prepare(
-      `INSERT INTO special_occasions (id, reservation_id, room_id, type, headline, message, photo_asset_id, start_at, end_at, is_active, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
-    ).run(occ.id, stay.reservationId, roomId, occ.type, occ.headline, occ.message, photo, startAt, endAt, new Date().toISOString());
+      `INSERT INTO special_occasions (id, reservation_id, room_id, type, headline, message, photo_asset_id, image_url,
+         start_at, end_at, requested_start_at, requested_end_at, is_active, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+    ).run(
+      occ.id,
+      stay.reservationId,
+      roomId,
+      occ.type,
+      occ.headline,
+      occ.message,
+      photo,
+      imageUrl,
+      startAt,
+      endAt,
+      occ.activeFrom ?? null,
+      occ.activeUntil ?? null,
+      new Date().toISOString()
+    );
   }
 }
 
@@ -2452,7 +2743,8 @@ export function checkoutAndPurgeRoom(roomId: string, actor = 'system'): Room | n
   if (room.stay?.reservationId) {
     const now = new Date().toISOString();
     db.prepare(
-      `UPDATE reservations SET status = 'checked_out', guest_token = NULL, checked_out_at = ?, updated_at = ? WHERE id = ? AND status = 'checked_in'`
+      `UPDATE reservations SET status = 'checked_out', guest_token = NULL, greeting_name = NULL, mode_override = 'auto',
+         checked_out_at = ?, updated_at = ? WHERE id = ? AND status = 'checked_in'`
     ).run(now, now, room.stay.reservationId);
   }
   // Occasion records keep only that an occasion existed; headline / message / photo are erased.

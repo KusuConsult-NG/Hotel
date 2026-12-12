@@ -36,7 +36,7 @@ let prop: Json;
 let otherProp: Json;
 
 const PNG_1x1 = Buffer.from(
-  '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0f01f0005000201e2b3a6a30000000049454e44ae426082',
+  '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000970485973000003e8000003e801b57b526b0000000d49444154089963f8cfc0f01f00050001ffabce36890000000049454e44ae426082',
   'hex'
 );
 
@@ -283,10 +283,11 @@ describe('P1 lifecycle correctness', () => {
     try {
       process.env.DB_PATH = legacyPath;
       const migrated = db.getDb();
-      const rows = migrated.prepare('SELECT id, room_number, data_json FROM rooms ORDER BY rowid').all() as Json[];
+      const rows = migrated.prepare('SELECT id, room_number FROM rooms ORDER BY rowid').all() as Json[];
       assert.equal(rows[0].room_number, '101');
       assert.equal(rows[1].room_number, '101-dup-bbbb');
-      assert.equal(JSON.parse(rows[1].data_json).roomNumber, '101-dup-bbbb');
+      // Since migration 004 the room record is read from columns (REQ-032).
+      assert.equal(db.getRoomById('room-bbbb')!.roomNumber, '101-dup-bbbb');
       const applied = migrated.prepare(`SELECT version FROM schema_migrations WHERE version = '003_p1_lifecycle.sql'`).get();
       assert.ok(applied, 'migration 003 recorded');
     } finally {
@@ -445,7 +446,9 @@ describe('P1 lifecycle correctness', () => {
     await api('POST', '/api/admin/occasions', { token: deskToken, body: { roomId: room.id, type: 'birthday', headline: 'Happy Birthday, Portrait' } });
     const tv = await api('GET', `/api/tv/${room.id}`, { token: deskToken });
     assert.equal(tv.body.resolvedMode, 'occasion');
-    assert.equal(tv.body.room.stay.occasion.imageUrl, url);
+    // The TV receives the portrait as a short-lived signed URL (AUD-033), not a bare path.
+    const signed = String(tv.body.room.stay.occasion.imageUrl);
+    assert.ok(signed.startsWith(`${url}?exp=`) && signed.includes('&sig='), signed);
     assert.equal((await fetch(`${base}${url}`)).status, 401, 'anonymous read refused');
     assert.equal((await fetch(`${base}${url}`, { headers: { Authorization: `Bearer ${otherMgrToken}` } })).status, 401, 'other tenant refused');
     assert.equal((await fetch(`${base}${url}`, { headers: { Authorization: `Bearer ${deskToken}` } })).status, 200);

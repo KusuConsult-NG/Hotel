@@ -167,10 +167,12 @@ export interface Room {
   lastIcalSyncAt?: string;
   lastIcalSyncStatus?: string;
   stay: Stay | null;
+  /** Derived from the room's most recently seen device (AUD-030); not stored on the room. */
   deviceInfo?: {
     platform: 'smart-tv' | 'mini-pc' | 'browser';
     lastSeenAt: string;
     appVersion?: string;
+    status?: 'online' | 'offline' | 'revoked' | 'maintenance';
   };
 }
 

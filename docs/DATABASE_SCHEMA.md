@@ -34,4 +34,14 @@ All 19 required entities must be implemented with foreign keys, indexes, unique 
 - `special_occasions` now written for every occasion (index on `reservation_id`), scrubbed at checkout.
 - `wifi_configurations` rebuilt: `security` CHECK (`WPA`, `WPA3`, `WEP`, `nopass`) and `hidden` column.
 - Index on `reservations(room_id, status)` for conflict checks.
-Still open (REQ-032): rooms and properties keep their primary data in `data_json`.
+Resolved by migration 004 (below): `data_json` no longer exists.
+
+## Migration 004 — normalize properties and rooms (2026-12-12)
+`db/migrations/004_normalize_properties_rooms.sql`:
+- Property settings move to columns (backfilled from `data_json`); legacy Unsplash default URLs rewritten to `/backgrounds/*.svg`.
+- New `checkout_checklist_items`; `amenities`, `house_rules`, `guest_guide_content`, `wifi_configurations` (room_id NULL = property) are now read, not just mirrored.
+- Room settings move to columns; device heartbeat times backfilled into `devices.last_heartbeat_at`.
+- `reservations` gains `mode_override`, `external_booking_id`, `greeting_name` (cleared at checkout). Legacy stays without a reservation get a migrated guest/reservation (`gst-mig-`/`res-mig-`).
+- `CREATE UNIQUE INDEX ux_reservations_one_checked_in ON reservations(room_id) WHERE status='checked_in'` (after de-duplication).
+- `special_occasions` gains `image_url`, `requested_start_at`, `requested_end_at`; enabled legacy occasions backfilled (`occ-mig-`).
+- `data_json` dropped from `properties` and `rooms`. The TV stay is derived: checked-in reservation + guest + active occasion.

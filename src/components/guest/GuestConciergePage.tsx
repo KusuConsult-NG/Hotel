@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
   BedDouble,
@@ -58,7 +58,32 @@ const QUICK_ACTIONS: Array<{
 export function GuestConciergePage() {
   const { roomId = 'mini-duplex-1' } = useParams();
   const [searchParams] = useSearchParams();
-  const guestToken = searchParams.get('t') || '';
+  // The QR link carries the stay token once; it is kept in sessionStorage, removed from the
+  // address bar (history, Referer) and sent to the API as a header (AUD-033).
+  const [guestToken] = useState(() => {
+    const key = `guest_stay_token_${roomId}`;
+    const fromUrl = searchParams.get('t') || '';
+    try {
+      if (fromUrl) sessionStorage.setItem(key, fromUrl);
+      return fromUrl || sessionStorage.getItem(key) || '';
+    } catch {
+      return fromUrl;
+    }
+  });
+  useEffect(() => {
+    if (!searchParams.has('t')) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('t');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [searchParams]);
+  const guestHeaders = useMemo<Record<string, string>>(
+    () => {
+      const headers: Record<string, string> = {};
+      if (guestToken) headers['X-Guest-Token'] = guestToken;
+      return headers;
+    },
+    [guestToken]
+  );
 
   const [data, setData] = useState<GuestPortalData | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -70,10 +95,8 @@ export function GuestConciergePage() {
 
   const load = useCallback(
     async (track = false) => {
-      const qs = new URLSearchParams();
-      if (guestToken) qs.set('t', guestToken);
-      if (track) qs.set('track', '1');
-      const res = await fetch(`/api/guest/${encodeURIComponent(roomId)}?${qs.toString()}`);
+      const qs = track ? '?track=1' : '';
+      const res = await fetch(`/api/guest/${encodeURIComponent(roomId)}${qs}`, { headers: guestHeaders });
       if (res.ok) {
         setAuthError(null);
         setData((await res.json()) as GuestPortalData);
@@ -82,7 +105,7 @@ export function GuestConciergePage() {
         setAuthError(err.error || 'Please scan the active QR code on your room TV to continue.');
       }
     },
-    [roomId, guestToken]
+    [roomId, guestHeaders]
   );
 
   useEffect(() => {
@@ -97,10 +120,10 @@ export function GuestConciergePage() {
     setSubmitting(true);
     try {
       const res = await fetch(
-        `/api/guest/${encodeURIComponent(roomId)}/requests?t=${encodeURIComponent(guestToken)}`,
+        `/api/guest/${encodeURIComponent(roomId)}/requests`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...guestHeaders },
           body: JSON.stringify({
             type: selectedAction.type,
             title: selectedAction.title,

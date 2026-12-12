@@ -8,9 +8,9 @@ import {
   saveRoomStay,
   updateRoomDetailsApi,
   uploadImage,
-  withAdminMediaAuth,
   type AdminRoom,
 } from '../../lib/api';
+import { AdminMediaImg } from './AdminMediaImg';
 
 interface RoomEditorModalProps {
   room: AdminRoom;
@@ -428,8 +428,8 @@ export function RoomEditorModal({
 
                 {occasionImageUrl && (
                   <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-2">
-                    <img
-                      src={withAdminMediaAuth(occasionImageUrl)}
+                    <AdminMediaImg
+                      src={occasionImageUrl}
                       alt="Occasion preview"
                       className="h-16 w-16 rounded-lg object-cover object-top"
                     />

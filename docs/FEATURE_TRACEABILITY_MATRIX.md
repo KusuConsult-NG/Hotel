@@ -1,6 +1,6 @@
 # Feature Traceability Matrix
 
-> **Statuses after the P1 lifecycle remediation (2026-12-12).** P1 re-verification evidence: `docs/audit-evidence/2026-12-12-p1-fixes/` (logs, `p1-e2e-results.json`, screenshots p1-01–08); rows changed by P1 cite it. Earlier: **P0 stop-ship remediation (2026-12-12).** Baseline: independent audit `docs/INDEPENDENT_AUDIT_2026-12-12.md` (evidence `docs/audit-evidence/2026-12-12/`). Re-verification of the P0 fixes: `docs/audit-evidence/2026-12-12-p0-fixes/` (gate logs, E2E JSON, screenshots 01–14). Rows changed by the remediation cite that evidence; every other row keeps its audit status.
+> **Statuses after the P2 robustness remediation (2026-12-12).** P2 evidence: `docs/audit-evidence/2026-12-12-p2-fixes/` (gate logs, `p2-e2e-results.json`, `p2-sse-reconnect-result.json`, screenshots p2-01–08); rows changed by P2 cite it. Earlier: **P1 lifecycle remediation (2026-12-12).** P1 re-verification evidence: `docs/audit-evidence/2026-12-12-p1-fixes/` (logs, `p1-e2e-results.json`, screenshots p1-01–08); rows changed by P1 cite it. Earlier: **P0 stop-ship remediation (2026-12-12).** Baseline: independent audit `docs/INDEPENDENT_AUDIT_2026-12-12.md` (evidence `docs/audit-evidence/2026-12-12/`). Re-verification of the P0 fixes: `docs/audit-evidence/2026-12-12-p0-fixes/` (gate logs, E2E JSON, screenshots 01–14). Rows changed by the remediation cite that evidence; every other row keeps its audit status.
 
 **Status Legend:** `VERIFIED` | `IMPLEMENTED — NOT VERIFIED` | `FAILED` | `BLOCKED` | `NOT STARTED`
 
@@ -9,13 +9,13 @@
 | REQ-001 | 16:9 full-screen landscape TV display | `TvDisplay.tsx` | `/api/tv/:roomId` | E2E 1920×1080 screenshots 01–06, no overflow (`TV-WELCOME-LAYOUT`) | VERIFIED |
 | REQ-002 | Property logo, name, subtitle | `TvDisplay.tsx`, `PropertySettingsModal.tsx` | `properties` | Name/subtitle rendered; uploaded logo image not exercised | IMPLEMENTED — NOT VERIFIED |
 | REQ-003 | Personalized greeting, welcome note & DND | `TvDisplay.tsx` | `reservations`→`rooms.stay` | `TV-WELCOME-RENDER`, `LIFE-1` | VERIFIED |
-| REQ-004 | Background imagery & guest photos | `TvDisplay.tsx`, `/api/media/:id` | `media_assets` | Paired portrait renders; Unsplash hotlinks w/o fallback (AUD-032); unpaired broken | IMPLEMENTED — NOT VERIFIED |
+| REQ-004 | Background imagery & guest photos | `TvDisplay.tsx`, `/api/media/:id` | `media_assets` | Default backgrounds bundled under `/backgrounds/*.svg` (no Unsplash); gradient fallback on image error; guest portrait served by signed URL (P2-17; `P2-TV-LOCAL-IMAGES`, `P2-TV-HERO-FALLBACK`, `P2-TV-PORTRAIT-SIGNED`, screenshots p2-01–03) | VERIFIED |
 | REQ-005 | Stay dates, nights, checkout date/time | `TvDisplay.tsx` | `rooms.stay` | `TV-NIGHTS`, `LIFE-1` | VERIFIED |
-| REQ-006 | Amenities & icons | `TvDisplay.tsx` | `properties.data_json` | Screenshot 01 | VERIFIED |
+| REQ-006 | Amenities & icons | `TvDisplay.tsx` | `amenities` | Screenshot 01 | VERIFIED |
 | REQ-007 | Wi-Fi SSID/password & functional QR | `WifiQrCard.tsx`, `api.ts`, `PropertySettingsModal.tsx` | `formatWifiQrString`, `wifi_configurations` (security, hidden) | AUD-020 FIXED: WPA/WPA3(SAE)/WEP/nopass + hidden, per property with room override (P1-13a/13b, audit AUD-020 PASS); browser QR decode `WIFI:T:WEP;S:…;P:abcde;H:true;;` (`P1-TV-WIFI-QR-SECURITY`, p1 screenshot 03) | VERIFIED |
 | REQ-008 | Local date & time in property timezone | `TvDisplay.tsx` | `property.timezone` | Screenshot 01 (UTC 13:58 → 2:58 PM WAT) | VERIFIED |
 | REQ-009 | Live weather (MET Norway) | `server/weather.ts`, `WeatherCard.tsx` | MET Norway | AUD-014/035 FIXED: no fabricated values (`status` live/stale/unavailable, `AUD-014` + p0 unit tests with stubbed provider, `TV-WEATHER-PROVENANCE` shows "Weather unavailable"); days bucketed by property tz (p0 `AUD-035`). Live api.met.no unreachable from sandbox | BLOCKED |
-| REQ-010 | House rules & quiet hours | `TvDisplay.tsx` | `properties.data_json` | Screenshot 01 | VERIFIED |
+| REQ-010 | House rules & quiet hours | `TvDisplay.tsx` | `house_rules`, `properties.quiet_hours` | Screenshot 01 | VERIFIED |
 | REQ-011 | `Press ▼` prompt & Guest Guide | `TvDisplay.tsx`, `GuestGuideModal.tsx` | — | `TV-DPAD-GUIDE`, `TV-BACK-KEY`, screenshot 02 | VERIFIED |
 | REQ-012 | Birthday / special-occasion screen | `TvDisplay.tsx` | `rooms.stay.occasion` | Screenshots 03, 13-paired | VERIFIED |
 | REQ-013 | Checkout screen, checklist, farewell | `TvDisplay.tsx` | `resolveRoomMode` | Screenshot 04 | VERIFIED |
@@ -26,37 +26,37 @@
 | REQ-018 | Scheduled special occasions | `resolveRoomMode`, `scheduler.ts`, `effectiveTvMode` | `special_occasions` | AUD-016 FIXED (persisted + scrubbed, P1-14d; audit PASS); AUD-027 FIXED: boundary scheduler pushes at start (P1-11b, real clock); browser switch ≈0.45 s live and ≈0.24 s offline via `modeTimeline` (`P1-TV-OCCASION-LIVE-SWITCH`, `P1-TV-OFFLINE-TIMELINE`) | VERIFIED |
 | REQ-019 | Deterministic screen priority | `resolveRoomMode` | `screen_overrides`, `rooms` | `tests/phase1` priority test (fixed clock; now includes checkout deadline → vacant) | VERIFIED |
 | REQ-020 | Checkout PII & photo removal | `checkoutAndPurgeRoom`, `scheduler.ts`, `integrations.ts`, `updateRoomStay` | `rooms`, `media_assets`, `reservations` | AUD-012/013/021/022 PASS (HTTP + unit); live deadline purge observed in server audit log (`scheduler:boot:checkout-deadline`). Cannot be VERIFIED until the guest-profile retention policy is decided (AUD-042) | IMPLEMENTED — NOT VERIFIED |
-| REQ-021 | Offline TV suppresses expired guest info | `TvDisplay.tsx` | `checkoutDeadline`, `localStorage` | `TV-OFFLINE-EXPIRED-SUPPRESS` and `TV-OFFLINE-CHECKOUT-TRANSITION` PASS (AUD-024 fixed); cache cleared on revoke/401; cache TTL still absent (AUD-034, P2) | VERIFIED |
+| REQ-021 | Offline TV suppresses expired guest info | `TvDisplay.tsx` | `checkoutDeadline`, `localStorage` | `TV-OFFLINE-EXPIRED-SUPPRESS` and `TV-OFFLINE-CHECKOUT-TRANSITION` PASS (AUD-024 fixed); cache cleared on revoke/401; AUD-034 FIXED: cache v2 with 7-day TTL, guest data stripped after 24 h or past checkout (P2-18d) | VERIFIED |
 | REQ-022 | Role dashboards (super admin / manager / reception) | `AdminDashboard.tsx`, `auth.ts` | `users`, `roles` | API roles PASS; only super-admin UI walked | IMPLEMENTED — NOT VERIFIED |
 | REQ-023 | Property & room management | `AdminDashboard.tsx`, `RoomEditorModal.tsx`, `server/index.ts` | `properties`, `rooms` (`ux_rooms_property_room_number`) | Room rename/delete + unique room no. FIXED (AUD-017 audit PASS; P1-10b/10c/14f; `P1-ADMIN-ROOM-RENAME-UI`). **Property delete/archive still not implemented** | FAILED |
-| REQ-024 | Guest profiles & photographs | `ReservationsPanel.tsx`, `server/index.ts` | `guests`, `media_assets` | Edit/delete/anonymise/photo upload+purge pass at API level (P1-14a/14b/14c, AUD-031); Guest Profiles panel UI not exercised in a browser | IMPLEMENTED — NOT VERIFIED |
+| REQ-024 | Guest profiles & photographs | `ReservationsPanel.tsx`, `server/index.ts` | `guests`, `media_assets` | Edit/delete/anonymise/photo upload+purge pass at API level (P1-14a/14b/14c, AUD-031); Guest Profiles panel walked in a browser: signed photo rendered, edit saved, delete removed the row (`P2-ADMIN-GUEST-PROFILE-UI`, screenshots p2-06/07) | VERIFIED |
 | REQ-025 | Stay extension & checkout time config | `RoomEditorModal.tsx`, `ReservationsPanel.tsx` | `PUT /reservations/:id`, `PUT /rooms/:id/stay` | AUD-009 FIXED (audit PASS, P1-9c); checkout time validated HH:MM (P1-10a); extend in browser (`P1-ADMIN-EXTEND-UI`, p1 screenshot 07) | VERIFIED |
 | REQ-026 | Live TV preview in dashboard | `TvPreviewModal.tsx` | `POST /api/admin/rooms/:id/preview-token`, iframe `/tv/:id?preview=` | `ADMIN-PREVIEW-IFRAME` PASS (screenshot 13); `TV-ADMIN-PREVIEW` PASS (no localStorage writes) | VERIFIED |
 | REQ-027 | Content & display templates | `TemplatesPanel.tsx`, `server/index.ts` | `display_templates` | AUD-002 PASS (property-scoped delete, global = super admin only); `tests/phase4_5` REQ-027 PASS | VERIFIED |
 | REQ-028 | Display schedules & screen overrides | `SchedulesPanel.tsx`, `resolveRoomMode`, `scheduler.ts` | `display_schedules`, `screen_overrides` | Schedules CRUD + resolver priority/guest guard (P1-14e); create in browser (`P1-ADMIN-SCHEDULE-UI`, screenshot 06); override expiry in property tz (P1-11c) and pushed at boundary (P1-11b mechanism) | VERIFIED |
-| REQ-029 | Media library & protected guest photos | `/api/media/:id`, `/api/admin/upload` | `media_assets` | AUD-004, AUD-018 PASS; AUD-019 FIXED (magic-byte sniffing, audit PASS); guest photos readable only in scope (P1-14c) | VERIFIED |
-| REQ-030 | Device pairing, monitoring, revocation | `server/index.ts`, `PairingScreen.tsx` | `devices`, `device_sessions` | AUD-005, `TV-PAIRING-FLOW`, `TV-REVOKE-RETURNS-TO-PAIR` PASS; device status never leaves `online` (AUD-030) | FAILED |
+| REQ-029 | Media library & protected guest photos | `/api/media/:id`, `/api/admin/upload` | `media_assets` | AUD-004, AUD-018 PASS; AUD-019 FIXED (magic-byte sniffing, audit PASS); guest photos readable only in scope (P1-14c); uploads re-encoded (P2-15a/b); media URLs signed, query tokens refused (P2-18a/b) | VERIFIED |
+| REQ-030 | Device pairing, monitoring, revocation | `server/index.ts`, `PairingScreen.tsx` | `devices`, `device_sessions` | AUD-005, `TV-PAIRING-FLOW`, `TV-REVOKE-RETURNS-TO-PAIR` PASS; AUD-030 FIXED: heartbeats (endpoint + open stream) update `last_heartbeat_at`, sweep marks offline after 3 missed beats with `DEVICE_OFFLINE` audit, revoked stays revoked (P2-16a/b; `P2-ADMIN-FLEET-OFFLINE` offline→online in the fleet table, screenshots p2-04/05) | VERIFIED |
 | REQ-031 | Audit logging & monitoring | `logAudit`, `/api/admin/audit` | `audit_logs` | DB-level scoped query only | IMPLEMENTED — NOT VERIFIED |
-| REQ-032 | Normalized relational DB (19 entities) | `db/migrations/001…003` | 19 tables | Unique room no. added (migration 003); `special_occasions`/`display_schedules` now used; rooms/properties still JSON blobs, other mirrors write-only | FAILED |
+| REQ-032 | Normalized relational DB (19 entities) | `db/migrations/001…003` | 19 tables | Migration 004 moves property/room settings to columns and lists to child tables (incl. `checkout_checklist_items`), drops `data_json`; stay derived from the single `checked_in` reservation (partial UNIQUE index) + guest + `special_occasions`; legacy blob DB migrates (P2-19a/b/c) | VERIFIED |
 | REQ-033 | Server-side authz & tenant isolation | `server/index.ts` | RBAC | `AUTH-1/2`, `ISO-1`, AUD-001/002/003/010/018 PASS; cross-property `/api/tv` read 401 (AUD-004) | VERIFIED |
 | REQ-034 | Enforced revocable device tokens | `resolveTvAccess` (`server/index.ts`) | `device_sessions` | Flag removed, always enforced: AUD-004/005 PASS, `SSE-1` (unauth stream 401), `TV-UNPAIRED-REDIRECT`, `TV-REVOKE-RETURNS-TO-PAIR` PASS | VERIFIED |
 | REQ-035 | Token-protected mobile concierge | `/api/guest/:roomId` | guest token | Token no longer in TV payload (AUD-004 PASS; `conciergePath` instead); `LIFE-1`: 200 with token, 401 after checkout; constant-time compare; ends at checkout deadline | VERIFIED |
-| REQ-036 | Upload security & dependency hygiene | `server/index.ts` | multer 2 | AUD-019 FIXED: stored MIME from content sniff, non-images rejected (audit PASS); `npm audit` 0 vulnerabilities (2026-12-12, after P1) | VERIFIED |
-| REQ-037 | Real-time SSE sync & reconnection | `/api/tv/:id/stream`, `TvDisplay.tsx` | SSE | `SSE-1`, `TV-MAINTENANCE-LIVE-SSE`, `SSE-RECONNECT-AFTER-RESTART` | VERIFIED |
+| REQ-036 | Upload security & dependency hygiene | `server/index.ts` | multer 2 | AUD-019 FIXED: stored MIME from content sniff, non-images rejected (audit PASS); AUD-019 complete: images re-encoded with sharp (EXIF stripped, polyglot payload not stored, P2-15a/b); `npm audit` 0 vulnerabilities (2026-12-12, after P2) | VERIFIED |
+| REQ-037 | Real-time SSE sync & reconnection | `/api/tv/:id/stream`, `TvDisplay.tsx` | SSE | `SSE-1`, `TV-MAINTENANCE-LIVE-SSE`, `SSE-RECONNECT-AFTER-RESTART`; re-verified after the move to single-use stream tickets (P2-18c, `P2-SSE-RECONNECT-AFTER-RESTART`: 2 opens, distinct tickets) | VERIFIED |
 | REQ-038 | iCal & PMS integrations | `server/integrations.ts` | per-property `integration_secrets`, iCal | AUD-003/012/013 PASS; secret rotation verified in browser (screenshot 14); live Airbnb/Booking/PMS endpoints unavailable (no credentials/network) | BLOCKED |
 | REQ-039 | Typecheck & production build | `package.json` | `tsc`, `vite` | exit 0 / exit 0 (2026-12-12 audit) | VERIFIED |
 | REQ-040 | Dev seed separated from production | `seed-dev.ts`, `db.ts`, `LoginScreen.tsx`, `auth.ts` | — | AUD-023, AUD-023b PASS (prod refuses `ChangeMeNow123!` and placeholder JWT); `ADMIN-LOGIN-PREFILL` PASS; prod bundle contains no demo credentials (grep) | VERIFIED |
-| REQ-041 | Automated unit/integration suite | `tests/`, `tests/audit/` | node:test | `npm test` 44/44; `npm run test:audit` 31/31 (p1 logs) | VERIFIED |
-| REQ-042 | Automated E2E browser suite | `tests/e2e/*.mjs` | Playwright | P1 suite 7/7, admin flows 2/2; audit suite 22/24 — 2 fail on blocked Unsplash images (AUD-032) | FAILED |
+| REQ-041 | Automated unit/integration suite | `tests/`, `tests/audit/` | node:test | `npm test` 56/56; `npm run test:audit` 31/31 (p2 logs) | VERIFIED |
+| REQ-042 | Automated E2E browser suite | `tests/e2e/*.mjs` | Playwright | Audit suite 24/24 (AUD-032 fixed), P1 7/7, P2 7/7, admin flows 2/2, `P2-SSE-RECONNECT-AFTER-RESTART` PASS (p2 logs) | VERIFIED |
 | REQ-043 | 1920×1080 visual comparison vs reference video | — | — | Reference video not available | BLOCKED |
 | REQ-044 | Physical TV / Mini PC remote & HDMI-CEC | `android-tv-app/`, `kiosk/` | hardware | No hardware, no Android SDK | BLOCKED |
 | REQ-045 | Production Docker deployment | `Dockerfile`, `docker-compose.yml`, `render.yaml` | Docker / Render | Config fixed (AUD-028: required strong `JWT_SECRET`; AUD-029: disk + paid plan in blueprint, pending owner approval); no Docker daemon, Render unreachable | BLOCKED |
 
-## Summary Tally (after P1 remediation — 2026-12-12)
+## Summary Tally (after P2 remediation — 2026-12-12)
 - **Total Mandatory Requirements:** 45
-- **VERIFIED:** 29 (**64.4%**) — up from 20 (44.4%) after P0 and 13 (28.9%) at the audit baseline
-- **IMPLEMENTED — NOT VERIFIED:** 6 (REQ-002, 004, 020, 022, 024, 031)
-- **FAILED:** 5 (REQ-015 AUD-037, REQ-023 property delete/archive, REQ-030 AUD-030, REQ-032 JSON blobs, REQ-042 Unsplash/AUD-032)
+- **VERIFIED:** 34 (**75.6%**) — up from 29 (64.4%) after P1, 20 (44.4%) after P0 and 13 (28.9%) at the audit baseline
+- **IMPLEMENTED — NOT VERIFIED:** 4 (REQ-002, 020, 022, 031)
+- **FAILED:** 2 (REQ-015 AUD-037, REQ-023 property delete/archive)
 - **BLOCKED:** 5 (REQ-009 live MET Norway unreachable, REQ-038 live iCal/PMS endpoints, REQ-043 reference video, REQ-044 hardware, REQ-045 Docker daemon / Render)
 - **NOT STARTED:** 0
-- **The application is not complete.** P2–P3 items in the audit plan remain open.
+- **The application is not complete.** P3 items in the audit plan, AUD-037 and property delete/archive remain open.

@@ -130,3 +130,37 @@ P1 browser checks (Chromium, 1920×1080):
 - `P1-ADMIN-ROOM-RENAME-UI` — room renamed in the room editor; no page errors.
 
 Not verified in this pass: the Guest Profiles panel UI (API-level only), and property delete/archive (not implemented). Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video.
+
+## P2 Robustness Remediation — Re-verification (2026-12-12)
+Evidence: `docs/audit-evidence/2026-12-12-p2-fixes/` (`logs/`, `screenshots/p2-01…p2-08`, `screenshots/p2-e2e-results.json`, `screenshots/p2-sse-reconnect-result.json`).
+
+| Gate | Command | Result |
+| :--- | :--- | :--- |
+| Typecheck | `npm run typecheck` | exit 0 (`logs/typecheck.log`) |
+| Unit / integration | `npm test` | **56/56 pass** (44 earlier + 12 new in `tests/p2_robustness.test.ts`) (`logs/npm-test.log`) |
+| Audit regression suite | `npm run test:audit` | **31/31 pass** (`logs/test-audit.log`) |
+| Production build | `npm run build` | exit 0 (`logs/build.log`) |
+| Dependency audit | `npm audit` | 0 vulnerabilities (`logs/npm-audit.log`; sharp 0.35.6 — 0.34.5 carried a high-severity advisory) |
+| P2 browser E2E | `DB_PATH=… node tests/e2e/p2-e2e.mjs` | **7/7 pass** (`logs/p2-e2e.log`) |
+| SSE reconnect | `node tests/e2e/p2-sse-reconnect.mjs` | **pass** — server killed and restarted; TV reopened the stream with a new ticket and showed maintenance (`logs/p2-sse-reconnect.log`) |
+| Audit browser E2E | `node tests/e2e/audit-e2e.mjs` | **24/24 pass** — was 22/24; TV-WELCOME-IMAGES / TV-WELCOME-CONSOLE now pass with local backgrounds (`logs/audit-e2e.log`) |
+| P1 browser E2E | `node tests/e2e/p1-e2e.mjs` | 7/7 pass (`logs/p1-e2e.log`) |
+| Admin flows E2E | `node tests/e2e/admin-flows-e2e.mjs` | 2/2 pass (`logs/admin-flows-e2e.log`) |
+
+New unit/integration tests (`tests/p2_robustness.test.ts`):
+- P2-15a: uploaded JPEG is re-encoded; EXIF/GPS removed; longest edge capped at 2560. P2-15b: a PNG with an appended HTML/script payload is stored without the payload; a truncated image and an HTML file disguised as `.png` get 400; no files left behind.
+- P2-16a: heartbeat endpoint updates `last_heartbeat_at`; the sweep marks a device offline after 3 missed 60 s beats and writes `DEVICE_OFFLINE`; the next beat brings it back online. P2-16b: an open stream counts as a heartbeat; a foreign room or revoked token gets 401; a revoked device stays revoked.
+- P2-17: default backgrounds are local files; no `unsplash.com` in server or client sources.
+- P2-18a: `?token=`, `?authToken=`, `?preview=` and `?t=` are refused by the API; the same credentials in headers work. P2-18b: signed media URLs are room/scope-bound, expire and reject tampering; admin signed-url endpoint returns 404 for other tenants. P2-18c: stream tickets are single-use, expire, and are bound to their room; admin ticket works. P2-18d: TV cache drops guest data after 24 h or past checkout, drops everything after 7 days, removes the legacy key.
+- P2-19a: `properties`/`rooms` have no `data_json`; settings and lists round-trip through columns and child tables. P2-19b: stay derived from the room's single `checked_in` reservation (partial UNIQUE index enforced); checkout clears `greeting_name`. P2-19c: migration 004 converts a legacy JSON-blob database.
+
+P2 browser checks (Chromium, 1920×1080):
+- `P2-TV-LOCAL-IMAGES` — hero `/backgrounds/welcome-suite.svg` loaded; no external image requests. (Fonts still come from fonts.googleapis.com / fonts.gstatic.com — see KNOWN_ISSUES.)
+- `P2-TV-HERO-FALLBACK` — broken background URL replaced by the gradient fallback.
+- `P2-TV-NO-TOKEN-URLS` — 11 TV requests, none with a token in the URL; stream opened with `?ticket=`; heartbeat sent.
+- `P2-TV-PORTRAIT-SIGNED` — occasion portrait loaded from `/api/media/<id>?exp=…&sig=…`.
+- `P2-ADMIN-FLEET-OFFLINE` — device with an aged heartbeat reported offline by the API ≈25 s later (sweep interval 30 s); fleet badge offline → online after its TV opened.
+- `P2-ADMIN-GUEST-PROFILE-UI` — Guest Profiles panel: signed photo rendered, edit saved, delete removed the row, no page errors.
+- `P2-ADMIN-NO-TOKEN-URLS` — 51 admin requests, 0 with a token in the URL; admin stream uses a ticket.
+
+Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video. Still **FAILED**: REQ-015 (AUD-037), REQ-023 (property delete/archive).

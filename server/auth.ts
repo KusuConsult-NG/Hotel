@@ -195,3 +195,29 @@ export function requireAuth(roles?: UserRole[]) {
     next();
   };
 }
+
+// ---------- SIGNED MEDIA URLS (AUD-033) ----------
+// Private media is fetched by <img> tags, which cannot send headers. Instead of putting a
+// bearer token in the URL, the server hands out a URL signed for one asset with an expiry.
+
+const MEDIA_URL_KEY = crypto.createHmac('sha256', JWT_SECRET).update('media-url-v1').digest();
+export const MEDIA_URL_TTL_SECONDS = 12 * 60 * 60;
+
+function mediaSignature(assetId: string, exp: number): string {
+  return base64UrlEncode(crypto.createHmac('sha256', MEDIA_URL_KEY).update(`${assetId}.${exp}`).digest());
+}
+
+/** `/api/media/<id>?exp=<unix seconds>&sig=<hmac>`; valid for one asset until exp. */
+export function signMediaUrl(assetId: string, ttlSeconds = MEDIA_URL_TTL_SECONDS, nowMs = Date.now()): string {
+  const exp = Math.floor(nowMs / 1000) + Math.max(1, Math.floor(ttlSeconds));
+  return `/api/media/${encodeURIComponent(assetId)}?exp=${exp}&sig=${mediaSignature(assetId, exp)}`;
+}
+
+export function verifyMediaSignature(assetId: string, exp: unknown, sig: unknown, nowMs = Date.now()): boolean {
+  const expNum = Number(exp);
+  if (!Number.isInteger(expNum) || typeof sig !== 'string' || !sig) return false;
+  if (nowMs / 1000 > expNum) return false;
+  const a = Buffer.from(sig);
+  const b = Buffer.from(mediaSignature(assetId, expNum));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}

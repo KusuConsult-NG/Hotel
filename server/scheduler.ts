@@ -5,11 +5,12 @@ import {
   isStayPastCheckoutDeadline,
   listRooms,
   logAudit,
+  markStaleDevicesOffline,
   nextModeBoundary,
   resolveRoomMode,
 } from './db.js';
 import { syncRoomIcal } from './integrations.js';
-import type { ResolvedScreenMode } from './types.js';
+import type { DeviceRecord, ResolvedScreenMode } from './types.js';
 
 type Broadcast = (roomId: string, event?: string) => Promise<void>;
 
@@ -125,13 +126,33 @@ export async function runMaintenanceCycle(
   };
 }
 
-export function startBackgroundScheduler(broadcastRoomUpdate: Broadcast): { stop: () => void } {
+/** Devices that missed DEVICE_OFFLINE_AFTER_MISSED heartbeats are marked offline (AUD-030). */
+export function runDeviceSweep(now = new Date(), onDeviceOffline?: (device: DeviceRecord) => void): DeviceRecord[] {
+  const offline = markStaleDevicesOffline(now);
+  for (const device of offline) {
+    logAudit({
+      actor: 'scheduler',
+      action: 'DEVICE_OFFLINE',
+      propertyId: device.propertyId,
+      roomId: device.roomId,
+      details: `${device.name} missed its heartbeats (last ${device.lastHeartbeatAt || 'never'})`,
+    });
+    onDeviceOffline?.(device);
+  }
+  return offline;
+}
+
+export function startBackgroundScheduler(
+  broadcastRoomUpdate: Broadcast,
+  hooks: { onDeviceOffline?: (device: DeviceRecord) => void } = {}
+): { stop: () => void } {
   // Mode boundaries (occasion start/end, override and schedule expiry, checkout day and
   // deadline) are pushed AT the boundary (AUD-027): a single timer is armed for the
   // earliest upcoming boundary across all rooms, capped at one minute as a safety net.
   const MAX_WAIT_MS = 60 * 1000;
   const BOUNDARY_SLACK_MS = 250; // evaluate just after the instant so the resolver sees the new state
   const ICAL_INTERVAL_MS = 15 * 60 * 1000; // iCal feeds: every 15 minutes
+  const DEVICE_SWEEP_INTERVAL_MS = 30 * 1000; // offline detection granularity
   const swallow = (label: string) => (err: unknown) => {
     console.error(`[scheduler] ${label} failed:`, err instanceof Error ? err.message : err);
   };
@@ -171,6 +192,14 @@ export function startBackgroundScheduler(broadcastRoomUpdate: Broadcast): { stop
     runMaintenanceCycle(broadcastRoomUpdate, 'scheduler').catch(swallow('maintenance cycle'));
   }, ICAL_INTERVAL_MS);
   icalTimer.unref?.();
+  const deviceTimer = setInterval(() => {
+    try {
+      runDeviceSweep(new Date(), hooks.onDeviceOffline);
+    } catch (err) {
+      swallow('device sweep')(err);
+    }
+  }, DEVICE_SWEEP_INTERVAL_MS);
+  deviceTimer.unref?.();
   rearmHook = arm;
   // Run the deadline pass once at boot so a restart never leaves expired guests on screen.
   running = true;
@@ -185,6 +214,7 @@ export function startBackgroundScheduler(broadcastRoomUpdate: Broadcast): { stop
       stopped = true;
       if (boundaryTimer) clearTimeout(boundaryTimer);
       clearInterval(icalTimer);
+      clearInterval(deviceTimer);
       if (rearmHook === arm) rearmHook = null;
     },
   };
