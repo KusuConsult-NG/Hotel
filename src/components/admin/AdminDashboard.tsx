@@ -843,7 +843,45 @@ export function AdminDashboard() {
               </form>
             )}
 
-            {/* Rooms Grid */}
+            {/* Rooms Grid or First-Run Onboarding Empty State */}
+            {state.properties.length === 0 ? (
+              <div className="mt-6 rounded-2xl border border-amber-400/25 bg-amber-500/[0.05] p-8 text-center">
+                <Building2 className="mx-auto h-9 w-9 text-amber-300" />
+                <h3 className="mt-3 text-lg font-bold text-white">
+                  Welcome! Create your first Hotel or Short-let Property
+                </h3>
+                <p className="mx-auto mt-1 max-w-md text-xs text-white/65">
+                  Production starts clean with zero demo fixtures. Add your property, then add a
+                  room to start pairing Smart TVs or Mini PCs.
+                </p>
+                {isSuperAdmin && (
+                  <button
+                    onClick={() => setAddingProp(true)}
+                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-semibold text-neutral-950 hover:bg-amber-300"
+                  >
+                    <Plus className="h-4 w-4" /> Create First Property
+                  </button>
+                )}
+              </div>
+            ) : propertyRooms.length === 0 ? (
+              <div className="mt-6 rounded-2xl border border-white/15 bg-white/[0.03] p-8 text-center">
+                <Tv className="mx-auto h-9 w-9 text-amber-300" />
+                <h3 className="mt-3 text-lg font-bold text-white">
+                  No rooms yet in {activeProperty?.name}
+                </h3>
+                <p className="mt-1 text-xs text-white/65">
+                  Add your first room so you can check in guests and pair a Smart TV or Mini PC.
+                </p>
+                {canManageProperty && (
+                  <button
+                    onClick={() => setAddingRoom(true)}
+                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-semibold text-neutral-950 hover:bg-amber-300"
+                  >
+                    <Plus className="h-4 w-4" /> Add First Room
+                  </button>
+                )}
+              </div>
+            ) : (
             <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
               {propertyRooms.map((room) => (
                 <div
@@ -972,6 +1010,7 @@ export function AdminDashboard() {
                 </div>
               ))}
             </div>
+            )}
 
             {/* Pair New Smart TV / Mini PC Bar */}
             <section className="mt-10 rounded-2xl border border-white/12 bg-gradient-to-r from-white/[0.04] to-amber-500/[0.05] p-6">
@@ -1001,17 +1040,23 @@ export function AdminDashboard() {
                   <select
                     value={pairRoomId}
                     onChange={(e) => setPairRoomId(e.target.value)}
-                    className="rounded-xl border border-white/20 bg-black/50 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400"
+                    disabled={state.rooms.length === 0}
+                    className="rounded-xl border border-white/20 bg-black/50 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400 disabled:opacity-50"
                   >
-                    {state.rooms.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name} (Room {r.roomNumber})
-                      </option>
-                    ))}
+                    {state.rooms.length === 0 ? (
+                      <option value="">Add a property &amp; room above first</option>
+                    ) : (
+                      state.rooms.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name} (Room {r.roomNumber})
+                        </option>
+                      ))
+                    )}
                   </select>
                   <button
                     type="submit"
-                    className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-semibold text-neutral-950 hover:bg-amber-300"
+                    disabled={state.rooms.length === 0 || !pairCode.trim()}
+                    className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-semibold text-neutral-950 hover:bg-amber-300 disabled:opacity-40"
                   >
                     Pair Device
                   </button>
