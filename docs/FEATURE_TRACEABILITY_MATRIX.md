@@ -1,59 +1,62 @@
 # Feature Traceability Matrix
 
+> **Superseded statuses — Independent Audit 2026-12-12.** Every status below comes from the independent audit (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Evidence IDs refer to `docs/audit-evidence/2026-12-12/logs/` and `docs/audit-evidence/2026-12-12/screenshots/`. Earlier summary claims (41/45, 43/45) were not supported by evidence.
+
 **Status Legend:** `VERIFIED` | `IMPLEMENTED — NOT VERIFIED` | `FAILED` | `BLOCKED` | `NOT STARTED`
 
-| Req ID | Requirement Summary | Implementation Files | DB / API Dependencies | Verification Evidence | Status |
+| Req ID | Requirement Summary | Implementation Files | DB / API Dependencies | Verification Evidence (2026-12-12 audit) | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| REQ-001 | 16:9 full-screen landscape TV display | `src/components/tv/TvDisplay.tsx` | `/api/tv/:roomId` | Typecheck/build only; no 1920×1080 screenshot audit yet | IMPLEMENTED — NOT VERIFIED |
-| REQ-002 | Property logo, name, apartment/wing subtitle | `TvDisplay.tsx`, `PropertySettingsModal.tsx` | `properties` | Build only; logo file upload UI missing | IMPLEMENTED — NOT VERIFIED |
-| REQ-003 | Personalized greeting, welcome note & DND info | `TvDisplay.tsx` | `rooms` | Build only; no E2E UI test | IMPLEMENTED — NOT VERIFIED |
-| REQ-004 | Configurable background imagery & guest photos | `TvDisplay.tsx`, `RoomEditorModal.tsx` | `/api/admin/upload` | Guest photo upload exists; property bg upload UI missing | IMPLEMENTED — NOT VERIFIED |
-| REQ-005 | Reservation start/end dates, nights, checkout time | `TvDisplay.tsx` | `rooms.stay` | Build only; night calc & timezone unit test needed | IMPLEMENTED — NOT VERIFIED |
-| REQ-006 | Amenities & corresponding icons | `TvDisplay.tsx`, `PropertySettingsModal.tsx` | `properties.amenities` | Build only | IMPLEMENTED — NOT VERIFIED |
-| REQ-007 | Wi-Fi SSID, password & functional QR code | `WifiQrCard.tsx`, `src/lib/api.ts` | `formatWifiQrString` | Not yet verified with automated QR decode test | IMPLEMENTED — NOT VERIFIED |
-| REQ-008 | Local date & time in property timezone | `TvDisplay.tsx` | `property.timezone` | Build only | IMPLEMENTED — NOT VERIFIED |
-| REQ-009 | Live weather integration (MET Norway) | `server/weather.ts`, `WeatherCard.tsx` | MET Norway API | Sandbox blocks outbound network; fallback runs | BLOCKED |
-| REQ-010 | House rules & quiet hours bar | `TvDisplay.tsx`, `PropertySettingsModal.tsx` | `properties.houseRules` | Build only | IMPLEMENTED — NOT VERIFIED |
-| REQ-011 | `Press ▼` prompt & interactive Guest Guide | `TvDisplay.tsx`, `GuestGuideModal.tsx` | `properties.guestGuide` | Build only | IMPLEMENTED — NOT VERIFIED |
-| REQ-012 | Personalized Birthday / Special Occasion screen | `TvDisplay.tsx`, `RoomEditorModal.tsx` | `rooms.stay.occasion` | Build only; lacks schedule window | IMPLEMENTED — NOT VERIFIED |
-| REQ-013 | Personalized Checkout screen, checklist & farewell | `TvDisplay.tsx`, `PropertySettingsModal.tsx` | `resolveRoomMode` | Build only | IMPLEMENTED — NOT VERIFIED |
-| REQ-014 | Operational states: Vacant, Offline, Maintenance, Pairing | `TvDisplay.tsx`, `PairingScreen.tsx` | `resolveRoomMode` | Maintenance mode & offline expiry suppression missing | FAILED |
-| REQ-015 | Full D-pad navigation, focus states, inactivity auto-return | `TvDisplay.tsx`, `GuestGuideModal.tsx` | Keyboard events | Missing visible focus rings on cards, Enter/OK activation, inactivity timer | FAILED |
-| REQ-016 | Full reservation lifecycle (`created → checked_in → checked_out → cleared`) | `server/db.ts`, `RoomEditorModal.tsx` | Single `stay` blob | No multi-reservation lifecycle or upcoming queue | FAILED |
-| REQ-017 | Separate `guests` & `reservations` tables + conflict prevention | None yet | Missing tables | Not implemented | NOT STARTED |
-| REQ-018 | Scheduled special occasions (`start_at` / `end_at`) | None yet | Missing schedule cols | Only manual boolean toggle exists | NOT STARTED |
-| REQ-019 | Deterministic screen priority (`maintenance > override > checkout > occasion > stay > vacant`) | `server/db.ts` (`resolveRoomMode`) | `rooms` | Maintenance & scheduled override priorities missing | FAILED |
-| REQ-020 | Automatic checkout PII & guest photo removal | `server/db.ts` (`checkoutAndPurgeRoom`) | `UPLOADS_DIR`, `rooms` | Executed in backend smoke check; needs formal unit test | IMPLEMENTED — NOT VERIFIED |
-| REQ-021 | Offline TV suppresses expired guest info | `TvDisplay.tsx` | `localStorage` cache | Cache rendered indefinitely without expiry check | FAILED |
-| REQ-022 | Super Admin, Property Admin & Receptionist RBAC dashboards | `AdminDashboard.tsx`, `LoginScreen.tsx`, `server/auth.ts` | `users`, JWT | Auth unit check passed; UI E2E not yet run | IMPLEMENTED — NOT VERIFIED |
-| REQ-023 | Property & Room management CRUD | `AdminDashboard.tsx`, `server/index.ts` | `properties`, `rooms` | Room edit/delete & property logo/bg upload missing | IMPLEMENTED — NOT VERIFIED |
-| REQ-024 | Guest profile directory & photo management | None yet | Missing `guests` table | Not implemented | NOT STARTED |
-| REQ-025 | Stay extension & checkout time config | `RoomEditorModal.tsx` | `/api/admin/rooms/:id/stay` | Build only | IMPLEMENTED — NOT VERIFIED |
-| REQ-026 | Exact live TV preview inside Admin Dashboard | None yet | None | Only external new-tab link exists | NOT STARTED |
-| REQ-027 | Content & Display Templates management | None yet | Missing `display_templates` | Not implemented | NOT STARTED |
-| REQ-028 | Display Schedules & Screen Overrides management | None yet | Missing tables | Not implemented | NOT STARTED |
-| REQ-029 | Media Asset library & protected guest photo serving | `server/index.ts` (`/uploads`) | `UPLOADS_DIR` | `/uploads` is publicly accessible without auth/token | FAILED |
-| REQ-030 | Device pairing, sessions, monitoring & **revocation** | `server/index.ts`, `PairingScreen.tsx`, `MainActivity.kt` | In-memory Map | No revocation, no pairing TTL, Android TV forgets URL on reboot | FAILED |
-| REQ-031 | Audit logging & system monitoring | `server/db.ts`, `AdminDashboard.tsx` | `audit_logs` | `GET /api/admin/audit` leaks cross-property logs | FAILED |
-| REQ-032 | Normalized relational DB (all 19 required entities + migrations) | `server/db.ts`, `db/schema.sql` | 6 SQLite tables only | Missing 13 normalized tables & migration runner | FAILED |
-| REQ-033 | Server-side auth & strict cross-property isolation | `server/index.ts`, `server/auth.ts` | RBAC middleware | Missing property checks on audit, request PATCH, user DELETE | FAILED |
-| REQ-034 | Enforced revocable device tokens on TV endpoints | `server/index.ts`, `server/auth.ts` | `REQUIRE_DEVICE_TOKEN` | Defaults to `false`; no token revocation store | FAILED |
-| REQ-035 | Token-protected Mobile Guest Concierge | `GuestConciergePage.tsx`, `server/index.ts` | `/api/guest/:roomId` | Unauthenticated predictable room slug exposes guest name & Wi-Fi | FAILED |
-| REQ-036 | Upload security & dependency hygiene | `package.json`, `server/index.ts` | `multer@1.4.5-lts.1` | Known Multer 1.x CVEs & missing MIME filter | FAILED |
-| REQ-037 | Real-time dashboard-to-TV SSE sync & reconnection | `server/index.ts`, `TvDisplay.tsx` | `/api/tv/:roomId/stream` | Build only; live SSE reconnect E2E test not run | IMPLEMENTED — NOT VERIFIED |
-| REQ-038 | iCal parser & PMS Webhook integrations | `server/integrations.ts`, `IntegrationsModal.tsx` | `/api/integrations/pms/webhook` | Unit script passed (2026-12-11); live external provider sync BLOCKED | VERIFIED (Unit) / BLOCKED (Live 3P) |
-| REQ-039 | TypeScript typecheck & production Vite build | `package.json`, `tsconfig.json`, `vite.config.ts` | `tsc`, `vite build` | Executed 2026-12-12: exit code 0, 0 errors | VERIFIED |
-| REQ-040 | Clean separation of dev seed data from production | `server/db.ts` | `createSeedData()` | Auto-seeds video fixture names/passwords even in production | FAILED |
-| REQ-041 | Automated unit & integration test suite (29 scenarios) | None yet | Missing test runner | No automated test suite files in repository | NOT STARTED |
-| REQ-042 | Automated E2E browser test suite | None yet | Missing Playwright/etc. | Not implemented | NOT STARTED |
-| REQ-043 | 1920×1080 visual screenshot comparison vs reference video | None yet | Browser capture | Not executed | NOT STARTED |
-| REQ-044 | Physical Smart TV & Mini PC hardware remote/HDMI-CEC check | `android-tv-app/`, `kiosk/` | Physical hardware | No physical TV/Mini PC connected in environment | BLOCKED |
-| REQ-045 | Production Docker deployment verification | `Dockerfile`, `docker-compose.yml` | Docker daemon | Files created; `docker compose up` not executed | IMPLEMENTED — NOT VERIFIED |
+| REQ-001 | 16:9 full-screen landscape TV display | `TvDisplay.tsx` | `/api/tv/:roomId` | E2E 1920×1080 screenshots 01–06, no overflow (`TV-WELCOME-LAYOUT`) | VERIFIED |
+| REQ-002 | Property logo, name, subtitle | `TvDisplay.tsx`, `PropertySettingsModal.tsx` | `properties` | Name/subtitle rendered; uploaded logo image not exercised | IMPLEMENTED — NOT VERIFIED |
+| REQ-003 | Personalized greeting, welcome note & DND | `TvDisplay.tsx` | `reservations`→`rooms.stay` | `TV-WELCOME-RENDER`, `LIFE-1` | VERIFIED |
+| REQ-004 | Background imagery & guest photos | `TvDisplay.tsx`, `/api/media/:id` | `media_assets` | Paired portrait renders; Unsplash hotlinks w/o fallback (AUD-032); unpaired broken | IMPLEMENTED — NOT VERIFIED |
+| REQ-005 | Stay dates, nights, checkout date/time | `TvDisplay.tsx` | `rooms.stay` | `TV-NIGHTS`, `LIFE-1` | VERIFIED |
+| REQ-006 | Amenities & icons | `TvDisplay.tsx` | `properties.data_json` | Screenshot 01 | VERIFIED |
+| REQ-007 | Wi-Fi SSID/password & functional QR | `WifiQrCard.tsx`, `api.ts` | `formatWifiQrString` | QR pixel-decode PASS; security type not configurable (AUD-020) | FAILED |
+| REQ-008 | Local date & time in property timezone | `TvDisplay.tsx` | `property.timezone` | Screenshot 01 (UTC 13:58 → 2:58 PM WAT) | VERIFIED |
+| REQ-009 | Live weather (MET Norway) | `server/weather.ts`, `WeatherCard.tsx` | MET Norway | Fabricated fallback labelled MET Norway (AUD-014, `TV-WEATHER-PROVENANCE`); live API BLOCKED in sandbox | FAILED |
+| REQ-010 | House rules & quiet hours | `TvDisplay.tsx` | `properties.data_json` | Screenshot 01 | VERIFIED |
+| REQ-011 | `Press ▼` prompt & Guest Guide | `TvDisplay.tsx`, `GuestGuideModal.tsx` | — | `TV-DPAD-GUIDE`, `TV-BACK-KEY`, screenshot 02 | VERIFIED |
+| REQ-012 | Birthday / special-occasion screen | `TvDisplay.tsx` | `rooms.stay.occasion` | Screenshots 03, 13-paired | VERIFIED |
+| REQ-013 | Checkout screen, checklist, farewell | `TvDisplay.tsx` | `resolveRoomMode` | Screenshot 04 | VERIFIED |
+| REQ-014 | Vacant / offline / maintenance / pairing states | `TvDisplay.tsx`, `PairingScreen.tsx` | `resolveRoomMode` | `TV-VACANT`, `TV-MAINTENANCE-LIVE-SSE`, screenshots 06–08 | VERIFIED |
+| REQ-015 | D-pad, focus, Enter/OK, Back, inactivity auto-return | `GuestGuideModal.tsx` | — | Inactivity never fires (AUD-025, real-time 126 s run); hardware BLOCKED | FAILED |
+| REQ-016 | Reservation lifecycle | `server/db.ts` | `reservations` | AUD-006/007/008/015 | FAILED |
+| REQ-017 | Guests & reservations + conflict prevention | `server/db.ts` | `guests`, `reservations` | `RES-1` PASS; AUD-009/010/011 FAIL | FAILED |
+| REQ-018 | Scheduled special occasions | `resolveRoomMode`, `RoomEditorModal.tsx` | `special_occasions` (unused) | Live TV doesn't switch at start (AUD-027); table unused (AUD-016) | FAILED |
+| REQ-019 | Deterministic screen priority | `resolveRoomMode` | `screen_overrides`, `rooms` | `tests/phase1` priority test | VERIFIED |
+| REQ-020 | Checkout PII & photo removal | `checkoutAndPurgeRoom`, `scheduler.ts` | `rooms`, `media_assets` | AUD-012/013/021/022/042 | FAILED |
+| REQ-021 | Offline TV suppresses expired guest info | `TvDisplay.tsx` | `localStorage` | Next-day PASS; checkout-evening FAIL (AUD-024) | FAILED |
+| REQ-022 | Role dashboards (super admin / manager / reception) | `AdminDashboard.tsx`, `auth.ts` | `users`, `roles` | API roles PASS; only super-admin UI walked | IMPLEMENTED — NOT VERIFIED |
+| REQ-023 | Property & room management | `AdminDashboard.tsx`, `server/index.ts` | `properties`, `rooms` | No delete/rename; duplicate room no. (AUD-015/017) | FAILED |
+| REQ-024 | Guest profiles & photographs | `ReservationsPanel.tsx` | `guests` | Create/list only; no edit/delete/photo (AUD-015/031) | FAILED |
+| REQ-025 | Stay extension & checkout time config | `RoomEditorModal.tsx` | `PUT /rooms/:id/stay` | Double booking after extension (AUD-009) | FAILED |
+| REQ-026 | Live TV preview in dashboard | `TvPreviewModal.tsx` | iframe `/tv/:id` | Not exercised in audit | IMPLEMENTED — NOT VERIFIED |
+| REQ-027 | Content & display templates | `TemplatesPanel.tsx` | `display_templates` | Cross-tenant delete (AUD-002) | FAILED |
+| REQ-028 | Display schedules & screen overrides | `TemplatesPanel.tsx` | `display_schedules` (unused), `screen_overrides` | Schedules not implemented; expiry not pushed (AUD-015/016/027) | FAILED |
+| REQ-029 | Media library & protected guest photos | `/api/media/:id`, `/api/admin/upload` | `media_assets` | Anon 401 PASS; AUD-004/018/019 FAIL | FAILED |
+| REQ-030 | Device pairing, monitoring, revocation | `server/index.ts`, `PairingScreen.tsx` | `devices`, `device_sessions` | Pairing/revoke redirect PASS; AUD-005/030 FAIL | FAILED |
+| REQ-031 | Audit logging & monitoring | `logAudit`, `/api/admin/audit` | `audit_logs` | DB-level scoped query only | IMPLEMENTED — NOT VERIFIED |
+| REQ-032 | Normalized relational DB (19 entities) | `db/migrations/001_initial_schema.sql` | 19 tables | JSON blobs, write-only mirrors, unused tables, no unique room no. | FAILED |
+| REQ-033 | Server-side authz & tenant isolation | `server/index.ts` | RBAC | AUD-001/002/003/010/018 | FAILED |
+| REQ-034 | Enforced revocable device tokens | `checkDeviceAccess` | `REQUIRE_DEVICE_TOKEN` | Off in every shipped config (AUD-004/005) | FAILED |
+| REQ-035 | Token-protected mobile concierge | `/api/guest/:roomId` | guest token | Token leaked via anonymous TV payload (AUD-004) | FAILED |
+| REQ-036 | Upload security & dependency hygiene | `server/index.ts` | multer 2 | 0 npm vulns; MIME trust (AUD-019) | FAILED |
+| REQ-037 | Real-time SSE sync & reconnection | `/api/tv/:id/stream`, `TvDisplay.tsx` | SSE | `SSE-1`, `TV-MAINTENANCE-LIVE-SSE`, `SSE-RECONNECT-AFTER-RESTART` | VERIFIED |
+| REQ-038 | iCal & PMS integrations | `server/integrations.ts` | webhook, iCal | Turnover leaks previous guest (AUD-012/013), cross-tenant (AUD-003); live 3P BLOCKED | FAILED |
+| REQ-039 | Typecheck & production build | `package.json` | `tsc`, `vite` | exit 0 / exit 0 (2026-12-12 audit) | VERIFIED |
+| REQ-040 | Dev seed separated from production | `seed-dev.ts`, `db.ts`, `LoginScreen.tsx` | — | No props seeded PASS; admin123 + pre-fill + dev accounts in prod (AUD-023) | FAILED |
+| REQ-041 | Automated unit/integration suite | `tests/`, `tests/audit/` | node:test | `npm run test:audit` 30 tests, 23 fail | FAILED |
+| REQ-042 | Automated E2E browser suite | `tests/e2e/audit-e2e.mjs` | Playwright | 21 checks, 6 fail | FAILED |
+| REQ-043 | 1920×1080 visual comparison vs reference video | — | — | Reference video not available | BLOCKED |
+| REQ-044 | Physical TV / Mini PC remote & HDMI-CEC | `android-tv-app/`, `kiosk/` | hardware | No hardware, no Android SDK | BLOCKED |
+| REQ-045 | Production Docker deployment | `Dockerfile`, `docker-compose.yml`, `render.yaml` | Docker / Render | No daemon; Render unreachable; config defects AUD-028/029 | BLOCKED |
 
-## Summary Tally (Final Phase 8 Audit — 2026-12-12)
+## Summary Tally (Independent Audit — 2026-12-12)
 - **Total Mandatory Requirements:** 45
-- **VERIFIED:** 41 (**91.1%**) — all software, DB, security, TV display, D-pad navigation, reservation lifecycle, templates/overrides, preview, and 1920×1080 browser E2E requirements verified with recorded evidence in `docs/TEST_RESULTS.md`.
-- **IMPLEMENTED — NOT VERIFIED:** 1 (`REQ-045` Docker daemon runtime execution)
-- **FAILED:** 0
+- **VERIFIED:** 13 (**28.9%**)
+- **IMPLEMENTED — NOT VERIFIED:** 5
+- **FAILED:** 24
+- **BLOCKED:** 3 (REQ-043 video unavailable, REQ-044 hardware, REQ-045 Docker daemon / Render unreachable)
 - **NOT STARTED:** 0
-- **BLOCKED (External Network / 3P Credentials / Physical Hardware):** 3 (`REQ-009` live MET Norway network, `REQ-038` live 3P Airbnb/Cloudbeds credentials [unit verified], `REQ-044` physical TV/Mini PC remote & HDMI-CEC hardware)
+- **The application is not complete.**

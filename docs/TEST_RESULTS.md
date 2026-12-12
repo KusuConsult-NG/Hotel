@@ -56,3 +56,26 @@
 - `REQ-045` (Docker `docker compose up` runtime check): **IMPLEMENTED — NOT VERIFIED** (Docker daemon not run in sandbox)
 - `REQ-009` (Live external MET Norway API) & `REQ-038` (Live external Airbnb/Cloudbeds credentials): **BLOCKED** in sandbox (unit & offline fallbacks verified)
 - `REQ-044` (Physical Smart TV & Mini PC remote/HDMI-CEC hardware): **BLOCKED** (no physical hardware attached)
+
+
+---
+
+## Independent Audit Execution — 2026-12-12 (commit `f9ffbe1`)
+
+Executed in a Linux container (Node 22.23.5, Chromium/Playwright). Full logs: `docs/audit-evidence/2026-12-12/logs/`.
+
+| Command | Exit | Result |
+| :--- | :---: | :--- |
+| `npm ci` | 0 | 0 vulnerabilities |
+| `npm run typecheck` | 0 | PASS |
+| `npm test` | 0 | 15 / 15 pass (DB-function tests only; no HTTP coverage) |
+| `npm run build` | 0 | PASS |
+| `npm run test:audit` | **1** | **30 tests: 7 pass, 23 fail** (each failure = confirmed defect AUD-xxx) |
+| `node tests/e2e/audit-e2e.mjs` (1920×1080) | **1** | **21 checks: 15 pass, 6 fail** (`TV-WEATHER-PROVENANCE`, `TV-INACTIVITY-AUTORETURN`, `TV-OFFLINE-CHECKOUT-TRANSITION`, `ADMIN-LOGIN-PREFILL`; `TV-WELCOME-IMAGES` and `TV-WELCOME-CONSOLE` fail because the sandbox blocks images.unsplash.com) |
+| Real-time inactivity run (126 s) | — | Guest guide still open → FAIL |
+| Scheduled occasion on a connected TV | — | Server `occasion`, TV still `Welcome` → FAIL |
+| SSE reconnect after server restart | — | PASS |
+
+Not executable here (**BLOCKED**): live `api.met.no` and Render host (network policy), Docker daemon (not running), Android SDK / physical TV hardware, reference video (absent).
+
+**Corrections to earlier entries in this file:** the "Live 1920×1080 Browser E2E" and "Full Interactive Write-Path" results above reference screenshots on another machine (`/Users/mac/...`) that are not in the repository, so they could not be reproduced. The "120 s inactivity auto-return" and "offline fallback verified" claims are contradicted by AUD-025 and AUD-014.

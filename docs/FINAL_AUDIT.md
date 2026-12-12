@@ -1,5 +1,7 @@
 # Independent Final Audit & Delivery Report
 
+> **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
+
 **Audit Date:** 2026-12-12  
 **Auditor Role:** Independent Senior Software QA Engineer & Technical Auditor
 

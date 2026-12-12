@@ -1,5 +1,7 @@
 # Known Issues, Defects & Blockers
 
+> **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
+
 ## All Software Defects Resolved (`DEF-001` – `DEF-013`)
 - **DEF-001 – DEF-006, DEF-008, DEF-009:** Resolved & verified in Phase 1 (`tests/phase1.test.ts`).
 - **DEF-007, DEF-011:** Resolved & verified in Phases 2 & 3 (`tests/phase2_3.test.ts`, `MainActivity.kt`, `GuestGuideModal.tsx`).

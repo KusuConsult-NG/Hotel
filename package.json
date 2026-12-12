@@ -9,6 +9,7 @@
     "dev:web": "vite",
     "seed:dev": "tsx server/seed-dev.ts",
     "test": "tsx --test tests/*.test.ts",
+    "test:audit": "tsx --test --test-reporter=spec tests/audit/*.test.ts",
     "build": "vite build",
     "start": "NODE_ENV=production tsx server/index.ts",
     "typecheck": "tsc --noEmit"
