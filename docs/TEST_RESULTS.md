@@ -102,3 +102,31 @@ Now passing (previously failing): AUD-001, 002, 003, 004, 005, 006, 007, 008, 01
 Test changes made to match the new security model (behaviour asserted is unchanged or stricter): fixtures set `DEFAULT_ADMIN_PASSWORD` instead of relying on `admin123`; TV reads use a device/preview/admin token; AUD-003/013 use a rotated per-property secret; AUD-014 asserts no fabricated values; the priority test uses a fixed clock; the E2E checkout check builds its own stay ending 11:59 PM; AUD-023 uses a strong `JWT_SECRET` because placeholders now abort boot.
 
 Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video.
+
+## P1 Lifecycle Remediation — Re-verification (2026-12-12)
+
+Evidence: `docs/audit-evidence/2026-12-12-p1-fixes/` (`logs/`, `screenshots/p1-01…p1-08`, `screenshots/p1-e2e-results.json`).
+
+| Gate | Command | Result |
+| :--- | :--- | :--- |
+| Typecheck | `npm run typecheck` | exit 0 (`logs/typecheck.log`) |
+| Unit / integration | `npm test` | **44/44 pass** (24 earlier + 20 new in `tests/p1_lifecycle.test.ts`) (`logs/npm-test.log`) |
+| Audit regression suite | `npm run test:audit` | **31/31 pass** — was 25/31; AUD-009, 015, 016, 017, 019, 020 now pass (`logs/test-audit.log`) |
+| Production build | `npm run build` | exit 0 (`logs/build.log`) |
+| Dependency audit | `npm audit` | 0 vulnerabilities |
+| P1 browser E2E | `node tests/e2e/p1-e2e.mjs` | **7/7 pass** (`logs/p1-e2e.log`) |
+| Audit browser E2E | `node tests/e2e/audit-e2e.mjs` | 22/24 — the 2 failures are TV-WELCOME-IMAGES / TV-WELCOME-CONSOLE (images.unsplash.com blocked in the sandbox, AUD-032, P2) |
+| Admin flows E2E | `node tests/e2e/admin-flows-e2e.mjs` | 2/2 pass |
+
+New unit/integration tests (`tests/p1_lifecycle.test.ts`): P1-9a…9e (reservation state machine; checkout/cancel/edit/extend; manual and iCal stays backed by reservations), P1-10a…10c (ISO date / checkout-time validation; unique room numbers; migration 003 de-duplicates a legacy DB), P1-11a…11c (mode timeline; **real-clock** scheduler push at an occasion boundary; override expiry in property timezone), P1-12 (inactivity setting), P1-13a/13b (Wi-Fi security + hidden), P1-14a…14f (guest edit/delete/anonymise, guest photo upload/scope/purge, occasions persisted and scrubbed, display schedules CRUD + resolver, room delete).
+
+P1 browser checks (Chromium, 1920×1080):
+- `P1-TV-INACTIVITY-SETTING` — property set to 15 s; guide still open at 8 s, closed at 15 070 ms.
+- `P1-TV-WIFI-QR-SECURITY` — QR pixel-decoded to `WIFI:T:WEP;S:P1-WEP-3vk5;P:abcde;H:true;;`, label "WEP".
+- `P1-TV-OCCASION-LIVE-SWITCH` — online TV switched to "Happy Birthday, …" ≈454 ms after the occasion start. The server push on its own is covered by P1-11b.
+- `P1-TV-OFFLINE-TIMELINE` — stream and API blocked; the TV switched to the occasion from the cached `modeTimeline` ≈244 ms after the start.
+- `P1-ADMIN-SCHEDULE-UI` — schedule created in Templates → Display schedules; the room resolved to `maintenance`.
+- `P1-ADMIN-EXTEND-UI` — checkout extended to 2026-12-16 from the Reservations panel; same reservation id.
+- `P1-ADMIN-ROOM-RENAME-UI` — room renamed in the room editor; no page errors.
+
+Not verified in this pass: the Guest Profiles panel UI (API-level only), and property delete/archive (not implemented). Still **BLOCKED**: live MET Norway, live iCal/PMS providers, Docker daemon, Render, Android SDK / hardware, reference video.

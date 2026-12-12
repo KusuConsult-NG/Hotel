@@ -26,3 +26,12 @@ All 19 required entities must be implemented with foreign keys, indexes, unique 
 18. `screen_overrides` — `id`, `room_id` (FK), `mode` (`maintenance`, `welcome`, `occasion`, `checkout`, `vacant`), `reason`, `expires_at`, `created_by` (FK).
 19. `audit_logs` — `id`, `timestamp`, `actor`, `action`, `property_id`, `room_id`, `details`.
 20. *Supporting:* `service_requests`, `analytics_events`.
+
+## Migration 003 — P1 lifecycle (2026-12-12)
+`db/migrations/003_p1_lifecycle.sql` (each migration now runs in a transaction and rolls back on error):
+- De-duplicates existing room numbers per property (`<number>-dup-<id suffix>`), then `CREATE UNIQUE INDEX ux_rooms_property_room_number ON rooms(property_id, room_number COLLATE NOCASE)`.
+- `display_schedules.label` column + lookup index; schedules are now read by the resolver.
+- `special_occasions` now written for every occasion (index on `reservation_id`), scrubbed at checkout.
+- `wifi_configurations` rebuilt: `security` CHECK (`WPA`, `WPA3`, `WEP`, `nopass`) and `hidden` column.
+- Index on `reservations(room_id, status)` for conflict checks.
+Still open (REQ-032): rooms and properties keep their primary data in `data_json`.

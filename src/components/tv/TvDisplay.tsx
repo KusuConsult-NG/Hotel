@@ -24,6 +24,7 @@ import {
   TvAccessError,
   clearCachedTvPayload,
   clearDeviceToken,
+  effectiveTvMode,
   fetchTvPayload,
   getCachedTvPayload,
   getDeviceToken,
@@ -291,9 +292,14 @@ export function TvDisplay() {
     ? now.getTime() >= deadlineMs
     : !isOnline && Boolean(rawStay?.checkOut) && todayInPropertyTz > rawStay!.checkOut;
 
-  const stay = isExpired ? null : rawStay;
-  const resolvedMode = isExpired ? 'vacant' : payload.resolvedMode;
-  const conciergePath = isExpired ? null : payload.conciergePath;
+  // Follow the server-computed mode timeline locally, so occasion start/end, override expiry and
+  // checkout day take effect at the right instant even while offline (AUD-024/027).
+  const timelineMode = effectiveTvMode(payload, now);
+  const guestFacing = timelineMode === 'welcome' || timelineMode === 'occasion' || timelineMode === 'checkout';
+  const stay = isExpired || !guestFacing ? null : rawStay;
+  // A guest-facing mode without guest data (none was sent) falls back to the vacant screen.
+  const resolvedMode = isExpired ? 'vacant' : guestFacing && !rawStay ? 'vacant' : timelineMode;
+  const conciergePath = stay ? payload.conciergePath : null;
 
   if (resolvedMode === 'maintenance') {
     return (
@@ -518,7 +524,12 @@ export function TvDisplay() {
 
             {/* Right Column: Wi-Fi QR + MET Norway Weather */}
             <div className="col-span-3 flex flex-col gap-4">
-              <WifiQrCard ssid={effectiveWifi.ssid} password={effectiveWifi.password} />
+              <WifiQrCard
+                ssid={effectiveWifi.ssid}
+                password={effectiveWifi.password}
+                security={effectiveWifi.security}
+                hidden={effectiveWifi.hidden}
+              />
               <WeatherCard weather={weather} />
             </div>
           </div>
@@ -581,6 +592,7 @@ export function TvDisplay() {
         property={property}
         roomId={room.id}
         conciergePath={conciergePath}
+        inactivityTimeoutMs={(property.guideInactivitySeconds || 120) * 1000}
       />
     </div>
   );

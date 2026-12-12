@@ -5,6 +5,7 @@ import {
   isStayPastCheckoutDeadline,
   listRooms,
   logAudit,
+  nextModeBoundary,
   resolveRoomMode,
 } from './db.js';
 import { syncRoomIcal } from './integrations.js';
@@ -24,6 +25,21 @@ export interface MaintenanceSummary {
 /** Last screen mode pushed per room, so a mode boundary (checkout day, occasion start,
  *  override expiry) is pushed to connected TVs within one deadline tick. */
 const lastResolvedMode = new Map<string, ResolvedScreenMode>();
+
+/** Record the mode a room was just pushed with (mutation paths), so the scheduler does not re-push it. */
+export function noteRoomModePushed(roomId: string, mode: ResolvedScreenMode): void {
+  lastResolvedMode.set(roomId, mode);
+}
+
+let rearmHook: (() => void) | null = null;
+
+/**
+ * Tell the running scheduler that schedules changed (new occasion, override, display
+ * schedule, stay edit) so it re-computes the next boundary immediately.
+ */
+export function notifyScheduleChanged(): void {
+  rearmHook?.();
+}
 
 /**
  * Deadline pass (runs every minute): purge every stay whose checkout deadline
@@ -110,23 +126,66 @@ export async function runMaintenanceCycle(
 }
 
 export function startBackgroundScheduler(broadcastRoomUpdate: Broadcast): { stop: () => void } {
-  const DEADLINE_INTERVAL_MS = 60 * 1000; // checkout deadlines & mode boundaries: every minute
+  // Mode boundaries (occasion start/end, override and schedule expiry, checkout day and
+  // deadline) are pushed AT the boundary (AUD-027): a single timer is armed for the
+  // earliest upcoming boundary across all rooms, capped at one minute as a safety net.
+  const MAX_WAIT_MS = 60 * 1000;
+  const BOUNDARY_SLACK_MS = 250; // evaluate just after the instant so the resolver sees the new state
   const ICAL_INTERVAL_MS = 15 * 60 * 1000; // iCal feeds: every 15 minutes
   const swallow = (label: string) => (err: unknown) => {
     console.error(`[scheduler] ${label} failed:`, err instanceof Error ? err.message : err);
   };
-  const deadlineTimer = setInterval(() => {
-    runCheckoutDeadlineCycle(broadcastRoomUpdate, 'scheduler').catch(swallow('deadline cycle'));
-  }, DEADLINE_INTERVAL_MS);
+  let stopped = false;
+  let boundaryTimer: NodeJS.Timeout | null = null;
+  let running = false;
+
+  const arm = () => {
+    if (stopped) return;
+    if (boundaryTimer) clearTimeout(boundaryTimer);
+    let wait = MAX_WAIT_MS;
+    try {
+      const next = nextModeBoundary(new Date(), MAX_WAIT_MS + BOUNDARY_SLACK_MS);
+      if (next) wait = Math.max(0, next.getTime() - Date.now()) + BOUNDARY_SLACK_MS;
+    } catch (err) {
+      swallow('boundary computation')(err);
+    }
+    boundaryTimer = setTimeout(tick, Math.min(wait, MAX_WAIT_MS));
+    boundaryTimer.unref?.();
+  };
+  const tick = () => {
+    if (stopped) return;
+    if (running) {
+      arm();
+      return;
+    }
+    running = true;
+    runCheckoutDeadlineCycle(broadcastRoomUpdate, 'scheduler')
+      .catch(swallow('deadline cycle'))
+      .finally(() => {
+        running = false;
+        arm();
+      });
+  };
+
   const icalTimer = setInterval(() => {
     runMaintenanceCycle(broadcastRoomUpdate, 'scheduler').catch(swallow('maintenance cycle'));
   }, ICAL_INTERVAL_MS);
+  icalTimer.unref?.();
+  rearmHook = arm;
   // Run the deadline pass once at boot so a restart never leaves expired guests on screen.
-  runCheckoutDeadlineCycle(broadcastRoomUpdate, 'scheduler:boot').catch(swallow('boot deadline cycle'));
+  running = true;
+  runCheckoutDeadlineCycle(broadcastRoomUpdate, 'scheduler:boot')
+    .catch(swallow('boot deadline cycle'))
+    .finally(() => {
+      running = false;
+      arm();
+    });
   return {
     stop: () => {
-      clearInterval(deadlineTimer);
+      stopped = true;
+      if (boundaryTimer) clearTimeout(boundaryTimer);
       clearInterval(icalTimer);
+      if (rearmHook === arm) rearmHook = null;
     },
   };
 }

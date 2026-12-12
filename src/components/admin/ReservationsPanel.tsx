@@ -1,11 +1,18 @@
 import { useState } from 'react';
-import { CalendarCheck, CalendarPlus, LogIn, LogOut, UserPlus } from 'lucide-react';
+import { Ban, CalendarCheck, CalendarPlus, Camera, LogIn, LogOut, Pencil, Trash2, UserPlus, Users, X } from 'lucide-react';
 import type { Guest, Property, Reservation } from '../../../server/types';
 import {
+  cancelReservationApi,
   checkInReservationApi,
-  checkoutRoom,
+  checkOutReservationApi,
   createGuestApi,
   createReservationApi,
+  deleteGuestApi,
+  removeGuestPhotoApi,
+  updateGuestApi,
+  updateReservationApi,
+  uploadGuestPhotoApi,
+  withAdminMediaAuth,
   type AdminRoom,
 } from '../../lib/api';
 
@@ -46,6 +53,71 @@ export function ReservationsPanel({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Inline editors
+  const [editingResId, setEditingResId] = useState<string | null>(null);
+  const [editRes, setEditRes] = useState({ checkInDate: '', checkOutDate: '', checkoutTime: '' });
+  const [editingGuestId, setEditingGuestId] = useState<string | null>(null);
+  const [editGuest, setEditGuest] = useState({ firstName: '', lastName: '', email: '', phone: '' });
+
+  /** Run an action with shared busy/error handling. */
+  async function run(action: () => Promise<unknown>, success: string, failure: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      onUpdated(success);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : failure);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startEditReservation(res: Reservation) {
+    setEditingResId(res.id);
+    setEditRes({ checkInDate: res.checkInDate, checkOutDate: res.checkOutDate, checkoutTime: res.checkoutTime });
+  }
+
+  async function saveReservationEdit(res: Reservation) {
+    const ok = await run(
+      () =>
+        updateReservationApi(res.id, {
+          ...(res.status === 'created' ? { checkInDate: editRes.checkInDate } : {}),
+          checkOutDate: editRes.checkOutDate,
+          checkoutTime: editRes.checkoutTime,
+        }),
+      `Reservation updated (${editRes.checkInDate} → ${editRes.checkOutDate}); conflicts re-checked`,
+      'Failed to update reservation'
+    );
+    if (ok) setEditingResId(null);
+  }
+
+  function startEditGuest(g: Guest) {
+    setEditingGuestId(g.id);
+    setEditGuest({ firstName: g.firstName, lastName: g.lastName, email: g.email || '', phone: g.phone || '' });
+  }
+
+  async function saveGuestEdit(g: Guest) {
+    const ok = await run(
+      () => updateGuestApi(g.id, editGuest),
+      `Updated guest ${editGuest.firstName}`,
+      'Failed to update guest'
+    );
+    if (ok) setEditingGuestId(null);
+  }
+
+  async function handleDeleteGuest(g: Guest) {
+    if (!window.confirm(`Delete ${g.firstName} ${g.lastName}? Personal data will be erased.`)) return;
+    await run(() => deleteGuestApi(g.id), `Guest ${g.firstName} deleted / erased`, 'Failed to delete guest');
+  }
+
+  async function handleGuestPhoto(g: Guest, file: File | undefined) {
+    if (!file) return;
+    await run(() => uploadGuestPhotoApi(g.id, file), `Photo saved for ${g.firstName} (purged at checkout)`, 'Photo upload failed');
+  }
 
   async function handleCreateGuest(e: React.FormEvent) {
     e.preventDefault();
@@ -114,17 +186,17 @@ export function ReservationsPanel({
     }
   }
 
-  async function handleCheckOut(targetRoomId: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      await checkoutRoom(targetRoomId);
-      onUpdated('Guest checked out — PII, guest token & photos purged from room TV');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Check-out failed');
-    } finally {
-      setBusy(false);
-    }
+  async function handleCheckOut(resId: string) {
+    await run(
+      () => checkOutReservationApi(resId),
+      'Guest checked out — PII, guest token & photos purged from room TV',
+      'Check-out failed'
+    );
+  }
+
+  async function handleCancel(resId: string) {
+    if (!window.confirm('Cancel this reservation?')) return;
+    await run(() => cancelReservationApi(resId), 'Reservation cancelled', 'Cancellation failed');
   }
 
   const propGuests = guests.filter((g) => g.propertyId === property.id);
@@ -301,7 +373,35 @@ export function ReservationsPanel({
                       {rm ? `${rm.name} (#${rm.roomNumber})` : res.roomId}
                     </td>
                     <td className="px-4 py-3 text-xs text-white/75">
-                      {res.checkInDate} → {res.checkOutDate} ({res.checkoutTime})
+                      {editingResId === res.id ? (
+                        <div className="flex flex-wrap items-center gap-1.5" data-testid={`res-edit-${res.id}`}>
+                          <input
+                            type="date"
+                            aria-label="Check-in date"
+                            disabled={res.status !== 'created'}
+                            value={editRes.checkInDate}
+                            onChange={(e) => setEditRes({ ...editRes, checkInDate: e.target.value })}
+                            className="rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs disabled:opacity-50"
+                          />
+                          <input
+                            type="date"
+                            aria-label="Checkout date"
+                            value={editRes.checkOutDate}
+                            onChange={(e) => setEditRes({ ...editRes, checkOutDate: e.target.value })}
+                            className="rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs"
+                          />
+                          <input
+                            aria-label="Checkout time"
+                            value={editRes.checkoutTime}
+                            onChange={(e) => setEditRes({ ...editRes, checkoutTime: e.target.value })}
+                            className="w-20 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs"
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          {res.checkInDate} → {res.checkOutDate} ({res.checkoutTime})
+                        </>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span
@@ -316,7 +416,43 @@ export function ReservationsPanel({
                         {res.status.replace('_', ' ')}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="space-x-1.5 whitespace-nowrap px-4 py-3 text-right">
+                      {editingResId === res.id ? (
+                        <>
+                          <button
+                            onClick={() => saveReservationEdit(res)}
+                            disabled={busy}
+                            className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-neutral-950"
+                          >
+                            Save
+                          </button>
+                          <button
+                            onClick={() => setEditingResId(null)}
+                            aria-label="Cancel edit"
+                            className="rounded-lg border border-white/15 px-2 py-1.5 text-xs"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </>
+                      ) : (res.status === 'created' || res.status === 'checked_in') && (
+                        <button
+                          onClick={() => startEditReservation(res)}
+                          disabled={busy}
+                          title={res.status === 'checked_in' ? 'Extend / shorten stay' : 'Edit dates'}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs hover:bg-white/10"
+                        >
+                          <Pencil className="h-3 w-3" /> {res.status === 'checked_in' ? 'Extend' : 'Edit'}
+                        </button>
+                      )}
+                      {res.status === 'created' && editingResId !== res.id && (
+                        <button
+                          onClick={() => handleCancel(res.id)}
+                          disabled={busy}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs text-white/75 hover:bg-white/10"
+                        >
+                          <Ban className="h-3 w-3" /> Cancel
+                        </button>
+                      )}
                       {res.status === 'created' && (
                         <button
                           onClick={() => handleCheckIn(res.id)}
@@ -328,7 +464,7 @@ export function ReservationsPanel({
                       )}
                       {res.status === 'checked_in' && (
                         <button
-                          onClick={() => handleCheckOut(res.roomId)}
+                          onClick={() => handleCheckOut(res.id)}
                           disabled={busy}
                           className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
                         >
@@ -340,6 +476,146 @@ export function ReservationsPanel({
                 );
               })
             )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Guest profiles (REQ-024): edit, erase, private photo purged at checkout */}
+      <div className="overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03]">
+        <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+          <Users className="h-4 w-4 text-sky-300" />
+          <h3 className="text-sm font-semibold">Guest Profiles ({propGuests.length})</h3>
+        </div>
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-white/10 bg-white/[0.03] text-xs uppercase text-white/55">
+            <tr>
+              <th className="px-4 py-3">Photo</th>
+              <th className="px-4 py-3">Name</th>
+              <th className="px-4 py-3">Contact</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/8">
+            {propGuests.map((g) => (
+              <tr key={g.id} data-testid={`guest-row-${g.id}`}>
+                <td className="px-4 py-2">
+                  {g.photoAssetId ? (
+                    <img
+                      src={withAdminMediaAuth(`/api/media/${g.photoAssetId}`)}
+                      alt={`${g.firstName} portrait`}
+                      className="h-9 w-9 rounded-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-xs text-white/50">
+                      —
+                    </div>
+                  )}
+                </td>
+                {editingGuestId === g.id ? (
+                  <>
+                    <td className="px-4 py-2">
+                      <div className="flex gap-1.5">
+                        <input
+                          aria-label="First name"
+                          value={editGuest.firstName}
+                          onChange={(e) => setEditGuest({ ...editGuest, firstName: e.target.value })}
+                          className="w-24 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs"
+                        />
+                        <input
+                          aria-label="Last name"
+                          value={editGuest.lastName}
+                          onChange={(e) => setEditGuest({ ...editGuest, lastName: e.target.value })}
+                          className="w-24 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs"
+                        />
+                      </div>
+                    </td>
+                    <td className="px-4 py-2">
+                      <div className="flex gap-1.5">
+                        <input
+                          aria-label="Email"
+                          value={editGuest.email}
+                          onChange={(e) => setEditGuest({ ...editGuest, email: e.target.value })}
+                          className="w-36 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs"
+                        />
+                        <input
+                          aria-label="Phone"
+                          value={editGuest.phone}
+                          onChange={(e) => setEditGuest({ ...editGuest, phone: e.target.value })}
+                          className="w-28 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs"
+                        />
+                      </div>
+                    </td>
+                    <td className="space-x-1.5 whitespace-nowrap px-4 py-2 text-right">
+                      <button
+                        onClick={() => saveGuestEdit(g)}
+                        disabled={busy}
+                        className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-neutral-950"
+                      >
+                        Save
+                      </button>
+                      <button
+                        onClick={() => setEditingGuestId(null)}
+                        aria-label="Cancel edit"
+                        className="rounded-lg border border-white/15 px-2 py-1.5 text-xs"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </td>
+                  </>
+                ) : (
+                  <>
+                    <td className="px-4 py-2 font-medium text-white">
+                      {g.firstName} {g.lastName}
+                    </td>
+                    <td className="px-4 py-2 text-xs text-white/65">
+                      {[g.email, g.phone].filter(Boolean).join(' · ') || '—'}
+                    </td>
+                    <td className="space-x-1.5 whitespace-nowrap px-4 py-2 text-right">
+                      <label
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs hover:bg-white/10"
+                        title="Private guest photo, shown on the occasion screen and purged at checkout"
+                      >
+                        <Camera className="h-3 w-3" /> Photo
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          className="hidden"
+                          data-testid={`guest-photo-input-${g.id}`}
+                          onChange={(e) => {
+                            void handleGuestPhoto(g, e.target.files?.[0]);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {g.photoAssetId && (
+                        <button
+                          onClick={() => run(() => removeGuestPhotoApi(g.id), 'Guest photo removed', 'Failed to remove photo')}
+                          disabled={busy}
+                          className="rounded-lg border border-white/15 px-2.5 py-1.5 text-xs text-white/75 hover:bg-white/10"
+                        >
+                          Remove photo
+                        </button>
+                      )}
+                      <button
+                        onClick={() => startEditGuest(g)}
+                        disabled={busy}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs hover:bg-white/10"
+                      >
+                        <Pencil className="h-3 w-3" /> Edit
+                      </button>
+                      <button
+                        onClick={() => handleDeleteGuest(g)}
+                        disabled={busy}
+                        aria-label={`Delete ${g.firstName}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1.5 text-xs text-rose-200 hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </td>
+                  </>
+                )}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

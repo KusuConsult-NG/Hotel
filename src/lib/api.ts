@@ -2,6 +2,7 @@ import type {
   AnalyticsSummary,
   AuditLogEntry,
   DeviceRecord,
+  DisplaySchedule,
   DisplayTemplate,
   Guest,
   PairingSession,
@@ -16,6 +17,7 @@ import type {
   TvPayload,
   User,
   UserRole,
+  WifiSecurity,
 } from '../../server/types';
 
 export interface AdminRoom extends Room {
@@ -116,12 +118,26 @@ async function authedFetch(url: string, init: RequestInit = {}): Promise<Respons
   return res;
 }
 
-export function formatWifiQrString(ssid: string, password: string): string {
+/**
+ * Wi-Fi network QR payload (`WIFI:` URI scheme as read by iOS/Android camera apps).
+ * security: WPA (WPA/WPA2 personal) → T:WPA, WPA3 (SAE-only) → T:SAE, WEP → T:WEP,
+ * nopass → open network. Undefined security infers WPA when a password exists (AUD-020).
+ * Hidden networks add `H:true`.
+ */
+export function formatWifiQrString(
+  ssid: string,
+  password: string,
+  security: WifiSecurity | undefined,
+  hidden = false
+): string {
   const esc = (v: string) => v.replace(/([\\;,:"])/g, '\\$1');
-  if (!password) {
-    return `WIFI:T:nopass;S:${esc(ssid)};;`;
+  const sec: WifiSecurity = security || (password ? 'WPA' : 'nopass');
+  const hiddenPart = hidden ? 'H:true;' : '';
+  if (sec === 'nopass' || !password) {
+    return `WIFI:T:nopass;S:${esc(ssid)};${hiddenPart};`;
   }
-  return `WIFI:T:WPA;S:${esc(ssid)};P:${esc(password)};;`;
+  const t = sec === 'WPA3' ? 'SAE' : sec;
+  return `WIFI:T:${t};S:${esc(ssid)};P:${esc(password)};${hiddenPart};`;
 }
 
 export function getCachedTvPayload(roomId: string): TvPayload | null {
@@ -636,4 +652,111 @@ export async function clearScreenOverrideApi(roomId: string): Promise<void> {
   await authedFetch(`/api/admin/overrides/${encodeURIComponent(roomId)}`, {
     method: 'DELETE',
   });
+}
+
+// ---------- P1 lifecycle endpoints ----------
+
+async function jsonOrThrow<T>(res: Response, fallback: string): Promise<T> {
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || fallback);
+  }
+  return (await res.json()) as T;
+}
+
+function jsonInit(method: string, body?: unknown): RequestInit {
+  return body === undefined
+    ? { method }
+    : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+export async function updateReservationApi(
+  reservationId: string,
+  patch: { checkInDate?: string; checkOutDate?: string; checkoutTime?: string; customWelcomeNote?: string }
+): Promise<Reservation> {
+  const res = await authedFetch(`/api/admin/reservations/${encodeURIComponent(reservationId)}`, jsonInit('PUT', patch));
+  return (await jsonOrThrow<{ reservation: Reservation }>(res, 'Failed to update reservation')).reservation;
+}
+
+export async function cancelReservationApi(reservationId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/reservations/${encodeURIComponent(reservationId)}/cancel`, jsonInit('POST'));
+  await jsonOrThrow(res, 'Failed to cancel reservation');
+}
+
+export async function checkOutReservationApi(reservationId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/reservations/${encodeURIComponent(reservationId)}/checkout`, jsonInit('POST'));
+  await jsonOrThrow(res, 'Failed to check out reservation');
+}
+
+export async function updateGuestApi(
+  guestId: string,
+  patch: { firstName?: string; lastName?: string; email?: string; phone?: string }
+): Promise<Guest> {
+  const res = await authedFetch(`/api/admin/guests/${encodeURIComponent(guestId)}`, jsonInit('PUT', patch));
+  return jsonOrThrow<Guest>(res, 'Failed to update guest');
+}
+
+export async function deleteGuestApi(guestId: string): Promise<{ deleted: boolean; anonymized: boolean }> {
+  const res = await authedFetch(`/api/admin/guests/${encodeURIComponent(guestId)}`, jsonInit('DELETE'));
+  return jsonOrThrow(res, 'Failed to delete guest');
+}
+
+export async function uploadGuestPhotoApi(guestId: string, file: File): Promise<{ url: string }> {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await authedFetch(`/api/admin/guests/${encodeURIComponent(guestId)}/photo`, { method: 'POST', body: fd });
+  return jsonOrThrow(res, 'Failed to upload guest photo');
+}
+
+export async function removeGuestPhotoApi(guestId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/guests/${encodeURIComponent(guestId)}/photo`, jsonInit('DELETE'));
+  await jsonOrThrow(res, 'Failed to remove guest photo');
+}
+
+export async function updateRoomDetailsApi(roomId: string, patch: { name?: string; roomNumber?: string }): Promise<Room> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}`, jsonInit('PATCH', patch));
+  return jsonOrThrow<Room>(res, 'Failed to update room');
+}
+
+export async function deleteRoomApi(roomId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}`, jsonInit('DELETE'));
+  await jsonOrThrow(res, 'Failed to delete room');
+}
+
+export async function fetchDisplaySchedulesApi(): Promise<DisplaySchedule[]> {
+  const res = await authedFetch('/api/admin/schedules');
+  return (await jsonOrThrow<{ schedules: DisplaySchedule[] }>(res, 'Failed to load schedules')).schedules;
+}
+
+export async function createDisplayScheduleApi(input: {
+  propertyId: string;
+  roomId?: string | null;
+  label?: string;
+  targetMode: ResolvedScreenMode;
+  /** `YYYY-MM-DDTHH:mm` wall time in the property timezone */
+  startAt: string;
+  endAt: string;
+  priority?: number;
+}): Promise<DisplaySchedule> {
+  const res = await authedFetch('/api/admin/schedules', jsonInit('POST', input));
+  return jsonOrThrow<DisplaySchedule>(res, 'Failed to create schedule');
+}
+
+export async function deleteDisplayScheduleApi(scheduleId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/schedules/${encodeURIComponent(scheduleId)}`, jsonInit('DELETE'));
+  await jsonOrThrow(res, 'Failed to delete schedule');
+}
+
+/**
+ * Screen mode the TV should show at `now`: the latest timeline entry that has started,
+ * else the server's resolved mode (AUD-024/027). Lets an offline TV keep switching.
+ */
+export function effectiveTvMode(payload: TvPayload, now: Date = new Date()): ResolvedScreenMode {
+  let mode = payload.resolvedMode;
+  const t = now.getTime();
+  for (const entry of payload.modeTimeline ?? []) {
+    if (new Date(entry.at).getTime() <= t) mode = entry.mode;
+    else break;
+  }
+  return mode;
 }

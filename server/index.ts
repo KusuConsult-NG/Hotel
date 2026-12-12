@@ -18,7 +18,28 @@ import {
 } from './auth.js';
 import {
   ConflictError,
+  NotFoundError,
   UPLOADS_DIR,
+  ValidationError,
+  cancelReservation,
+  checkOutReservation,
+  createDisplaySchedule,
+  deleteDisplaySchedule,
+  deleteGuest,
+  deleteRoom,
+  effectiveWifiSecurity,
+  getDisplayScheduleById,
+  getModeTimeline,
+  getSpecialOccasionById,
+  guestOwningPhoto,
+  listDisplaySchedules,
+  listSpecialOccasions,
+  roomsWithActiveGuest,
+  setGuestPhoto,
+  setRoomOccasion,
+  updateGuest,
+  updateReservation,
+  updateRoomDetails,
   addProperty,
   addRoom,
   checkInReservation,
@@ -75,7 +96,13 @@ import {
   updateServiceRequestStatus,
 } from './db.js';
 import { processPmsWebhook, syncRoomIcal, type PmsWebhookPayload } from './integrations.js';
-import { runMaintenanceCycle, startBackgroundScheduler } from './scheduler.js';
+import {
+  noteRoomModePushed,
+  notifyScheduleChanged,
+  runMaintenanceCycle,
+  startBackgroundScheduler,
+} from './scheduler.js';
+import { normalizeZonedDateTime } from './time.js';
 import type {
   MediaAsset,
   PairingSession,
@@ -97,6 +124,45 @@ const ALLOWED_UPLOAD_CATEGORIES = new Set<MediaAsset['category']>([
   'other',
 ]);
 const PAIRING_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+/** Map domain errors to HTTP statuses. */
+function sendError(res: Response, err: unknown, fallback = 'Request failed', fallbackStatus = 400): void {
+  const status =
+    err instanceof ValidationError
+      ? 400
+      : err instanceof ConflictError
+        ? 409
+        : err instanceof NotFoundError
+          ? 404
+          : fallbackStatus;
+  res.status(status).json({ error: err instanceof Error ? err.message : fallback });
+}
+
+/**
+ * Verify the stored bytes really are the declared image type (AUD-019): the browser-supplied
+ * MIME header is not trusted. Returns the sniffed MIME type, or null when the content is not an
+ * allowed image.
+ */
+function sniffImageMime(filePath: string): string | null {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(16);
+    const n = fs.readSync(fd, buf, 0, 16, 0);
+    const b = buf.subarray(0, n);
+    if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+    if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
+    if (b.length >= 6 && /^GIF8[79]a$/.test(b.subarray(0, 6).toString('latin1'))) return 'image/gif';
+    if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') {
+      return 'image/webp';
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) fs.closeSync(fd);
+  }
+}
 const LOGIN_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const LOGIN_MAX_FAILURES = 10;
 
@@ -196,18 +262,29 @@ export function createApp() {
 
     const now = new Date();
     const resolvedMode = resolveRoomMode(fullRoom, property, now);
+    const modeTimeline = getModeTimeline(fullRoom, property, now);
     const stay = fullRoom.stay;
+    // The stay is sent only while a guest-facing mode is current or upcoming in the timeline
+    // (e.g. an override expiring back to welcome), so an offline TV can follow the timeline.
     const showStay =
       !!stay &&
       stay.status === 'active' &&
-      GUEST_FACING_MODES.has(resolvedMode) &&
+      (GUEST_FACING_MODES.has(resolvedMode) || modeTimeline.some((t) => GUEST_FACING_MODES.has(t.mode))) &&
       !isStayPastCheckoutDeadline(stay, property, now);
 
     let conciergePath: string | null = null;
     let publicStay: Room['stay'] = null;
     if (showStay && stay) {
-      const { guestToken, guestId: _g, reservationId: _r, externalBookingId: _e, ...rest } = stay;
-      publicStay = rest;
+      const { guestToken, guestId, reservationId: _r, externalBookingId: _e, ...rest } = stay;
+      const { id: _occId, ...occasion } = rest.occasion || { enabled: false, type: 'birthday', headline: '', message: '' };
+      // Guest profile photo (AUD-031) is the occasion portrait unless one was set explicitly.
+      if (!occasion.imageUrl && guestId) {
+        const guest = getGuestById(guestId);
+        if (guest?.photoAssetId && getMediaAssetById(guest.photoAssetId)) {
+          occasion.imageUrl = `/api/media/${guest.photoAssetId}`;
+        }
+      }
+      publicStay = { ...rest, occasion };
       if (guestToken) {
         conciergePath = `/guest/${encodeURIComponent(fullRoom.id)}?t=${encodeURIComponent(guestToken)}`;
       }
@@ -219,8 +296,12 @@ export function createApp() {
       lastIcalSyncStatus: _lss,
       wifiSsidOverride: _ws,
       wifiPasswordOverride: _wp,
+      wifiSecurityOverride: _wsec,
+      wifiHiddenOverride: _wh,
       ...roomRest
     } = fullRoom;
+    const wifiPassword = fullRoom.wifiPasswordOverride || property.wifiPassword;
+    const wifiSecurity = effectiveWifiSecurity(fullRoom.wifiSecurityOverride || property.wifiSecurity, wifiPassword);
     const deadline = showStay && stay ? getStayCheckoutDeadline(stay, property) : null;
 
     return {
@@ -229,8 +310,11 @@ export function createApp() {
       resolvedMode,
       effectiveWifi: {
         ssid: fullRoom.wifiSsidOverride || property.wifiSsid,
-        password: fullRoom.wifiPasswordOverride || property.wifiPassword,
+        password: wifiSecurity === 'nopass' ? '' : wifiPassword,
+        security: wifiSecurity,
+        hidden: fullRoom.wifiHiddenOverride ?? Boolean(property.wifiHidden),
       },
+      modeTimeline,
       weather,
       serverTime: now.toISOString(),
       conciergePath,
@@ -244,6 +328,12 @@ export function createApp() {
   }
 
   async function broadcastRoomUpdate(roomId: string, event = 'update') {
+    // Every mutation broadcasts, so this is also where the scheduler learns that
+    // schedules may have changed and what mode the room was last pushed with.
+    notifyScheduleChanged();
+    const room = getRoomById(roomId);
+    const property = room ? getPropertyById(room.propertyId) : null;
+    if (room && property) noteRoomModePushed(roomId, resolveRoomMode(room, property));
     const clients = roomClients.get(roomId);
     if (!clients || clients.size === 0) return;
     const payload = await buildTvPayload(roomId);
@@ -385,10 +475,14 @@ export function createApp() {
           adminUser!.propertyId === asset.propertyId);
 
       const previewToken = String(req.query.preview || req.headers['x-preview-token'] || '');
-      const validDevice = Boolean(asset.roomId) && hasValidDeviceToken(asset.roomId!, deviceToken);
-      const validPreview = Boolean(asset.roomId) && hasValidPreviewToken(asset.roomId!, previewToken);
+      // Rooms whose display may show this asset: its own room, or, for a guest profile photo,
+      // the room where that guest is currently checked in (AUD-031).
+      const owner = asset.roomId ? null : guestOwningPhoto(asset.id);
+      const roomIds = asset.roomId ? [asset.roomId] : owner ? roomsWithActiveGuest(owner).map((r) => r.id) : [];
+      const validDevice = roomIds.some((id) => hasValidDeviceToken(id, deviceToken));
+      const validPreview = roomIds.some((id) => hasValidPreviewToken(id, previewToken));
       const validGuest =
-        Boolean(asset.roomId) && Boolean(guestToken) && !('error' in verifyGuestStayToken(asset.roomId!, guestToken));
+        Boolean(guestToken) && roomIds.some((id) => !('error' in verifyGuestStayToken(id, guestToken)));
 
       if (!validAdmin && !validDevice && !validPreview && !validGuest) {
         res.status(401).json({ error: 'Authorization required to access private guest media' });
@@ -639,7 +733,7 @@ export function createApp() {
       await broadcastRoomUpdate(result.room.id, 'update');
       res.json({ ok: true, roomId: result.room.id, action: result.action });
     } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Webhook failed' });
+      sendError(res, err, 'Webhook failed');
     }
   });
 
@@ -752,11 +846,23 @@ export function createApp() {
         res.status(400).json({ error: 'Invalid override mode' });
         return;
       }
+      // A zoneless datetime-local value means wall time in the PROPERTY timezone (AUD-036).
+      let expiresAt: string | undefined;
+      try {
+        expiresAt = normalizeZonedDateTime(req.body?.expiresAt, getPropertyById(room.propertyId)?.timezone || 'UTC') || undefined;
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid expiresAt' });
+        return;
+      }
+      if (expiresAt && new Date(expiresAt).getTime() <= Date.now()) {
+        res.status(400).json({ error: 'expiresAt must be in the future' });
+        return;
+      }
       const rec = createScreenOverride({
         roomId: room.id,
         mode: mode as TvPayload['resolvedMode'],
         reason: req.body?.reason,
-        expiresAt: req.body?.expiresAt || undefined,
+        expiresAt,
         createdBy: req.user!.email,
       });
       await broadcastRoomUpdate(room.id, 'update');
@@ -999,11 +1105,7 @@ export function createApp() {
       });
       res.status(201).json(reservation);
     } catch (err) {
-      if (err instanceof ConflictError) {
-        res.status(409).json({ error: err.message });
-        return;
-      }
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid reservation' });
+      sendError(res, err, 'Invalid reservation');
     }
   });
 
@@ -1031,6 +1133,292 @@ export function createApp() {
       }
     }
   );
+
+  /** Load a reservation and enforce property scope BEFORE any mutation (AUD-001 pattern). */
+  function scopedReservation(req: AuthedRequest, res: Response) {
+    const reservation = getReservationById(String(req.params.reservationId));
+    if (!reservation) {
+      res.status(404).json({ error: 'Reservation not found' });
+      return null;
+    }
+    if (!canAccessProperty(req, reservation.propertyId)) {
+      res.status(403).json({ error: 'Not authorized for this property' });
+      return null;
+    }
+    return reservation;
+  }
+
+  // Edit / extend / shorten a reservation (plan item 9, AUD-009/015)
+  app.put('/api/admin/reservations/:reservationId', requireAuth(), async (req: AuthedRequest, res) => {
+    const reservation = scopedReservation(req, res);
+    if (!reservation) return;
+    try {
+      const result = updateReservation(reservation.id, req.body || {}, req.user!.email);
+      if (result.room) await broadcastRoomUpdate(result.room.id, 'update');
+      res.json(result);
+    } catch (err) {
+      sendError(res, err, 'Reservation update failed');
+    }
+  });
+
+  app.post('/api/admin/reservations/:reservationId/cancel', requireAuth(), async (req: AuthedRequest, res) => {
+    const reservation = scopedReservation(req, res);
+    if (!reservation) return;
+    try {
+      res.json({ reservation: cancelReservation(reservation.id, req.user!.email) });
+    } catch (err) {
+      sendError(res, err, 'Cancellation failed');
+    }
+  });
+
+  app.post('/api/admin/reservations/:reservationId/checkout', requireAuth(), async (req: AuthedRequest, res) => {
+    const reservation = scopedReservation(req, res);
+    if (!reservation) return;
+    try {
+      const result = checkOutReservation(reservation.id, req.user!.email);
+      await broadcastRoomUpdate(reservation.roomId, 'update');
+      res.json(result);
+    } catch (err) {
+      sendError(res, err, 'Checkout failed');
+    }
+  });
+
+  // Guest profile edit / delete / photo (REQ-024, AUD-015/031)
+  function scopedGuest(req: AuthedRequest, res: Response) {
+    const guest = getGuestById(String(req.params.guestId));
+    if (!guest) {
+      res.status(404).json({ error: 'Guest not found' });
+      return null;
+    }
+    if (!canAccessProperty(req, guest.propertyId)) {
+      res.status(403).json({ error: 'Not authorized for this property' });
+      return null;
+    }
+    return guest;
+  }
+
+  app.put('/api/admin/guests/:guestId', requireAuth(), async (req: AuthedRequest, res) => {
+    const guest = scopedGuest(req, res);
+    if (!guest) return;
+    try {
+      const updated = updateGuest(guest.id, req.body || {});
+      for (const room of roomsWithActiveGuest(guest.id)) await broadcastRoomUpdate(room.id, 'update');
+      logAudit({ actor: req.user!.email, action: 'UPDATE_GUEST', propertyId: guest.propertyId, details: `Updated guest ${guest.id}` });
+      res.json(updated);
+    } catch (err) {
+      sendError(res, err, 'Guest update failed');
+    }
+  });
+
+  app.delete('/api/admin/guests/:guestId', requireAuth(['super_admin', 'manager']), (req: AuthedRequest, res) => {
+    const guest = scopedGuest(req, res);
+    if (!guest) return;
+    try {
+      res.json({ ok: true, ...deleteGuest(guest.id, req.user!.email) });
+    } catch (err) {
+      sendError(res, err, 'Guest deletion failed');
+    }
+  });
+
+  app.post('/api/admin/guests/:guestId/photo', requireAuth(), (req: AuthedRequest, res) => {
+    const guest = scopedGuest(req, res);
+    if (!guest) return;
+    upload.single('file')(req, res, async (err) => {
+      if (err) {
+        res.status(400).json({ error: err.message || 'Invalid image upload' });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: 'No image file uploaded' });
+        return;
+      }
+      const sniffed = sniffImageMime(req.file.path);
+      if (!sniffed) {
+        fs.rm(req.file.path, { force: true }, () => undefined);
+        res.status(400).json({ error: 'File content is not a JPEG, PNG, WebP or GIF image' });
+        return;
+      }
+      const asset = createMediaAsset({
+        propertyId: guest.propertyId,
+        roomId: null,
+        category: 'guest_photo',
+        filename: req.file.filename,
+        mimeType: sniffed,
+        sizeBytes: req.file.size,
+        isPrivate: true,
+      });
+      const updated = setGuestPhoto(guest.id, asset.id);
+      for (const room of roomsWithActiveGuest(guest.id)) await broadcastRoomUpdate(room.id, 'update');
+      logAudit({ actor: req.user!.email, action: 'GUEST_PHOTO_SET', propertyId: guest.propertyId, details: `Photo set for guest ${guest.id}` });
+      res.status(201).json({ guest: updated, url: `/api/media/${asset.id}` });
+    });
+  });
+
+  app.delete('/api/admin/guests/:guestId/photo', requireAuth(), async (req: AuthedRequest, res) => {
+    const guest = scopedGuest(req, res);
+    if (!guest) return;
+    const updated = setGuestPhoto(guest.id, null);
+    for (const room of roomsWithActiveGuest(guest.id)) await broadcastRoomUpdate(room.id, 'update');
+    logAudit({ actor: req.user!.email, action: 'GUEST_PHOTO_REMOVED', propertyId: guest.propertyId, details: `Photo removed for guest ${guest.id}` });
+    res.json({ guest: updated });
+  });
+
+  // Special occasions (REQ-018, AUD-015/016)
+  app.get('/api/admin/occasions', requireAuth(), (req: AuthedRequest, res) => {
+    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    res.json({ occasions: listSpecialOccasions(propFilter) });
+  });
+
+  app.post('/api/admin/occasions', requireAuth(), async (req: AuthedRequest, res) => {
+    const room = getRoomById(String(req.body?.roomId || ''));
+    if (!room || !canAccessProperty(req, room.propertyId)) {
+      res.status(404).json({ error: 'Room not found or unauthorized' });
+      return;
+    }
+    try {
+      const updated = setRoomOccasion(
+        room.id,
+        {
+          enabled: true,
+          type: req.body?.type,
+          headline: String(req.body?.headline || '').trim(),
+          message: String(req.body?.message || ''),
+          imageUrl: req.body?.imageUrl || undefined,
+          activeFrom: req.body?.activeFrom || undefined,
+          activeUntil: req.body?.activeUntil || undefined,
+        },
+        req.user!.email
+      );
+      await broadcastRoomUpdate(room.id, 'update');
+      logAudit({
+        actor: req.user!.email,
+        action: 'SCHEDULE_OCCASION',
+        roomId: room.id,
+        propertyId: room.propertyId,
+        details: `${updated.stay?.occasion.type} ${updated.stay?.occasion.activeFrom || 'now'} → ${updated.stay?.occasion.activeUntil || 'checkout'}`,
+      });
+      res.status(201).json({ occasion: updated.stay?.occasion, room: updated });
+    } catch (err) {
+      sendError(res, err, 'Occasion could not be scheduled');
+    }
+  });
+
+  app.delete('/api/admin/occasions/:occasionId', requireAuth(), async (req: AuthedRequest, res) => {
+    const occ = getSpecialOccasionById(req.params.occasionId);
+    const room = occ ? getRoomById(occ.roomId) : null;
+    if (!occ || !room || !canAccessProperty(req, room.propertyId)) {
+      res.status(404).json({ error: 'Occasion not found or unauthorized' });
+      return;
+    }
+    try {
+      if (room.stay?.occasion?.id === occ.id) {
+        setRoomOccasion(room.id, { ...room.stay.occasion, enabled: false }, req.user!.email);
+      } else {
+        getDb()
+          .prepare(`UPDATE special_occasions SET headline = '', message = '', photo_asset_id = NULL, is_active = 0 WHERE id = ?`)
+          .run(occ.id);
+      }
+      await broadcastRoomUpdate(room.id, 'update');
+      res.json({ ok: true });
+    } catch (err) {
+      sendError(res, err, 'Occasion could not be removed');
+    }
+  });
+
+  // Display schedules (REQ-028, AUD-015/016)
+  app.get('/api/admin/schedules', requireAuth(), (req: AuthedRequest, res) => {
+    const propFilter = req.user?.role === 'super_admin' ? null : req.user?.propertyId || null;
+    res.json({ schedules: listDisplaySchedules(propFilter) });
+  });
+
+  app.post('/api/admin/schedules', requireAuth(['super_admin', 'manager']), async (req: AuthedRequest, res) => {
+    const roomId = req.body?.roomId ? String(req.body.roomId) : null;
+    const room = roomId ? getRoomById(roomId) : null;
+    const propertyId = room?.propertyId || String(req.body?.propertyId || req.user?.propertyId || '');
+    if ((roomId && !room) || !propertyId || !getPropertyById(propertyId) || !canAccessProperty(req, propertyId)) {
+      res.status(404).json({ error: 'Property or room not found or unauthorized' });
+      return;
+    }
+    try {
+      const rec = createDisplaySchedule({
+        propertyId,
+        roomId,
+        label: req.body?.label,
+        targetMode: req.body?.targetMode,
+        startAt: req.body?.startAt,
+        endAt: req.body?.endAt,
+        priority: req.body?.priority,
+      });
+      if (roomId) await broadcastRoomUpdate(roomId, 'update');
+      else await broadcastPropertyUpdate(propertyId);
+      logAudit({
+        actor: req.user!.email,
+        action: 'CREATE_SCHEDULE',
+        roomId,
+        propertyId,
+        details: `${rec.targetMode} ${rec.startAt} → ${rec.endAt}${rec.label ? ` (${rec.label})` : ''}`,
+      });
+      res.status(201).json(rec);
+    } catch (err) {
+      sendError(res, err, 'Invalid schedule');
+    }
+  });
+
+  app.delete('/api/admin/schedules/:scheduleId', requireAuth(['super_admin', 'manager']), async (req: AuthedRequest, res) => {
+    const rec = getDisplayScheduleById(req.params.scheduleId);
+    if (!rec || !canAccessProperty(req, rec.propertyId)) {
+      res.status(404).json({ error: 'Schedule not found or unauthorized' });
+      return;
+    }
+    deleteDisplaySchedule(rec.id);
+    if (rec.roomId) await broadcastRoomUpdate(rec.roomId, 'update');
+    else await broadcastPropertyUpdate(rec.propertyId);
+    logAudit({ actor: req.user!.email, action: 'DELETE_SCHEDULE', propertyId: rec.propertyId, details: `Deleted schedule ${rec.id}` });
+    res.json({ ok: true });
+  });
+
+  // Room rename / delete (REQ-023, AUD-015)
+  app.patch('/api/admin/rooms/:roomId', requireAuth(['super_admin', 'manager']), async (req: AuthedRequest, res) => {
+    const existing = getRoomById(req.params.roomId);
+    if (!existing || !canAccessProperty(req, existing.propertyId)) {
+      res.status(404).json({ error: 'Room not found or unauthorized' });
+      return;
+    }
+    try {
+      const updated = updateRoomDetails(existing.id, { name: req.body?.name, roomNumber: req.body?.roomNumber })!;
+      await broadcastRoomUpdate(updated.id, 'update');
+      logAudit({
+        actor: req.user!.email,
+        action: 'UPDATE_ROOM',
+        roomId: updated.id,
+        propertyId: updated.propertyId,
+        details: `${existing.name} (${existing.roomNumber}) → ${updated.name} (${updated.roomNumber})`,
+      });
+      res.json(updated);
+    } catch (err) {
+      sendError(res, err, 'Room update failed');
+    }
+  });
+
+  app.delete('/api/admin/rooms/:roomId', requireAuth(['super_admin', 'manager']), (req: AuthedRequest, res) => {
+    const existing = getRoomById(req.params.roomId);
+    if (!existing || !canAccessProperty(req, existing.propertyId)) {
+      res.status(404).json({ error: 'Room not found or unauthorized' });
+      return;
+    }
+    try {
+      deleteRoom(existing.id, req.user!.email);
+      // Connected displays go back to pairing: the room and its device sessions no longer exist.
+      for (const client of roomClients.get(existing.id) ?? []) {
+        sendSseEvent(client, 'revoke', { reason: 'room_deleted', roomId: existing.id });
+        client.end();
+      }
+      roomClients.delete(existing.id);
+      res.json({ ok: true });
+    } catch (err) {
+      sendError(res, err, 'Room deletion failed');
+    }
+  });
 
   // Device Pairing & Revocation (DEF-008 FIX)
   app.get('/api/admin/devices', requireAuth(), (req: AuthedRequest, res) => {
@@ -1170,7 +1558,13 @@ export function createApp() {
         res.status(403).json({ error: 'Not authorized for this property' });
         return;
       }
-      const updated = updateProperty(req.params.propertyId, req.body || {});
+      let updated;
+      try {
+        updated = updateProperty(req.params.propertyId, req.body || {});
+      } catch (err) {
+        sendError(res, err, 'Invalid property settings');
+        return;
+      }
       if (!updated) {
         res.status(404).json({ error: 'Property not found' });
         return;
@@ -1196,7 +1590,13 @@ export function createApp() {
       res.status(403).json({ error: 'Not authorized for this property' });
       return;
     }
-    const room = addRoom(propertyId, name, roomNumber);
+    let room;
+    try {
+      room = addRoom(propertyId, String(name), String(roomNumber));
+    } catch (err) {
+      sendError(res, err, 'Invalid room');
+      return;
+    }
     if (!room) {
       res.status(404).json({ error: 'Property not found' });
       return;
@@ -1239,9 +1639,15 @@ export function createApp() {
       res.status(404).json({ error: 'Room not found or unauthorized' });
       return;
     }
-    const stay = req.body as Stay | null;
+    const stay = req.body && Object.keys(req.body).length ? (req.body as Stay) : null;
     if (stay) delete (stay as Partial<Stay>).guestToken; // server-controlled
-    const updated = updateRoomStay(req.params.roomId, stay, req.user!.email);
+    let updated;
+    try {
+      updated = updateRoomStay(req.params.roomId, stay, req.user!.email);
+    } catch (err) {
+      sendError(res, err, 'Invalid stay');
+      return;
+    }
     if (!updated) {
       res.status(404).json({ error: 'Room not found' });
       return;
@@ -1268,7 +1674,13 @@ export function createApp() {
         res.status(404).json({ error: 'Room not found or unauthorized' });
         return;
       }
-      const updated = updateRoomIntegrations(req.params.roomId, req.body || {});
+      let updated;
+      try {
+        updated = updateRoomIntegrations(req.params.roomId, req.body || {});
+      } catch (err) {
+        sendError(res, err, 'Invalid room settings');
+        return;
+      }
       if (!updated) {
         res.status(404).json({ error: 'Room not found' });
         return;
@@ -1300,7 +1712,7 @@ export function createApp() {
       await broadcastRoomUpdate(result.room.id, 'update');
       res.json(result);
     } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'iCal sync failed' });
+      sendError(res, err, 'iCal sync failed');
     }
   });
 
@@ -1409,12 +1821,18 @@ export function createApp() {
         return;
       }
 
+      const sniffed = sniffImageMime(req.file.path);
+      if (!sniffed) {
+        rejectUpload(400, 'File content is not a JPEG, PNG, WebP or GIF image');
+        return;
+      }
+
       const asset = createMediaAsset({
         propertyId,
         roomId,
         category,
         filename: req.file.filename,
-        mimeType: req.file.mimetype,
+        mimeType: sniffed,
         sizeBytes: req.file.size,
         isPrivate,
       });

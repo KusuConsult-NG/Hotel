@@ -1,11 +1,24 @@
 import { useState } from 'react';
-import { Cake, LogOut, Sparkles, Upload, X } from 'lucide-react';
+import { Cake, LogOut, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import type { ScreenMode, Stay } from '../../../server/types';
-import { checkoutRoom, saveRoomStay, uploadImage, withAdminMediaAuth, type AdminRoom } from '../../lib/api';
+import { instantToZonedInput } from '../../../server/time';
+import {
+  checkoutRoom,
+  deleteRoomApi,
+  saveRoomStay,
+  updateRoomDetailsApi,
+  uploadImage,
+  withAdminMediaAuth,
+  type AdminRoom,
+} from '../../lib/api';
 
 interface RoomEditorModalProps {
   room: AdminRoom;
   defaultCheckoutTime: string;
+  /** Property timezone: occasion windows are entered and shown in it (AUD-036). */
+  timeZone: string;
+  /** Managers / super admins may rename and delete rooms (REQ-023). */
+  canManageRoom?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -19,9 +32,13 @@ function todayIso(offsetDays = 0): string {
 export function RoomEditorModal({
   room,
   defaultCheckoutTime,
+  timeZone,
+  canManageRoom = false,
   onClose,
   onSaved,
 }: RoomEditorModalProps) {
+  const [roomName, setRoomName] = useState(room.name);
+  const [roomNumber, setRoomNumber] = useState(room.roomNumber);
   const existing = room.stay;
 
   const [guestName, setGuestName] = useState(existing?.guestName || '');
@@ -44,10 +61,10 @@ export function RoomEditorModal({
   );
   const [occasionImageUrl, setOccasionImageUrl] = useState(existing?.occasion?.imageUrl || '');
   const [occasionFrom, setOccasionFrom] = useState(
-    existing?.occasion?.activeFrom ? existing.occasion.activeFrom.slice(0, 16) : ''
+    instantToZonedInput(existing?.occasion?.activeFrom, timeZone)
   );
   const [occasionUntil, setOccasionUntil] = useState(
-    existing?.occasion?.activeUntil ? existing.occasion.activeUntil.slice(0, 16) : ''
+    instantToZonedInput(existing?.occasion?.activeUntil, timeZone)
   );
 
   const [uploading, setUploading] = useState(false);
@@ -79,6 +96,11 @@ export function RoomEditorModal({
     setError(null);
     try {
       const nextStay: Stay = {
+        // Editing keeps the booking identity (so extensions update the same reservation and
+        // the guest token survives); a different guest arrives via checkout + check-in.
+        reservationId: existing?.reservationId,
+        externalBookingId: existing?.externalBookingId,
+        source: existing?.source,
         guestName: guestName.trim(),
         checkIn,
         checkOut,
@@ -92,8 +114,9 @@ export function RoomEditorModal({
           headline: occasionHeadline.trim() || `Happy Birthday, ${guestName.trim()}`,
           message: occasionMessage.trim(),
           imageUrl: occasionImageUrl.trim() || undefined,
-          activeFrom: occasionFrom ? new Date(occasionFrom).toISOString() : undefined,
-          activeUntil: occasionUntil ? new Date(occasionUntil).toISOString() : undefined,
+          // Zoneless wall time; the server applies the PROPERTY timezone.
+          activeFrom: occasionFrom || undefined,
+          activeUntil: occasionUntil || undefined,
         },
       };
       await saveRoomStay(room.id, nextStay);
@@ -101,6 +124,34 @@ export function RoomEditorModal({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveDetails() {
+    setSaving(true);
+    setError(null);
+    try {
+      await updateRoomDetailsApi(room.id, { name: roomName.trim(), roomNumber: roomNumber.trim() });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Room update failed');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteRoom() {
+    if (!window.confirm(`Delete ${room.name} (Room ${room.roomNumber})? Paired TVs will be unpaired.`)) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await deleteRoomApi(room.id);
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Room deletion failed');
     } finally {
       setSaving(false);
     }
@@ -147,6 +198,48 @@ export function RoomEditorModal({
           {error && (
             <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-sm text-rose-200">
               {error}
+            </div>
+          )}
+
+          {canManageRoom && (
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3" data-testid="room-details">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/55">Room details</p>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="text-xs text-white/70">
+                  Name
+                  <input
+                    value={roomName}
+                    onChange={(e) => setRoomName(e.target.value)}
+                    data-testid="room-name-input"
+                    className="mt-1 block w-48 rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-sm"
+                  />
+                </label>
+                <label className="text-xs text-white/70">
+                  Room number
+                  <input
+                    value={roomNumber}
+                    onChange={(e) => setRoomNumber(e.target.value)}
+                    data-testid="room-number-input"
+                    className="mt-1 block w-24 rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-sm"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={handleSaveDetails}
+                  disabled={saving || (roomName.trim() === room.name && roomNumber.trim() === room.roomNumber)}
+                  className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-neutral-950 disabled:opacity-40"
+                >
+                  Save details
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteRoom}
+                  disabled={saving}
+                  className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-500/40 px-3 py-1.5 text-xs text-rose-200 hover:bg-rose-500/20"
+                >
+                  <Trash2 className="h-3 w-3" /> Delete room
+                </button>
+              </div>
             </div>
           )}
 
@@ -291,7 +384,7 @@ export function RoomEditorModal({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs text-white/70">
-                      Schedule Start (optional)
+                      Schedule Start (optional, {timeZone} time)
                     </label>
                     <input
                       type="datetime-local"
@@ -302,7 +395,7 @@ export function RoomEditorModal({
                   </div>
                   <div>
                     <label className="block text-xs text-white/70">
-                      Schedule End (optional)
+                      Schedule End (optional, {timeZone} time)
                     </label>
                     <input
                       type="datetime-local"

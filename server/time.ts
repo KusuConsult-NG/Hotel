@@ -108,3 +108,68 @@ export function autoCheckoutGraceMs(): number {
   const raw = Number(process.env.AUTO_CHECKOUT_GRACE_MINUTES ?? 0);
   return Number.isFinite(raw) && raw > 0 ? raw * 60 * 1000 : 0;
 }
+
+/** Strict YYYY-MM-DD validation (rejects 2026-02-30, 'aaa', etc.). */
+export function isValidIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/** True when `tz` is an IANA timezone accepted by Intl. */
+export function isValidTimeZone(tz: unknown): tz is string {
+  if (typeof tz !== 'string' || !tz) return false;
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Normalise an admin-entered date-time to an absolute ISO instant.
+ * - Values with an explicit zone (`Z` / `+01:00`) are taken as-is.
+ * - Zoneless values (`2026-12-12T18:00` from <input type="datetime-local">) are
+ *   interpreted as wall-clock time in the PROPERTY timezone (AUD-036), never the
+ *   browser's or the server's.
+ * Returns null for empty input; throws RangeError for unparseable input.
+ */
+export function normalizeZonedDateTime(value: unknown, timeZone: string): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const s = String(value).trim();
+  const zoneless = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(s);
+  if (zoneless) {
+    if (!isValidIsoDate(zoneless[1])) throw new RangeError(`Invalid date-time "${s}"`);
+    const h = Number(zoneless[2]);
+    const m = Number(zoneless[3]);
+    if (h > 23 || m > 59) throw new RangeError(`Invalid date-time "${s}"`);
+    const instant = zonedWallTimeToInstant(zoneless[1], h * 60 + m, timeZone);
+    if (!instant) throw new RangeError(`Invalid date-time "${s}"`);
+    return new Date(instant.getTime() + Number(zoneless[4] || 0) * 1000).toISOString();
+  }
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(s)) {
+    throw new RangeError(`Invalid date-time "${s}" (expected ISO 8601)`);
+  }
+  const ms = Date.parse(s);
+  if (Number.isNaN(ms)) throw new RangeError(`Invalid date-time "${s}"`);
+  return new Date(ms).toISOString();
+}
+
+/** Format an instant as `YYYY-MM-DDTHH:mm` wall time in `timeZone` (for datetime-local inputs). */
+export function instantToZonedInput(iso: string | undefined | null, timeZone: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: safeTimeZone(timeZone),
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+}

@@ -3,11 +3,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hashPassword, verifyPassword } from './auth.js';
-import { autoCheckoutGraceMs, computeCheckoutDeadline, localDateInZone } from './time.js';
+import {
+  autoCheckoutGraceMs,
+  computeCheckoutDeadline,
+  isValidIsoDate,
+  isValidTimeZone,
+  localDateInZone,
+  normalizeZonedDateTime,
+  parseCheckoutTime,
+  zonedWallTimeToInstant,
+} from './time.js';
 import type {
   AnalyticsSummary,
   AuditLogEntry,
   DeviceRecord,
+  DisplaySchedule,
   DisplayTemplate,
   Guest,
   MediaAsset,
@@ -20,6 +30,7 @@ import type {
   ServiceRequest,
   ServiceRequestStatus,
   ServiceRequestType,
+  SpecialOccasionRecord,
   Stay,
   User,
   UserRole,
@@ -41,6 +52,55 @@ export class ConflictError extends Error {
     super(message);
     this.name = 'ConflictError';
   }
+}
+
+/** Invalid client input (HTTP 400). */
+export class ValidationError extends Error {
+  statusCode = 400;
+  constructor(message: string) {
+    super(message);
+    this.name = 'ValidationError';
+  }
+}
+
+/** Referenced record does not exist (HTTP 404). */
+export class NotFoundError extends Error {
+  statusCode = 404;
+  constructor(message: string) {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
+const WIFI_SECURITY_VALUES = new Set(['WPA', 'WPA3', 'WEP', 'nopass']);
+export const RESOLVED_MODES: readonly ResolvedScreenMode[] = [
+  'welcome',
+  'occasion',
+  'checkout',
+  'vacant',
+  'maintenance',
+];
+
+/** Validate stay/reservation dates and checkout time (AUD-011, plan item 10). */
+export function assertValidStayDates(checkIn: unknown, checkOut: unknown, checkoutTime?: unknown): void {
+  if (!isValidIsoDate(checkIn) || !isValidIsoDate(checkOut)) {
+    throw new ValidationError('Check-in and checkout dates must be valid YYYY-MM-DD dates');
+  }
+  if (checkOut <= checkIn) {
+    throw new ValidationError('Checkout date must be after check-in date');
+  }
+  if (checkoutTime !== undefined && checkoutTime !== null && checkoutTime !== '' &&
+      parseCheckoutTime(String(checkoutTime)) === null) {
+    throw new ValidationError('Checkout time must look like "11:00 AM" or "23:15"');
+  }
+}
+
+export function effectiveWifiSecurity(
+  security: string | undefined,
+  password: string | undefined
+): 'WPA' | 'WPA3' | 'WEP' | 'nopass' {
+  if (security && WIFI_SECURITY_VALUES.has(security)) return security as 'WPA' | 'WPA3' | 'WEP' | 'nopass';
+  return password ? 'WPA' : 'nopass';
 }
 
 function getDbPath(): string {
@@ -86,11 +146,20 @@ function runMigrations(db: DatabaseSync) {
   for (const file of files) {
     if (applied.has(file)) continue;
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf-8');
-    db.exec(sql);
-    db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(
-      file,
-      new Date().toISOString()
-    );
+    // Each migration is atomic: a failure rolls back and aborts the boot instead of
+    // leaving a half-applied schema behind.
+    db.exec('BEGIN');
+    try {
+      db.exec(sql);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(
+        file,
+        new Date().toISOString()
+      );
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw new Error(`Migration ${file} failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 }
 
@@ -523,13 +592,14 @@ function syncNormalizedPropertyTables(property: Property) {
     property.id
   );
   db.prepare(
-    'INSERT INTO wifi_configurations (id, property_id, room_id, ssid, password, security_type, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?)'
+    'INSERT INTO wifi_configurations (id, property_id, room_id, ssid, password, security_type, hidden, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)'
   ).run(
     `wifi-${property.id}`,
     property.id,
     property.wifiSsid,
     property.wifiPassword,
-    property.wifiPassword ? 'WPA' : 'nopass',
+    effectiveWifiSecurity(property.wifiSecurity, property.wifiPassword),
+    property.wifiHidden ? 1 : 0,
     new Date().toISOString()
   );
 }
@@ -546,10 +616,40 @@ export function insertPropertyRecord(property: Property): Property {
   return property;
 }
 
+/** Validate the settings a property patch may change; throws ValidationError. */
+export function validatePropertyPatch(patch: Partial<Property>): void {
+  if (patch.timezone !== undefined && !isValidTimeZone(patch.timezone)) {
+    throw new ValidationError(`Unknown timezone "${String(patch.timezone)}"`);
+  }
+  if (patch.defaultCheckoutTime !== undefined && parseCheckoutTime(patch.defaultCheckoutTime) === null) {
+    throw new ValidationError('Default checkout time must look like "11:00 AM" or "23:15"');
+  }
+  if (patch.wifiSecurity !== undefined && !WIFI_SECURITY_VALUES.has(String(patch.wifiSecurity))) {
+    throw new ValidationError('Wi-Fi security must be one of WPA, WPA3, WEP, nopass');
+  }
+  if (patch.wifiHidden !== undefined && typeof patch.wifiHidden !== 'boolean') {
+    throw new ValidationError('wifiHidden must be a boolean');
+  }
+  if (patch.guideInactivitySeconds !== undefined) {
+    const n = Number(patch.guideInactivitySeconds);
+    if (!Number.isInteger(n) || n < 15 || n > 600) {
+      throw new ValidationError('Guest-guide inactivity timeout must be a whole number of seconds between 15 and 600');
+    }
+  }
+  for (const key of ['latitude', 'longitude'] as const) {
+    if (patch[key] !== undefined && !Number.isFinite(Number(patch[key]))) {
+      throw new ValidationError(`${key} must be a number`);
+    }
+  }
+}
+
 export function updateProperty(propertyId: string, patch: Partial<Property>): Property | null {
   const current = getPropertyById(propertyId);
   if (!current) return null;
-  const updated: Property = { ...current, ...patch, id: propertyId };
+  validatePropertyPatch(patch);
+  const { id: _ignored, ...safePatch } = patch;
+  const updated: Property = { ...current, ...safePatch, id: propertyId };
+  if (patch.guideInactivitySeconds !== undefined) updated.guideInactivitySeconds = Number(patch.guideInactivitySeconds);
   const db = getDb();
   db.prepare('UPDATE properties SET data_json = ?, updated_at = ? WHERE id = ?').run(
     JSON.stringify(updated),
@@ -591,6 +691,9 @@ export function addProperty(input: {
     defaultCheckoutTime: '11:00 AM',
     wifiSsid: input.wifiSsid || 'Guest_WiFi',
     wifiPassword: input.wifiPassword || '',
+    wifiSecurity: input.wifiPassword ? 'WPA' : 'nopass',
+    wifiHidden: false,
+    guideInactivitySeconds: 120,
     whatsappContact: input.whatsappContact || '',
     accentColor: input.type === 'hotel' ? '#1e3a5f' : '#9f1239',
     defaultWelcomeImage:
@@ -760,22 +863,101 @@ export function saveRoom(room: Room): Room {
   return { ...room, status };
 }
 
+export function isRoomNumberTaken(propertyId: string, roomNumber: string, excludeRoomId?: string): boolean {
+  const db = getDb();
+  const row = db
+    .prepare(
+      'SELECT id FROM rooms WHERE property_id = ? AND lower(trim(room_number)) = lower(trim(?)) AND id != ? LIMIT 1'
+    )
+    .get(propertyId, roomNumber, excludeRoomId || '') as { id: string } | undefined;
+  return Boolean(row);
+}
+
+function cleanRoomField(value: unknown, label: string, max = 80): string {
+  const v = String(value ?? '').trim();
+  if (!v) throw new ValidationError(`${label} is required`);
+  if (v.length > max) throw new ValidationError(`${label} must be at most ${max} characters`);
+  return v;
+}
+
 export function addRoom(propertyId: string, name: string, roomNumber: string): Room | null {
   const prop = getPropertyById(propertyId);
   if (!prop) return null;
-  const slug = `${propertyId.replace('prop-', '')}-${roomNumber
+  const cleanName = cleanRoomField(name, 'Room name');
+  const cleanNumber = cleanRoomField(roomNumber, 'Room number', 20);
+  // AUD-017: room numbers are unique per property (also enforced by a unique index).
+  if (isRoomNumberTaken(propertyId, cleanNumber)) {
+    throw new ConflictError(`Room number ${cleanNumber} already exists in this property`);
+  }
+  const slug = `${propertyId.replace('prop-', '')}-${cleanNumber
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36).slice(-3)}`;
   const room: Room = {
     id: slug,
     propertyId,
-    name,
-    roomNumber,
+    name: cleanName,
+    roomNumber: cleanNumber,
     status: 'available',
-    pmsRoomId: `${prop.logoText.toUpperCase()}-${roomNumber}`,
+    pmsRoomId: `${prop.logoText.toUpperCase()}-${cleanNumber}`,
     stay: null,
   };
   return insertRoomRecord(room);
+}
+
+/** Rename a room / change its number (REQ-023). */
+export function updateRoomDetails(
+  roomId: string,
+  patch: { name?: unknown; roomNumber?: unknown }
+): Room | null {
+  const room = getRoomById(roomId);
+  if (!room) return null;
+  if (patch.name !== undefined) room.name = cleanRoomField(patch.name, 'Room name');
+  if (patch.roomNumber !== undefined) {
+    const num = cleanRoomField(patch.roomNumber, 'Room number', 20);
+    if (isRoomNumberTaken(room.propertyId, num, room.id)) {
+      throw new ConflictError(`Room number ${num} already exists in this property`);
+    }
+    room.roomNumber = num;
+  }
+  return saveRoom(room);
+}
+
+/**
+ * Delete a room (REQ-023). Refused while a guest is in residence or a booking is
+ * upcoming. Paired devices are revoked and the room's private media is purged;
+ * historical reservations are removed with the room (FK cascade).
+ */
+export function deleteRoom(roomId: string, actor = 'system'): Room | null {
+  const room = getRoomById(roomId);
+  if (!room) return null;
+  const db = getDb();
+  if (room.stay && room.stay.status === 'active') {
+    throw new ConflictError('Room has an active guest stay. Check the guest out first.');
+  }
+  const open = db
+    .prepare(`SELECT COUNT(*) AS c FROM reservations WHERE room_id = ? AND status IN ('created', 'checked_in')`)
+    .get(roomId) as { c: number };
+  if (open.c > 0) {
+    throw new ConflictError(`Room has ${open.c} open reservation(s). Cancel or move them first.`);
+  }
+  const assets = db
+    .prepare('SELECT id FROM media_assets WHERE room_id = ? AND deleted_at IS NULL')
+    .all(roomId) as Array<{ id: string }>;
+  for (const a of assets) deleteMediaAssetFile(a.id);
+  db.prepare(`UPDATE devices SET status = 'revoked' WHERE room_id = ?`).run(roomId);
+  db.prepare('UPDATE device_sessions SET revoked_at = ? WHERE room_id = ? AND revoked_at IS NULL').run(
+    new Date().toISOString(),
+    roomId
+  );
+  db.prepare('DELETE FROM rooms WHERE id = ?').run(roomId);
+  logAudit({
+    actor,
+    action: 'DELETE_ROOM',
+    roomId,
+    propertyId: room.propertyId,
+    details: `Deleted ${room.name} (Room ${room.roomNumber})`,
+  });
+  return room;
 }
 
 export function setRoomMaintenance(roomId: string, enabled: boolean): Room | null {
@@ -863,33 +1045,129 @@ export function listGuests(propertyId?: string | null): Guest[] {
   }));
 }
 
+function cleanOptional(value: unknown, max: number, label: string): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const v = String(value).trim();
+  if (v.length > max) throw new ValidationError(`${label} must be at most ${max} characters`);
+  return v || undefined;
+}
+
+/** Edit a guest profile (REQ-024). A checked-in guest's TV name follows the change. */
+export function updateGuest(
+  guestId: string,
+  patch: { firstName?: unknown; lastName?: unknown; email?: unknown; phone?: unknown }
+): Guest | null {
+  const current = getGuestById(guestId);
+  if (!current) return null;
+  const next: Guest = { ...current };
+  if (patch.firstName !== undefined) {
+    const f = String(patch.firstName ?? '').trim();
+    if (!f) throw new ValidationError('firstName cannot be empty');
+    if (f.length > 80) throw new ValidationError('firstName must be at most 80 characters');
+    next.firstName = f;
+  }
+  if (patch.lastName !== undefined) next.lastName = cleanOptional(patch.lastName, 80, 'lastName') || '';
+  if (patch.email !== undefined) {
+    const e = cleanOptional(patch.email, 200, 'email');
+    if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new ValidationError('email is not a valid address');
+    next.email = e;
+  }
+  if (patch.phone !== undefined) next.phone = cleanOptional(patch.phone, 40, 'phone');
+  const db = getDb();
+  db.prepare(
+    'UPDATE guests SET first_name = ?, last_name = ?, email = ?, phone = ?, updated_at = ? WHERE id = ?'
+  ).run(next.firstName, next.lastName, next.email ?? null, next.phone ?? null, new Date().toISOString(), guestId);
+
+  if (next.firstName !== current.firstName) {
+    for (const room of roomsWithActiveGuest(guestId)) {
+      room.stay!.guestName = next.firstName;
+      saveRoom(room);
+    }
+  }
+  return next;
+}
+
+export function roomsWithActiveGuest(guestId: string): Room[] {
+  const db = getDb();
+  const rows = db
+    .prepare(`SELECT DISTINCT room_id FROM reservations WHERE guest_id = ? AND status = 'checked_in'`)
+    .all(guestId) as Array<{ room_id: string }>;
+  return rows
+    .map((r) => getRoomById(r.room_id))
+    .filter((r): r is Room => !!r && !!r.stay && r.stay.status === 'active' && r.stay.guestId === guestId);
+}
+
+/**
+ * Delete a guest profile (REQ-024). Refused while the guest has an upcoming or current
+ * reservation. A guest without reservation history is deleted outright; one with history
+ * is anonymised (name replaced, contact details and photo erased) so past reservations
+ * remain intact without personal data.
+ */
+export function deleteGuest(guestId: string, actor = 'system'): { deleted: boolean; anonymized: boolean } | null {
+  const guest = getGuestById(guestId);
+  if (!guest) return null;
+  const db = getDb();
+  const open = db
+    .prepare(`SELECT COUNT(*) AS c FROM reservations WHERE guest_id = ? AND status IN ('created', 'checked_in')`)
+    .get(guestId) as { c: number };
+  if (open.c > 0) {
+    throw new ConflictError('Guest has an upcoming or current reservation. Cancel or check it out first.');
+  }
+  if (guest.photoAssetId) deleteMediaAssetFile(guest.photoAssetId);
+  const history = db.prepare('SELECT COUNT(*) AS c FROM reservations WHERE guest_id = ?').get(guestId) as { c: number };
+  if (history.c === 0) {
+    db.prepare('DELETE FROM guests WHERE id = ?').run(guestId);
+  } else {
+    db.prepare(
+      `UPDATE guests SET first_name = 'Erased guest', last_name = '', email = NULL, phone = NULL,
+         photo_asset_id = NULL, updated_at = ? WHERE id = ?`
+    ).run(new Date().toISOString(), guestId);
+  }
+  logAudit({
+    actor,
+    action: history.c === 0 ? 'DELETE_GUEST' : 'ANONYMIZE_GUEST',
+    propertyId: guest.propertyId,
+    details: history.c === 0 ? `Deleted guest profile ${guestId}` : `Erased personal data of guest ${guestId}`,
+  });
+  return { deleted: history.c === 0, anonymized: history.c > 0 };
+}
+
+/** The guest whose profile photo this asset is, if any. */
+export function guestOwningPhoto(assetId: string): string | null {
+  const r = getDb().prepare('SELECT id FROM guests WHERE photo_asset_id = ?').get(assetId) as { id: string } | undefined;
+  return r ? r.id : null;
+}
+
+/** Attach a (private) photo to a guest profile, replacing and purging any previous one (AUD-031). */
+export function setGuestPhoto(guestId: string, assetId: string | null): Guest | null {
+  const guest = getGuestById(guestId);
+  if (!guest) return null;
+  if (guest.photoAssetId && guest.photoAssetId !== assetId) deleteMediaAssetFile(guest.photoAssetId);
+  getDb()
+    .prepare('UPDATE guests SET photo_asset_id = ?, updated_at = ? WHERE id = ?')
+    .run(assetId, new Date().toISOString(), guestId);
+  return { ...guest, photoAssetId: assetId || undefined };
+}
+
 export function hasConflictingReservation(
   roomId: string,
   checkInDate: string,
   checkOutDate: string,
-  excludeReservationId?: string
+  exclude?: string | Array<string | undefined | null>
 ): boolean {
   const db = getDb();
+  const excluded = (Array.isArray(exclude) ? exclude : [exclude]).filter((x): x is string => !!x);
   // Overlap condition for hotel nights: existing.check_in_date < new.check_out_date AND existing.check_out_date > new.check_in_date
-  const row = excludeReservationId
-    ? (db
-        .prepare(
-          `SELECT id FROM reservations
-           WHERE room_id = ? AND status IN ('created', 'checked_in')
-             AND id != ?
-             AND check_in_date < ? AND check_out_date > ?
-           LIMIT 1`
-        )
-        .get(roomId, excludeReservationId, checkOutDate, checkInDate) as { id: string } | undefined)
-    : (db
-        .prepare(
-          `SELECT id FROM reservations
-           WHERE room_id = ? AND status IN ('created', 'checked_in')
-             AND check_in_date < ? AND check_out_date > ?
-           LIMIT 1`
-        )
-        .get(roomId, checkOutDate, checkInDate) as { id: string } | undefined);
-
+  const placeholders = excluded.map(() => '?').join(', ');
+  const row = db
+    .prepare(
+      `SELECT id FROM reservations
+       WHERE room_id = ? AND status IN ('created', 'checked_in')
+         ${excluded.length ? `AND id NOT IN (${placeholders})` : ''}
+         AND check_in_date < ? AND check_out_date > ?
+       LIMIT 1`
+    )
+    .get(roomId, ...excluded, checkOutDate, checkInDate) as { id: string } | undefined;
   return Boolean(row);
 }
 
@@ -902,10 +1180,10 @@ export function createReservation(input: {
   checkoutTime?: string;
   source?: 'manual' | 'ical' | 'pms';
   customWelcomeNote?: string;
+  guestToken?: string;
+  status?: 'created' | 'checked_in';
 }): Reservation {
-  if (input.checkOutDate <= input.checkInDate) {
-    throw new Error('Checkout date must be after check-in date');
-  }
+  assertValidStayDates(input.checkInDate, input.checkOutDate, input.checkoutTime);
   if (hasConflictingReservation(input.roomId, input.checkInDate, input.checkOutDate)) {
     throw new ConflictError(
       `Room already has a conflicting reservation overlapping ${input.checkInDate} → ${input.checkOutDate}`
@@ -921,15 +1199,18 @@ export function createReservation(input: {
     checkInDate: input.checkInDate,
     checkOutDate: input.checkOutDate,
     checkoutTime: input.checkoutTime || '11:00 AM',
-    status: 'created',
+    status: input.status || 'created',
     source: input.source || 'manual',
+    guestToken: input.guestToken,
     customWelcomeNote: input.customWelcomeNote,
+    checkedInAt: input.status === 'checked_in' ? now : undefined,
     createdAt: now,
   };
   db.prepare(
     `INSERT INTO reservations
-      (id, property_id, room_id, guest_id, check_in_date, check_out_date, checkout_time, status, source, custom_welcome_note, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      (id, property_id, room_id, guest_id, check_in_date, check_out_date, checkout_time, status, source,
+       guest_token, custom_welcome_note, checked_in_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     res.id,
     res.propertyId,
@@ -940,7 +1221,9 @@ export function createReservation(input: {
     res.checkoutTime,
     res.status,
     res.source,
+    res.guestToken ?? null,
     res.customWelcomeNote ?? null,
+    res.checkedInAt ?? null,
     now,
     now
   );
@@ -959,7 +1242,11 @@ export function listReservations(propertyId?: string | null): Reservation[] {
   const rows = (propertyId ? db.prepare(sql).all(propertyId) : db.prepare(sql).all()) as Array<
     Record<string, string | null>
   >;
-  return rows.map((r) => ({
+  return rows.map(mapReservationRow);
+}
+
+function mapReservationRow(r: Record<string, string | null>): Reservation {
+  return {
     id: r.id!,
     propertyId: r.property_id!,
     roomId: r.room_id!,
@@ -975,7 +1262,166 @@ export function listReservations(propertyId?: string | null): Reservation[] {
     checkedInAt: r.checked_in_at || undefined,
     checkedOutAt: r.checked_out_at || undefined,
     createdAt: r.created_at!,
-  }));
+  };
+}
+
+export function getReservationDetails(reservationId: string): Reservation | null {
+  const row = getDb()
+    .prepare(
+      `SELECT r.*, g.first_name, g.last_name FROM reservations r
+       JOIN guests g ON g.id = r.guest_id WHERE r.id = ?`
+    )
+    .get(reservationId) as Record<string, string | null> | undefined;
+  return row ? mapReservationRow(row) : null;
+}
+
+/** Allowed reservation status transitions (plan item 9). */
+const RESERVATION_TRANSITIONS: Record<ReservationStatus, ReservationStatus[]> = {
+  created: ['checked_in', 'cancelled'],
+  checked_in: ['checked_out'],
+  checked_out: [],
+  cancelled: [],
+};
+
+export function assertReservationTransition(from: ReservationStatus, to: ReservationStatus): void {
+  if (!RESERVATION_TRANSITIONS[from]?.includes(to)) {
+    throw new ConflictError(`Reservation cannot move from "${from}" to "${to}"`);
+  }
+}
+
+/** The room whose live stay is projected from this reservation, if any. */
+function roomLinkedToReservation(reservationId: string, roomId: string): Room | null {
+  const room = getRoomById(roomId);
+  return room && room.stay && room.stay.status === 'active' && room.stay.reservationId === reservationId
+    ? room
+    : null;
+}
+
+/**
+ * Edit / extend / shorten a reservation (plan item 9, AUD-009). Conflicts are
+ * re-checked against every other open reservation of the room. For a checked-in
+ * reservation the room's live stay is updated in the same step, so the TV, the
+ * conflict engine and checkout always agree.
+ */
+export function updateReservation(
+  reservationId: string,
+  patch: {
+    checkInDate?: unknown;
+    checkOutDate?: unknown;
+    checkoutTime?: unknown;
+    customWelcomeNote?: unknown;
+    guestId?: unknown;
+  },
+  actor = 'system'
+): { reservation: Reservation; room: Room | null } {
+  const current = getReservationDetails(reservationId);
+  if (!current) throw new NotFoundError('Reservation not found');
+  if (current.status !== 'created' && current.status !== 'checked_in') {
+    throw new ConflictError(`A ${current.status} reservation cannot be edited`);
+  }
+  const checkInDate = patch.checkInDate !== undefined ? String(patch.checkInDate) : current.checkInDate;
+  const checkOutDate = patch.checkOutDate !== undefined ? String(patch.checkOutDate) : current.checkOutDate;
+  const checkoutTime =
+    patch.checkoutTime !== undefined && patch.checkoutTime !== '' ? String(patch.checkoutTime) : current.checkoutTime;
+  if (current.status === 'checked_in' && checkInDate !== current.checkInDate) {
+    throw new ConflictError('The check-in date of a guest already in residence cannot be changed');
+  }
+  assertValidStayDates(checkInDate, checkOutDate, checkoutTime);
+  let guestId = current.guestId;
+  if (patch.guestId !== undefined && String(patch.guestId) !== current.guestId) {
+    if (current.status !== 'created') throw new ConflictError('The guest of a checked-in reservation cannot be swapped');
+    const g = getGuestById(String(patch.guestId));
+    if (!g || g.propertyId !== current.propertyId) throw new ValidationError('Guest not found in this property');
+    guestId = g.id;
+  }
+  if (hasConflictingReservation(current.roomId, checkInDate, checkOutDate, reservationId)) {
+    throw new ConflictError(`Room already has a conflicting reservation overlapping ${checkInDate} → ${checkOutDate}`);
+  }
+  const note =
+    patch.customWelcomeNote !== undefined
+      ? cleanOptional(patch.customWelcomeNote, 500, 'customWelcomeNote')
+      : current.customWelcomeNote;
+  const now = new Date().toISOString();
+  getDb()
+    .prepare(
+      `UPDATE reservations SET check_in_date = ?, check_out_date = ?, checkout_time = ?, custom_welcome_note = ?,
+         guest_id = ?, updated_at = ? WHERE id = ?`
+    )
+    .run(checkInDate, checkOutDate, checkoutTime, note ?? null, guestId, now, reservationId);
+
+  let room: Room | null = null;
+  const linked = current.status === 'checked_in' ? roomLinkedToReservation(reservationId, current.roomId) : null;
+  if (linked && linked.stay) {
+    linked.stay = { ...linked.stay, checkOut: checkOutDate, checkoutTime, customWelcomeNote: note };
+    room = saveRoom(linked);
+  }
+  logAudit({
+    actor,
+    action: 'UPDATE_RESERVATION',
+    roomId: current.roomId,
+    propertyId: current.propertyId,
+    details: `Reservation ${reservationId}: ${checkInDate} → ${checkOutDate} ${checkoutTime}`,
+  });
+  return { reservation: getReservationDetails(reservationId)!, room };
+}
+
+/** Cancel a reservation that has not been checked in (plan item 9). */
+export function cancelReservation(reservationId: string, actor = 'system'): Reservation {
+  const current = getReservationDetails(reservationId);
+  if (!current) throw new NotFoundError('Reservation not found');
+  assertReservationTransition(current.status, 'cancelled');
+  const now = new Date().toISOString();
+  getDb()
+    .prepare(`UPDATE reservations SET status = 'cancelled', guest_token = NULL, updated_at = ? WHERE id = ?`)
+    .run(now, reservationId);
+  logAudit({
+    actor,
+    action: 'CANCEL_RESERVATION',
+    roomId: current.roomId,
+    propertyId: current.propertyId,
+    details: `Cancelled reservation ${reservationId} (${current.checkInDate} → ${current.checkOutDate})`,
+  });
+  return getReservationDetails(reservationId)!;
+}
+
+/**
+ * Check out a reservation (plan item 9). When it backs the room's live stay the full
+ * room purge runs (stay, token, photos, occasion PII); otherwise only the reservation
+ * is closed and its token revoked.
+ */
+export function checkOutReservation(reservationId: string, actor = 'system'): { reservation: Reservation; room: Room | null } {
+  const current = getReservationDetails(reservationId);
+  if (!current) throw new NotFoundError('Reservation not found');
+  assertReservationTransition(current.status, 'checked_out');
+  let room: Room | null = null;
+  if (roomLinkedToReservation(reservationId, current.roomId)) {
+    room = checkoutAndPurgeRoom(current.roomId, actor);
+  } else {
+    const now = new Date().toISOString();
+    getDb()
+      .prepare(`UPDATE reservations SET status = 'checked_out', guest_token = NULL, checked_out_at = ?, updated_at = ? WHERE id = ?`)
+      .run(now, now, reservationId);
+    purgeGuestPhotoAfterStay(current.guestId);
+    logAudit({
+      actor,
+      action: 'CHECKOUT_RESERVATION',
+      roomId: current.roomId,
+      propertyId: current.propertyId,
+      details: `Closed reservation ${reservationId}`,
+    });
+  }
+  return { reservation: getReservationDetails(reservationId)!, room };
+}
+
+/** Guest photos live only for the stay: purge once the guest has no open reservation. */
+function purgeGuestPhotoAfterStay(guestId: string | undefined): void {
+  if (!guestId) return;
+  const guest = getGuestById(guestId);
+  if (!guest?.photoAssetId) return;
+  const open = getDb()
+    .prepare(`SELECT COUNT(*) AS c FROM reservations WHERE guest_id = ? AND status IN ('created', 'checked_in')`)
+    .get(guestId) as { c: number };
+  if (open.c === 0) setGuestPhoto(guestId, null);
 }
 
 /** Minimal lookup used for authorization BEFORE any mutation (AUD-001). */
@@ -1432,6 +1878,129 @@ export function clearScreenOverride(roomId: string): void {
   db.prepare('DELETE FROM screen_overrides WHERE room_id = ?').run(roomId);
 }
 
+// ---------- DISPLAY SCHEDULES (REQ-028, AUD-016) ----------
+
+function mapScheduleRow(r: Record<string, string | number | null>): DisplaySchedule {
+  return {
+    id: String(r.id),
+    propertyId: String(r.property_id),
+    roomId: r.room_id ? String(r.room_id) : null,
+    label: String(r.label || ''),
+    targetMode: r.target_mode as ResolvedScreenMode,
+    startAt: String(r.start_at),
+    endAt: String(r.end_at),
+    priority: Number(r.priority ?? 10),
+    createdAt: String(r.created_at),
+  };
+}
+
+export function listDisplaySchedules(propertyId?: string | null): DisplaySchedule[] {
+  const db = getDb();
+  const rows = (propertyId
+    ? db.prepare('SELECT * FROM display_schedules WHERE property_id = ? ORDER BY start_at').all(propertyId)
+    : db.prepare('SELECT * FROM display_schedules ORDER BY start_at').all()) as Array<Record<string, string | number | null>>;
+  return rows.map(mapScheduleRow);
+}
+
+export function getDisplayScheduleById(scheduleId: string): DisplaySchedule | null {
+  const r = getDb().prepare('SELECT * FROM display_schedules WHERE id = ?').get(scheduleId) as
+    | Record<string, string | number | null>
+    | undefined;
+  return r ? mapScheduleRow(r) : null;
+}
+
+/** Schedules that can apply to this room (room-specific or property-wide). */
+function schedulesForRoom(room: Room): DisplaySchedule[] {
+  const rows = getDb()
+    .prepare('SELECT * FROM display_schedules WHERE property_id = ? AND (room_id IS NULL OR room_id = ?)')
+    .all(room.propertyId, room.id) as Array<Record<string, string | number | null>>;
+  return rows.map(mapScheduleRow);
+}
+
+export function createDisplaySchedule(input: {
+  propertyId: string;
+  roomId?: string | null;
+  label?: unknown;
+  targetMode: unknown;
+  startAt: unknown;
+  endAt: unknown;
+  priority?: unknown;
+}): DisplaySchedule {
+  const property = getPropertyById(input.propertyId);
+  if (!property) throw new NotFoundError('Property not found');
+  if (input.roomId) {
+    const room = getRoomById(input.roomId);
+    if (!room || room.propertyId !== property.id) throw new ValidationError('Room not found in this property');
+  }
+  const targetMode = String(input.targetMode || '') as ResolvedScreenMode;
+  if (!RESOLVED_MODES.includes(targetMode)) {
+    throw new ValidationError(`targetMode must be one of ${RESOLVED_MODES.join(', ')}`);
+  }
+  let startAt: string | null;
+  let endAt: string | null;
+  try {
+    startAt = normalizeZonedDateTime(input.startAt, property.timezone);
+    endAt = normalizeZonedDateTime(input.endAt, property.timezone);
+  } catch (err) {
+    throw new ValidationError(err instanceof Error ? err.message : 'Invalid date-time');
+  }
+  if (!startAt || !endAt) throw new ValidationError('startAt and endAt are required');
+  if (endAt <= startAt) throw new ValidationError('endAt must be after startAt');
+  const priority = input.priority === undefined || input.priority === '' ? 10 : Number(input.priority);
+  if (!Number.isInteger(priority) || priority < 0 || priority > 100) {
+    throw new ValidationError('priority must be a whole number between 0 and 100');
+  }
+  const label = String(input.label ?? '').trim().slice(0, 120);
+  const rec: DisplaySchedule = {
+    id: `sch-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
+    propertyId: property.id,
+    roomId: input.roomId || null,
+    label,
+    targetMode,
+    startAt,
+    endAt,
+    priority,
+    createdAt: new Date().toISOString(),
+  };
+  getDb()
+    .prepare(
+      `INSERT INTO display_schedules (id, property_id, room_id, label, target_mode, start_at, end_at, priority, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(rec.id, rec.propertyId, rec.roomId, rec.label, rec.targetMode, rec.startAt, rec.endAt, rec.priority, rec.createdAt);
+  return rec;
+}
+
+export function deleteDisplaySchedule(scheduleId: string): boolean {
+  return getDb().prepare('DELETE FROM display_schedules WHERE id = ?').run(scheduleId).changes > 0;
+}
+
+const GUEST_MODES = new Set<ResolvedScreenMode>(['welcome', 'occasion', 'checkout']);
+
+/**
+ * The schedule in force for a room at `nowDate`: highest priority, then room-specific over
+ * property-wide, then most recent. Guest modes (welcome/occasion/checkout) only apply while a
+ * guest is in residence, so a schedule can never put an empty guest screen on a vacant room.
+ */
+export function getActiveDisplaySchedule(
+  room: Room,
+  property: Property,
+  nowDate = new Date()
+): DisplaySchedule | null {
+  const now = nowDate.toISOString();
+  const hasGuest = !!room.stay && room.stay.status === 'active' && !isStayPastCheckoutDeadline(room.stay, property, nowDate);
+  const candidates = schedulesForRoom(room).filter(
+    (sch) => sch.startAt <= now && now < sch.endAt && (!GUEST_MODES.has(sch.targetMode) || hasGuest)
+  );
+  candidates.sort(
+    (a, b) =>
+      b.priority - a.priority ||
+      Number(Boolean(b.roomId)) - Number(Boolean(a.roomId)) ||
+      b.createdAt.localeCompare(a.createdAt)
+  );
+  return candidates[0] || null;
+}
+
 // ---------- DETERMINISTIC SCREEN PRIORITY ENGINE ----------
 
 export function resolveRoomMode(
@@ -1448,6 +2017,12 @@ export function resolveRoomMode(
   const activeOverride = getActiveScreenOverride(room.id, nowDate);
   if (activeOverride) {
     return activeOverride.mode;
+  }
+
+  // Priority 2a: Display schedule in force (REQ-028). Guest modes require a guest in residence.
+  const schedule = getActiveDisplaySchedule(room, property, nowDate);
+  if (schedule) {
+    return schedule.targetMode;
   }
 
   const stay = room.stay;
@@ -1513,6 +2088,70 @@ export function isStayPastCheckoutDeadline(
 
 export { autoCheckoutGraceMs };
 
+/** Instants (ms) at which this room's resolved mode may change. */
+function modeBoundaries(room: Room, property: Property): number[] {
+  const out: number[] = [];
+  const push = (iso: string | undefined | null, deltaMs = 0) => {
+    if (!iso) return;
+    const ms = new Date(iso).getTime();
+    if (!Number.isNaN(ms)) out.push(ms + deltaMs);
+  };
+  for (const o of listScreenOverrides([room.id])) push(o.expiresAt);
+  for (const sch of schedulesForRoom(room)) {
+    push(sch.startAt);
+    push(sch.endAt);
+  }
+  const stay = room.stay;
+  if (stay && stay.status === 'active') {
+    push(stay.occasion?.activeFrom);
+    push(stay.occasion?.activeUntil, 1); // window end is inclusive
+    push(zonedWallTimeToInstant(stay.checkOut, 0, property.timezone)?.toISOString()); // checkout day starts
+    push(getStayCheckoutDeadline(stay, property)?.toISOString());
+  }
+  return out;
+}
+
+/**
+ * Upcoming mode transitions for a room within `horizonMs` (AUD-024/027). Each entry
+ * is evaluated with the real priority engine, so the TV client can follow the
+ * timeline offline without duplicating the rules.
+ */
+export function getModeTimeline(
+  room: Room,
+  property: Property,
+  nowDate = new Date(),
+  horizonMs = 48 * 3600 * 1000
+): Array<{ at: string; mode: ResolvedScreenMode }> {
+  const nowMs = nowDate.getTime();
+  const points = [...new Set(modeBoundaries(room, property))]
+    .filter((ms) => ms > nowMs && ms <= nowMs + horizonMs)
+    .sort((a, b) => a - b);
+  const timeline: Array<{ at: string; mode: ResolvedScreenMode }> = [];
+  let previous = resolveRoomMode(room, property, nowDate);
+  for (const ms of points) {
+    const mode = resolveRoomMode(room, property, new Date(ms));
+    if (mode !== previous) {
+      timeline.push({ at: new Date(ms).toISOString(), mode });
+      previous = mode;
+    }
+  }
+  return timeline;
+}
+
+/** Earliest upcoming boundary across all rooms (for the scheduler), or null. */
+export function nextModeBoundary(nowDate = new Date(), horizonMs = 48 * 3600 * 1000): Date | null {
+  const nowMs = nowDate.getTime();
+  let best: number | null = null;
+  for (const room of listRooms()) {
+    const property = getPropertyById(room.propertyId);
+    if (!property) continue;
+    for (const ms of modeBoundaries(room, property)) {
+      if (ms > nowMs && ms <= nowMs + horizonMs && (best === null || ms < best)) best = ms;
+    }
+  }
+  return best === null ? null : new Date(best);
+}
+
 /**
  * Two stays belong to the same booking when they share a reservation id, or (for
  * manual/legacy stays without one) the same guest name and check-in date.
@@ -1528,37 +2167,267 @@ export function isSameBooking(a: Stay | null | undefined, b: Stay | null | undef
   return a.guestName.trim().toLowerCase() === b.guestName.trim().toLowerCase() && a.checkIn === b.checkIn;
 }
 
+const SCREEN_MODES = new Set(['auto', 'welcome', 'occasion', 'checkout', 'vacant', 'maintenance']);
+const OCCASION_TYPES = new Set(['birthday', 'anniversary', 'honeymoon', 'vip']);
+
+/** Validate and normalise a stay submitted by the dashboard, iCal or a PMS (plan items 9/10). */
+export function normalizeStayInput(input: Stay, property: Property): Stay {
+  if (!input || typeof input !== 'object') throw new ValidationError('Stay payload must be an object');
+  const guestName = String(input.guestName ?? '').trim();
+  if (!guestName) throw new ValidationError('guestName is required');
+  if (guestName.length > 80) throw new ValidationError('guestName must be at most 80 characters');
+  const checkoutTime = input.checkoutTime ? String(input.checkoutTime) : property.defaultCheckoutTime;
+  assertValidStayDates(input.checkIn, input.checkOut, checkoutTime);
+  const modeOverride = input.modeOverride ?? 'auto';
+  if (!SCREEN_MODES.has(modeOverride)) throw new ValidationError(`Unknown screen mode "${String(modeOverride)}"`);
+  const status = input.status ?? 'active';
+  if (status !== 'active' && status !== 'checked_out') throw new ValidationError('status must be active or checked_out');
+
+  const rawOcc = input.occasion || { enabled: false, type: 'birthday', headline: '', message: '' };
+  const type = rawOcc.type || 'birthday';
+  if (!OCCASION_TYPES.has(type)) throw new ValidationError(`Unknown occasion type "${String(type)}"`);
+  let activeFrom: string | null = null;
+  let activeUntil: string | null = null;
+  try {
+    activeFrom = normalizeZonedDateTime(rawOcc.activeFrom, property.timezone);
+    activeUntil = normalizeZonedDateTime(rawOcc.activeUntil, property.timezone);
+  } catch (err) {
+    throw new ValidationError(`Occasion window: ${err instanceof Error ? err.message : 'invalid date-time'}`);
+  }
+  if (activeFrom && activeUntil && activeUntil <= activeFrom) {
+    throw new ValidationError('Occasion end must be after its start');
+  }
+  const occasion = {
+    ...(rawOcc.id ? { id: String(rawOcc.id) } : {}),
+    enabled: Boolean(rawOcc.enabled),
+    type,
+    headline: String(rawOcc.headline ?? '').slice(0, 120),
+    message: String(rawOcc.message ?? '').slice(0, 500),
+    ...(rawOcc.imageUrl ? { imageUrl: String(rawOcc.imageUrl) } : {}),
+    ...(activeFrom ? { activeFrom } : {}),
+    ...(activeUntil ? { activeUntil } : {}),
+  } as Stay['occasion'];
+
+  return {
+    ...(input.reservationId ? { reservationId: String(input.reservationId) } : {}),
+    ...(input.externalBookingId ? { externalBookingId: String(input.externalBookingId) } : {}),
+    ...(input.guestId ? { guestId: String(input.guestId) } : {}),
+    guestName,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+    checkoutTime,
+    ...(input.customWelcomeNote ? { customWelcomeNote: String(input.customWelcomeNote).slice(0, 500) } : {}),
+    status,
+    modeOverride,
+    source: input.source === 'ical' || input.source === 'pms' ? input.source : 'manual',
+    occasion,
+  };
+}
+
+function mediaIdFromUrl(url: string | undefined): string | null {
+  const m = /^\/api\/media\/([A-Za-z0-9_-]+)/.exec(url || '');
+  return m && getMediaAssetById(m[1]) ? m[1] : null;
+}
+
+/** Erase guest-identifying text from an occasion record while keeping that it existed. */
+function scrubOccasionRecord(where: string, ...params: string[]): void {
+  getDb()
+    .prepare(
+      `UPDATE special_occasions SET headline = '', message = '', photo_asset_id = NULL, is_active = 0 WHERE ${where}`
+    )
+    .run(...params);
+}
+
+/**
+ * Mirror the stay's occasion into special_occasions (AUD-016). Mutates `stay.occasion.id`.
+ * Disabled occasions are deactivated and scrubbed of guest text.
+ */
+function syncOccasionRecord(stay: Stay, roomId: string, property: Property): void {
+  const occ = stay.occasion;
+  if (!stay.reservationId || !occ) return;
+  const db = getDb();
+  if (!occ.enabled) {
+    if (occ.id) scrubOccasionRecord('id = ?', occ.id);
+    delete occ.id;
+    return;
+  }
+  const startAt =
+    occ.activeFrom || zonedWallTimeToInstant(stay.checkIn, 0, property.timezone)?.toISOString() || new Date().toISOString();
+  const endAt =
+    occ.activeUntil || getStayCheckoutDeadline(stay, property)?.toISOString() || new Date(Date.now() + 86400000).toISOString();
+  const photo = mediaIdFromUrl(occ.imageUrl);
+  const existing = occ.id
+    ? (db.prepare('SELECT id FROM special_occasions WHERE id = ? AND reservation_id = ?').get(occ.id, stay.reservationId) as
+        | { id: string }
+        | undefined)
+    : undefined;
+  if (existing) {
+    db.prepare(
+      `UPDATE special_occasions SET type = ?, headline = ?, message = ?, photo_asset_id = ?, start_at = ?, end_at = ?,
+         is_active = 1 WHERE id = ?`
+    ).run(occ.type, occ.headline, occ.message, photo, startAt, endAt, existing.id);
+  } else {
+    occ.id = `occ-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
+    db.prepare(
+      `INSERT INTO special_occasions (id, reservation_id, room_id, type, headline, message, photo_asset_id, start_at, end_at, is_active, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+    ).run(occ.id, stay.reservationId, roomId, occ.type, occ.headline, occ.message, photo, startAt, endAt, new Date().toISOString());
+  }
+}
+
+export function listSpecialOccasions(propertyId?: string | null): Array<SpecialOccasionRecord & { propertyId: string }> {
+  const db = getDb();
+  const sql = `SELECT o.*, r.property_id FROM special_occasions o JOIN rooms r ON r.id = o.room_id
+               ${propertyId ? 'WHERE r.property_id = ?' : ''} ORDER BY o.start_at DESC LIMIT 200`;
+  const rows = (propertyId ? db.prepare(sql).all(propertyId) : db.prepare(sql).all()) as Array<Record<string, string | number | null>>;
+  return rows.map((r) => ({
+    id: String(r.id),
+    reservationId: String(r.reservation_id),
+    roomId: String(r.room_id),
+    propertyId: String(r.property_id),
+    type: r.type as SpecialOccasionRecord['type'],
+    headline: String(r.headline || ''),
+    message: String(r.message || ''),
+    photoAssetId: r.photo_asset_id ? String(r.photo_asset_id) : undefined,
+    startAt: String(r.start_at),
+    endAt: String(r.end_at),
+    isActive: Number(r.is_active) === 1,
+    createdAt: String(r.created_at),
+  }));
+}
+
+export function getSpecialOccasionById(occasionId: string): { id: string; roomId: string; reservationId: string } | null {
+  const r = getDb()
+    .prepare('SELECT id, room_id, reservation_id FROM special_occasions WHERE id = ?')
+    .get(occasionId) as Record<string, string> | undefined;
+  return r ? { id: r.id, roomId: r.room_id, reservationId: r.reservation_id } : null;
+}
+
+/**
+ * Create or update a room's live stay. Every live stay is backed by a reservation
+ * (plan item 9): the stay is the TV projection, the reservation is the occupancy
+ * record used by the conflict engine. Therefore:
+ *  - dates and times are validated (ValidationError → 400);
+ *  - the new window is conflict-checked against every OTHER open reservation of the
+ *    room, including extensions of the current stay (AUD-009) and iCal/PMS stays;
+ *  - a different booking is a turnover: the previous stay is purged first;
+ *  - the guest token is server-controlled and re-issued on turnover.
+ * Passing null (or a checked_out stay) checks the room out with the full purge.
+ */
 export function updateRoomStay(roomId: string, nextStay: Stay | null, actor = 'system'): Room | null {
   let room = getRoomById(roomId);
   if (!room) return null;
-  if (nextStay) {
-    // The guest token is server-controlled: never accept one from a client payload.
-    // It is kept only when the stay is the same booking; a different guest is a turnover:
-    // the previous stay is purged first (photos, reservation token) and a fresh token issued.
-    const sameBooking = isSameBooking(room.stay, nextStay);
-    if (room.stay && !sameBooking) {
-      room = checkoutAndPurgeRoom(room.id, `${actor}:turnover`) || room;
-    }
-    nextStay.guestToken = sameBooking && room.stay?.guestToken ? room.stay.guestToken : generateGuestToken();
-    if (sameBooking) {
-      // Client editors may omit linkage fields; keep them so checkout still closes the reservation (AUD-008).
-      nextStay.reservationId = nextStay.reservationId || room.stay?.reservationId;
-      nextStay.guestId = nextStay.guestId || room.stay?.guestId;
-    }
-    room.status = room.status === 'maintenance' ? 'maintenance' : 'occupied';
-  } else {
-    room.status = room.status === 'maintenance' ? 'maintenance' : 'available';
+  if (!nextStay || nextStay.status === 'checked_out') {
+    return room.stay ? checkoutAndPurgeRoom(room.id, actor) : room;
   }
-  room.stay = nextStay;
+  const property = getPropertyById(room.propertyId);
+  if (!property) return null;
+  const stay = normalizeStayInput(nextStay, property);
+
+  // The guest token is server-controlled: never accept one from a client payload.
+  const sameBooking = isSameBooking(room.stay, stay);
+  if (sameBooking) {
+    // Client editors may omit linkage fields; keep them so checkout still closes the reservation (AUD-008).
+    stay.reservationId = stay.reservationId || room.stay?.reservationId;
+    stay.guestId = stay.guestId || room.stay?.guestId;
+    if (!stay.occasion.id && room.stay?.occasion?.id) stay.occasion.id = room.stay.occasion.id;
+  } else {
+    // A client cannot attach a new stay to some other existing reservation or guest.
+    delete stay.reservationId;
+    delete stay.guestId;
+    delete stay.occasion.id;
+  }
+
+  // Conflict check BEFORE any mutation. The current stay's reservation is excluded: it is
+  // either this same booking (being edited) or about to be purged by the turnover.
+  if (hasConflictingReservation(room.id, stay.checkIn, stay.checkOut, [room.stay?.reservationId, stay.reservationId])) {
+    throw new ConflictError(
+      `Room already has a conflicting reservation overlapping ${stay.checkIn} → ${stay.checkOut}`
+    );
+  }
+
+  if (room.stay && !sameBooking) {
+    room = checkoutAndPurgeRoom(room.id, `${actor}:turnover`) || room;
+  }
+  stay.guestToken = sameBooking && room.stay?.guestToken ? room.stay.guestToken : generateGuestToken();
+
+  const db = getDb();
+  const linked = stay.reservationId ? getReservationById(stay.reservationId) : null;
+  if (linked && linked.status === 'checked_in' && linked.roomId === room.id) {
+    db.prepare(
+      `UPDATE reservations SET check_in_date = ?, check_out_date = ?, checkout_time = ?, custom_welcome_note = ?,
+         guest_token = ?, updated_at = ? WHERE id = ?`
+    ).run(stay.checkIn, stay.checkOut, stay.checkoutTime, stay.customWelcomeNote ?? null, stay.guestToken, new Date().toISOString(), linked.id);
+  } else {
+    const guest = createGuest({ propertyId: room.propertyId, firstName: stay.guestName });
+    const reservation = createReservation({
+      propertyId: room.propertyId,
+      roomId: room.id,
+      guestId: guest.id,
+      checkInDate: stay.checkIn,
+      checkOutDate: stay.checkOut,
+      checkoutTime: stay.checkoutTime,
+      source: stay.source,
+      customWelcomeNote: stay.customWelcomeNote,
+      guestToken: stay.guestToken,
+      status: 'checked_in',
+    });
+    stay.reservationId = reservation.id;
+    stay.guestId = guest.id;
+  }
+
+  syncOccasionRecord(stay, room.id, property);
+  room.status = room.status === 'maintenance' ? 'maintenance' : 'occupied';
+  room.stay = stay;
   return saveRoom(room);
+}
+
+/** Attach / replace the special occasion of a room's current guest (REQ-018, AUD-015/016). */
+export function setRoomOccasion(
+  roomId: string,
+  occasion: Partial<Stay['occasion']>,
+  actor = 'system'
+): Room {
+  const room = getRoomById(roomId);
+  if (!room) throw new NotFoundError('Room not found');
+  if (!room.stay || room.stay.status !== 'active') {
+    throw new ConflictError('Occasions can only be scheduled for a room with a guest in residence');
+  }
+  const next: Stay = {
+    ...room.stay,
+    occasion: {
+      ...room.stay.occasion,
+      ...occasion,
+      enabled: occasion.enabled ?? true,
+      type: occasion.type || room.stay.occasion?.type || 'birthday',
+      headline: occasion.headline ?? '',
+      message: occasion.message ?? '',
+    },
+  };
+  return updateRoomStay(roomId, next, actor)!;
 }
 
 export function updateRoomIntegrations(
   roomId: string,
-  patch: { icalUrl?: string; pmsRoomId?: string; wifiSsidOverride?: string; wifiPasswordOverride?: string }
+  patch: {
+    icalUrl?: string;
+    pmsRoomId?: string;
+    wifiSsidOverride?: string;
+    wifiPasswordOverride?: string;
+    wifiSecurityOverride?: string;
+    wifiHiddenOverride?: boolean | null;
+  }
 ): Room | null {
   const room = getRoomById(roomId);
   if (!room) return null;
+  if (patch.wifiSecurityOverride !== undefined) {
+    const v = String(patch.wifiSecurityOverride || '');
+    if (v && !WIFI_SECURITY_VALUES.has(v)) throw new ValidationError('Wi-Fi security must be one of WPA, WPA3, WEP, nopass');
+    room.wifiSecurityOverride = (v || undefined) as Room['wifiSecurityOverride'];
+  }
+  if (patch.wifiHiddenOverride !== undefined) {
+    room.wifiHiddenOverride = patch.wifiHiddenOverride === null ? undefined : Boolean(patch.wifiHiddenOverride);
+  }
   if (patch.icalUrl !== undefined) room.icalUrl = patch.icalUrl.trim() || undefined;
   if (patch.pmsRoomId !== undefined) room.pmsRoomId = patch.pmsRoomId.trim() || undefined;
   if (patch.wifiSsidOverride !== undefined)
@@ -1583,9 +2452,13 @@ export function checkoutAndPurgeRoom(roomId: string, actor = 'system'): Room | n
   if (room.stay?.reservationId) {
     const now = new Date().toISOString();
     db.prepare(
-      `UPDATE reservations SET status = 'checked_out', guest_token = NULL, checked_out_at = ?, updated_at = ? WHERE id = ?`
+      `UPDATE reservations SET status = 'checked_out', guest_token = NULL, checked_out_at = ?, updated_at = ? WHERE id = ? AND status = 'checked_in'`
     ).run(now, now, room.stay.reservationId);
   }
+  // Occasion records keep only that an occasion existed; headline / message / photo are erased.
+  scrubOccasionRecord(`room_id = ? AND (is_active = 1 OR headline != '' OR message != '')`, room.id);
+  // Guest profile photos live for the stay only (AGENTS.md rule 4, AUD-031).
+  purgeGuestPhotoAfterStay(room.stay?.guestId);
 
   room.stay = null;
   if (room.status !== 'maintenance') {

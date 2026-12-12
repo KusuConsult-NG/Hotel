@@ -71,6 +71,7 @@ import { PropertySettingsModal } from './PropertySettingsModal';
 import { ReservationsPanel } from './ReservationsPanel';
 import { RoomEditorModal } from './RoomEditorModal';
 import { StaffManagementPanel } from './StaffManagementPanel';
+import { SchedulesPanel } from './SchedulesPanel';
 import { TemplatesPanel } from './TemplatesPanel';
 import { TvPreviewModal } from './TvPreviewModal';
 
@@ -509,17 +510,29 @@ export function AdminDashboard() {
             }}
           />
         ) : activeTab === 'templates' && activeProperty ? (
-          <TemplatesPanel
-            property={activeProperty}
-            rooms={propertyRooms}
-            templates={templates}
-            overrides={overrides}
-            canEdit={canManageProperty}
-            onUpdated={(msg) => {
-              load();
-              showToast(msg);
-            }}
-          />
+          <div className="space-y-6">
+            <TemplatesPanel
+              property={activeProperty}
+              rooms={propertyRooms}
+              templates={templates}
+              overrides={overrides}
+              canEdit={canManageProperty}
+              onUpdated={(msg) => {
+                load();
+                showToast(msg);
+              }}
+            />
+            <SchedulesPanel
+              key={activeProperty.id}
+              property={activeProperty}
+              rooms={propertyRooms}
+              canEdit={canManageProperty}
+              onUpdated={(msg) => {
+                load();
+                showToast(msg);
+              }}
+            />
+          </div>
         ) : activeTab === 'requests' ? (
           <ConciergeRequestsPanel
             requests={requests}
@@ -1074,6 +1087,8 @@ export function AdminDashboard() {
         <RoomEditorModal
           room={editingRoom}
           defaultCheckoutTime={activeProperty.defaultCheckoutTime}
+          timeZone={activeProperty.timezone}
+          canManageRoom={canManageProperty}
           onClose={() => setEditingRoom(null)}
           onSaved={() => {
             load();

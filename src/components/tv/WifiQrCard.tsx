@@ -1,14 +1,25 @@
 import { Lock, Wifi } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import type { WifiSecurity } from '../../../server/types';
 import { formatWifiQrString } from '../../lib/api';
 
 interface WifiQrCardProps {
   ssid: string;
   password: string;
+  security?: WifiSecurity;
+  hidden?: boolean;
 }
 
-export function WifiQrCard({ ssid, password }: WifiQrCardProps) {
-  const qrValue = formatWifiQrString(ssid, password);
+const SECURITY_LABEL: Record<WifiSecurity, string> = {
+  WPA: 'WPA/WPA2',
+  WPA3: 'WPA3',
+  WEP: 'WEP',
+  nopass: 'Open',
+};
+
+export function WifiQrCard({ ssid, password, security, hidden = false }: WifiQrCardProps) {
+  const qrValue = formatWifiQrString(ssid, password, security, hidden);
+  const sec: WifiSecurity = security || (password ? 'WPA' : 'nopass');
 
   return (
     <div className="w-full rounded-2xl border border-white/15 bg-black/30 p-5 backdrop-blur-xl shadow-2xl">
@@ -39,14 +50,22 @@ export function WifiQrCard({ ssid, password }: WifiQrCardProps) {
           <span className="flex shrink-0 items-center gap-1.5 text-white/70">
             <Wifi className="h-4 w-4" /> Network
           </span>
-          <span className="truncate font-semibold text-white">{ssid}</span>
+          <span className="truncate font-semibold text-white" data-testid="wifi-ssid">
+            {ssid}
+            {hidden ? <span className="ml-1.5 text-xs font-normal text-white/60">(hidden)</span> : null}
+          </span>
         </div>
         <div className="h-px bg-white/10" />
         <div className="flex items-center justify-between gap-2">
           <span className="flex shrink-0 items-center gap-1.5 text-white/70">
             <Lock className="h-4 w-4" /> Password
           </span>
-          <span className="truncate font-mono font-semibold text-white">{password || 'Open'}</span>
+          <span className="truncate font-mono font-semibold text-white">{sec === 'nopass' ? 'Open' : password}</span>
+        </div>
+        <div className="h-px bg-white/10" />
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="text-white/60">Security</span>
+          <span className="font-semibold text-white/85" data-testid="wifi-security">{SECURITY_LABEL[sec]}</span>
         </div>
       </div>
     </div>

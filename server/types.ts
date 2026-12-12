@@ -3,6 +3,9 @@ export type PropertyType = 'hotel' | 'shortlet';
 export type ScreenMode = 'auto' | 'welcome' | 'occasion' | 'checkout' | 'vacant' | 'maintenance';
 export type ResolvedScreenMode = 'welcome' | 'occasion' | 'checkout' | 'vacant' | 'maintenance';
 
+/** WPA = WPA/WPA2 personal (QR `T:WPA`), WPA3 = SAE-only (QR `T:SAE`), WEP, nopass = open network. */
+export type WifiSecurity = 'WPA' | 'WPA3' | 'WEP' | 'nopass';
+
 export type UserRole = 'super_admin' | 'manager' | 'receptionist';
 
 export interface User {
@@ -49,6 +52,11 @@ export interface Property {
   defaultCheckoutTime: string;
   wifiSsid: string;
   wifiPassword: string;
+  /** Defaults to WPA when a password is set, nopass otherwise (AUD-020). */
+  wifiSecurity?: WifiSecurity;
+  wifiHidden?: boolean;
+  /** Guest-guide inactivity auto-return in seconds (15–600, default 120) (AUD-025). */
+  guideInactivitySeconds?: number;
   whatsappContact: string;
   accentColor: string;
   defaultWelcomeImage: string;
@@ -63,6 +71,8 @@ export interface Property {
 }
 
 export interface OccasionConfig {
+  /** special_occasions row backing this occasion (AUD-016). */
+  id?: string;
   enabled: boolean;
   type: 'birthday' | 'anniversary' | 'honeymoon' | 'vip';
   headline: string;
@@ -96,6 +106,35 @@ export interface ScreenOverrideRecord {
   createdAt: string;
 }
 
+export interface SpecialOccasionRecord {
+  id: string;
+  reservationId: string;
+  roomId: string;
+  type: OccasionConfig['type'];
+  headline: string;
+  message: string;
+  photoAssetId?: string;
+  startAt: string;
+  endAt: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+/** Time-boxed screen mode for one room or a whole property (AUD-016, REQ-028). */
+export interface DisplaySchedule {
+  id: string;
+  propertyId: string;
+  /** null = every room of the property */
+  roomId: string | null;
+  label: string;
+  targetMode: ResolvedScreenMode;
+  startAt: string;
+  endAt: string;
+  /** Higher wins when schedules overlap. */
+  priority: number;
+  createdAt: string;
+}
+
 export interface Stay {
   reservationId?: string;
   /** External booking identity (iCal UID or PMS booking id) used to detect guest turnover. */
@@ -121,6 +160,8 @@ export interface Room {
   status?: 'available' | 'occupied' | 'maintenance';
   wifiSsidOverride?: string;
   wifiPasswordOverride?: string;
+  wifiSecurityOverride?: WifiSecurity;
+  wifiHiddenOverride?: boolean;
   icalUrl?: string;
   pmsRoomId?: string;
   lastIcalSyncAt?: string;
@@ -219,7 +260,15 @@ export interface TvPayload {
   effectiveWifi: {
     ssid: string;
     password: string;
+    security: WifiSecurity;
+    hidden: boolean;
   };
+  /**
+   * Upcoming screen-mode transitions (ascending) computed by the server's priority
+   * engine, so an offline TV can still switch at occasion start/end, override expiry,
+   * checkout day and the checkout deadline (AUD-024/027).
+   */
+  modeTimeline?: Array<{ at: string; mode: ResolvedScreenMode }>;
   weather: WeatherForecast;
   serverTime: string;
   /**

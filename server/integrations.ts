@@ -189,7 +189,17 @@ export async function syncRoomIcal(
       updated = true;
     }
     if (updated) {
-      updateRoomStay(room.id, nextStay, actor);
+      try {
+        updateRoomStay(room.id, nextStay, actor);
+      } catch (err) {
+        // A feed booking that collides with another reservation (AUD-009/017 conflict engine)
+        // is not applied; the sync status records why so staff can resolve it.
+        const latest = getRoomById(room.id) || room;
+        latest.lastIcalSyncAt = new Date().toISOString();
+        latest.lastIcalSyncStatus = `Not applied: ${err instanceof Error ? err.message : 'sync error'}`;
+        saveRoom(latest);
+        throw err;
+      }
     }
   }
 

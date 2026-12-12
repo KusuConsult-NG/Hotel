@@ -272,3 +272,18 @@ All eight P0 plan items were implemented and re-tested with the audit's own suit
 | 8 Deadline purge | AUD-021/022/024 | Checkout deadline in property tz; 60 s purge regardless of mode; client hides guest at deadline offline | PASS; retention policy AUD-042 **open (owner decision)** |
 
 Fixed in passing: AUD-006, 007, 008, 011, 025, 039, part of 040. Matrix after remediation: **20/45 VERIFIED (44.4 %)**, 5 IMPLEMENTED — NOT VERIFIED, 15 FAILED, 5 BLOCKED. P1–P3 items remain open; **the application is not complete.**
+
+## 8. Post-audit P1 remediation (2026-12-12)
+
+Plan items 9–14 were addressed. Evidence: `docs/audit-evidence/2026-12-12-p1-fixes/`; results in `docs/TEST_RESULTS.md` (P1 section).
+
+| Plan item | Defects | Change | Re-verification |
+| :--- | :--- | :--- | :--- |
+| 9 Reservation state machine | AUD-006/007/008/009/011/015 | Transitions created→checked_in/cancelled, checked_in→checked_out; `PUT /reservations/:id`, `POST …/cancel`, `POST …/checkout`; every live stay (manual, iCal, PMS) is backed by a `checked_in` reservation, so it is part of conflict checks | P1-9a…9e; audit AUD-009/015 PASS; `P1-ADMIN-EXTEND-UI` |
+| 10 Validation + unique rooms | AUD-011/017 | ISO dates, HH:MM checkout time, valid IANA timezone; zoneless datetimes read in property tz; `UNIQUE(property_id, room_number COLLATE NOCASE)` with legacy de-dupe (migration 003) | P1-10a…10c; audit AUD-017 PASS |
+| 11 Time-boundary push + offline mirror | AUD-024/027 | Scheduler re-arms at the next mode boundary (≤60 s); payload carries `modeTimeline`; TV follows it offline | P1-11a…11c (real clock); `P1-TV-OCCASION-LIVE-SWITCH`, `P1-TV-OFFLINE-TIMELINE` |
+| 12 Inactivity setting | AUD-025 | `guideInactivitySeconds` (15–600 s) per property | P1-12; `P1-TV-INACTIVITY-SETTING` |
+| 13 Wi-Fi security | AUD-020 | WPA/WPA3 (`T:SAE`)/WEP/nopass + hidden flag; room overrides | P1-13a/13b; audit AUD-020 PASS; `P1-TV-WIFI-QR-SECURITY` |
+| 14 Guests, rooms, schedules | AUD-015/016/031 | Guest edit/delete (anonymise when history exists) and photo upload/purge; room rename/delete; occasions in `special_occasions`; display schedules CRUD + resolver | P1-14a…14f; audit AUD-016 PASS; `P1-ADMIN-SCHEDULE-UI`, `P1-ADMIN-ROOM-RENAME-UI` |
+
+Fixed in passing: AUD-019 (upload magic-byte sniffing, P2). Gates: typecheck exit 0, `npm test` 44/44, `npm run test:audit` 31/31, build exit 0. Matrix after P1: **29/45 VERIFIED (64.4 %)**, 6 IMPLEMENTED — NOT VERIFIED, 5 FAILED (REQ-015 AUD-037, REQ-023 property delete/archive missing, REQ-030 AUD-030, REQ-032 JSON blobs, REQ-042 AUD-032), 5 BLOCKED. P2–P3 items and the AUD-042 retention decision remain open; **the application is not complete.**
