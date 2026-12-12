@@ -1,7 +1,7 @@
 export type PropertyType = 'hotel' | 'shortlet';
 
-export type ScreenMode = 'auto' | 'welcome' | 'occasion' | 'checkout' | 'vacant';
-export type ResolvedScreenMode = 'welcome' | 'occasion' | 'checkout' | 'vacant';
+export type ScreenMode = 'auto' | 'welcome' | 'occasion' | 'checkout' | 'vacant' | 'maintenance';
+export type ResolvedScreenMode = 'welcome' | 'occasion' | 'checkout' | 'vacant' | 'maintenance';
 
 export type UserRole = 'super_admin' | 'manager' | 'receptionist';
 
@@ -68,10 +68,39 @@ export interface OccasionConfig {
   headline: string;
   message: string;
   imageUrl?: string;
+  activeFrom?: string; // ISO datetime
+  activeUntil?: string; // ISO datetime
+}
+
+export interface DisplayTemplate {
+  id: string;
+  propertyId: string | null;
+  name: string;
+  layoutType: string;
+  config: {
+    accentColor: string;
+    defaultWelcomeNote: string;
+    farewellMessage: string;
+    quietHours: string;
+  };
+  createdAt: string;
+}
+
+export interface ScreenOverrideRecord {
+  id: string;
+  roomId: string;
+  mode: ResolvedScreenMode;
+  reason?: string;
+  expiresAt?: string;
+  createdBy?: string;
+  createdAt: string;
 }
 
 export interface Stay {
+  reservationId?: string;
+  guestId?: string;
   guestName: string;
+  guestToken?: string;
   checkIn: string; // ISO date YYYY-MM-DD
   checkOut: string; // ISO date YYYY-MM-DD
   checkoutTime: string; // e.g., "11:00 AM"
@@ -87,6 +116,7 @@ export interface Room {
   propertyId: string;
   name: string;
   roomNumber: string;
+  status?: 'available' | 'occupied' | 'maintenance';
   wifiSsidOverride?: string;
   wifiPasswordOverride?: string;
   icalUrl?: string;
@@ -99,6 +129,62 @@ export interface Room {
     lastSeenAt: string;
     appVersion?: string;
   };
+}
+
+export interface Guest {
+  id: string;
+  propertyId: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+  phone?: string;
+  photoAssetId?: string;
+  createdAt: string;
+}
+
+export type ReservationStatus = 'created' | 'checked_in' | 'checked_out' | 'cancelled';
+
+export interface Reservation {
+  id: string;
+  propertyId: string;
+  roomId: string;
+  guestId: string;
+  guestName?: string;
+  checkInDate: string;
+  checkOutDate: string;
+  checkoutTime: string;
+  status: ReservationStatus;
+  source: 'manual' | 'ical' | 'pms';
+  guestToken?: string;
+  customWelcomeNote?: string;
+  checkedInAt?: string;
+  checkedOutAt?: string;
+  createdAt: string;
+}
+
+export interface DeviceRecord {
+  id: string;
+  propertyId: string;
+  roomId: string;
+  platform: 'smart-tv' | 'mini-pc' | 'browser';
+  name: string;
+  status: 'online' | 'offline' | 'revoked' | 'maintenance';
+  appVersion?: string;
+  lastHeartbeatAt?: string;
+  createdAt: string;
+}
+
+export interface MediaAsset {
+  id: string;
+  propertyId: string | null;
+  roomId: string | null;
+  category: 'logo' | 'background' | 'guest_photo' | 'occasion_photo' | 'other';
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  isPrivate: boolean;
+  createdAt: string;
+  deletedAt?: string;
 }
 
 export interface WeatherDay {

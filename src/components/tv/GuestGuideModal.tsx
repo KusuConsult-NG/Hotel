@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BedDouble,
   Cast,
@@ -13,11 +13,22 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import type { Property } from '../../../server/types';
 
+declare global {
+  interface Window {
+    AndroidBridge?: {
+      launchApp?: (packageName: string) => void;
+      clearPairedRoom?: () => void;
+    };
+  }
+}
+
 interface GuestGuideModalProps {
   open: boolean;
   onClose: () => void;
   property: Property;
   roomId: string;
+  guestToken?: string;
+  inactivityTimeoutMs?: number;
 }
 
 const TABS = [
@@ -31,41 +42,153 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id'];
 
 const STREAMING_APPS = [
-  { name: 'Netflix', subtitle: '4K HDR Streaming', color: 'from-red-600/80 to-red-900/80', url: 'https://www.netflix.com' },
-  { name: 'YouTube', subtitle: 'Music, News & Videos', color: 'from-rose-600/80 to-neutral-900/80', url: 'https://www.youtube.com/tv' },
-  { name: 'Prime Video', subtitle: 'Movies & Originals', color: 'from-sky-600/80 to-blue-950/80', url: 'https://www.primevideo.com' },
-  { name: 'Screen Cast', subtitle: 'AirPlay & Chromecast Ready', color: 'from-emerald-600/80 to-teal-950/80', url: '' },
+  {
+    name: 'Netflix',
+    subtitle: '4K HDR Streaming',
+    color: 'from-red-600/80 to-red-900/80',
+    androidPackage: 'com.netflix.ninja',
+    url: 'https://www.netflix.com',
+  },
+  {
+    name: 'YouTube',
+    subtitle: 'Music, News & Videos',
+    color: 'from-rose-600/80 to-neutral-900/80',
+    androidPackage: 'com.google.android.youtube.tv',
+    url: 'https://www.youtube.com/tv',
+  },
+  {
+    name: 'Prime Video',
+    subtitle: 'Movies & Originals',
+    color: 'from-sky-600/80 to-blue-950/80',
+    androidPackage: 'com.amazon.amazonvideo.livingroom',
+    url: 'https://www.primevideo.com',
+  },
+  {
+    name: 'Screen Cast',
+    subtitle: 'AirPlay & Chromecast Ready',
+    color: 'from-emerald-600/80 to-teal-950/80',
+    androidPackage: '',
+    url: '',
+  },
 ];
 
-export function GuestGuideModal({ open, onClose, property, roomId }: GuestGuideModalProps) {
+export function GuestGuideModal({
+  open,
+  onClose,
+  property,
+  roomId,
+  guestToken,
+  inactivityTimeoutMs = 120_000,
+}: GuestGuideModalProps) {
   const [activeTabIdx, setActiveTabIdx] = useState(0);
-  const conciergeUrl = `${window.location.origin}/guest/${encodeURIComponent(roomId)}`;
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        setActiveTabIdx((prev) => (prev + 1) % TABS.length);
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        setActiveTabIdx((prev) => (prev - 1 + TABS.length) % TABS.length);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  const [focusZone, setFocusZone] = useState<'tabs' | 'items'>('tabs');
+  const [focusedItemIdx, setFocusedItemIdx] = useState(0);
+  const [launchFeedback, setLaunchFeedback] = useState<string | null>(null);
+  const inactivityRef = useRef<number | null>(null);
 
   const activeTab: TabId = TABS[activeTabIdx].id;
   const filteredItems =
     activeTab === 'all'
       ? property.guestGuide
-      : property.guestGuide.filter((g) => g.category === activeTab || (activeTab === 'services' && g.category === 'local'));
+      : property.guestGuide.filter(
+          (g) => g.category === activeTab || (activeTab === 'services' && g.category === 'local')
+        );
+
+  const itemCount = activeTab === 'apps' ? STREAMING_APPS.length : filteredItems.length;
+
+  const conciergeUrl = guestToken
+    ? `${window.location.origin}/guest/${encodeURIComponent(roomId)}?t=${encodeURIComponent(guestToken)}`
+    : '';
+
+  function activateStreamingApp(app: (typeof STREAMING_APPS)[number]) {
+    if (app.androidPackage && window.AndroidBridge?.launchApp) {
+      window.AndroidBridge.launchApp(app.androidPackage);
+      setLaunchFeedback(`Launching ${app.name}...`);
+      setTimeout(() => setLaunchFeedback(null), 2500);
+      return;
+    }
+    if (app.url) {
+      window.open(app.url, '_blank', 'noopener,noreferrer');
+    } else {
+      setLaunchFeedback('Connect your phone to room Wi-Fi and tap Cast / AirPlay.');
+      setTimeout(() => setLaunchFeedback(null), 3500);
+    }
+  }
+
+  // Configurable inactivity auto-return timer (returns to main TV display)
+  useEffect(() => {
+    if (!open) return;
+
+    const resetInactivity = () => {
+      if (inactivityRef.current) window.clearTimeout(inactivityRef.current);
+      inactivityRef.current = window.setTimeout(() => {
+        onClose();
+      }, inactivityTimeoutMs);
+    };
+
+    resetInactivity();
+    window.addEventListener('keydown', resetInactivity);
+    window.addEventListener('mousemove', resetInactivity);
+    return () => {
+      if (inactivityRef.current) window.clearTimeout(inactivityRef.current);
+      window.removeEventListener('keydown', resetInactivity);
+      window.removeEventListener('mousemove', resetInactivity);
+    };
+  }, [open, onClose, inactivityTimeoutMs]);
+
+  // Full D-Pad remote navigation (Arrow keys, Enter/OK, Escape/Back)
+  useEffect(() => {
+    if (!open) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Backspace') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (focusZone === 'tabs') {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          setActiveTabIdx((prev) => (prev + 1) % TABS.length);
+          setFocusedItemIdx(0);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setActiveTabIdx((prev) => (prev - 1 + TABS.length) % TABS.length);
+          setFocusedItemIdx(0);
+        } else if (e.key === 'ArrowDown' && itemCount > 0) {
+          e.preventDefault();
+          setFocusZone('items');
+          setFocusedItemIdx(0);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          onClose();
+        }
+      } else {
+        // Navigating inside cards / apps grid
+        if (e.key === 'ArrowRight' && itemCount > 0) {
+          e.preventDefault();
+          setFocusedItemIdx((prev) => (prev + 1) % itemCount);
+        } else if (e.key === 'ArrowLeft' && itemCount > 0) {
+          e.preventDefault();
+          setFocusedItemIdx((prev) => (prev - 1 + itemCount) % itemCount);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setFocusZone('tabs');
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (activeTab === 'apps' && STREAMING_APPS[focusedItemIdx]) {
+            activateStreamingApp(STREAMING_APPS[focusedItemIdx]);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose, focusZone, itemCount, activeTab, focusedItemIdx]);
+
+  if (!open) return null;
 
   return (
     <div
@@ -92,97 +215,122 @@ export function GuestGuideModal({ open, onClose, property, roomId }: GuestGuideM
             onClick={onClose}
             className="flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-medium text-white transition hover:bg-white/20"
           >
-            <span>Press ▲ or Esc to close</span>
+            <span>Press ▲ or Back to return</span>
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* D-Pad Tab Bar */}
-        <div className="mt-5 flex flex-wrap gap-2">
+        {/* D-Pad Tab Bar with Visible Focus Rings */}
+        <div className="mt-5 flex flex-wrap items-center gap-2">
           {TABS.map((tab, idx) => {
             const Icon = tab.icon;
             const isSelected = idx === activeTabIdx;
+            const isFocused = focusZone === 'tabs' && isSelected;
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTabIdx(idx)}
-                className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition ${
+                onClick={() => {
+                  setActiveTabIdx(idx);
+                  setFocusZone('tabs');
+                  setFocusedItemIdx(0);
+                }}
+                className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition outline-none ${
                   isSelected
                     ? 'bg-white text-neutral-950 shadow-lg'
                     : 'bg-white/8 text-white/75 hover:bg-white/15'
-                }`}
+                } ${isFocused ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950' : ''}`}
               >
                 <Icon className="h-4 w-4" />
                 {tab.label}
               </button>
             );
           })}
-          <span className="ml-auto self-center text-xs text-white/45">
-            Use ◀ ▶ on TV remote to switch tabs
+          <span className="ml-auto text-xs text-white/50">
+            ◀ ▶ Switch · ▼ Select card · OK Open · Back Close
           </span>
         </div>
 
+        {launchFeedback && (
+          <div className="mt-4 rounded-xl border border-amber-400/35 bg-amber-400/15 px-4 py-2 text-xs font-medium text-amber-200">
+            {launchFeedback}
+          </div>
+        )}
+
         {/* Content Grid */}
-        <div className="mt-6 max-h-[52vh] overflow-y-auto no-scrollbar">
+        <div className="mt-6 max-h-[52vh] overflow-y-auto no-scrollbar p-1">
           {activeTab === 'apps' ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {STREAMING_APPS.map((app) => (
-                <a
-                  key={app.name}
-                  href={app.url || '#'}
-                  target={app.url ? '_blank' : undefined}
-                  rel="noreferrer"
-                  onClick={(e) => {
-                    if (!app.url) e.preventDefault();
-                  }}
-                  className={`group flex flex-col justify-between rounded-2xl border border-white/15 bg-gradient-to-br ${app.color} p-5 transition hover:scale-[1.02] hover:border-white/40`}
-                >
-                  <div className="flex items-center justify-between">
-                    {app.name === 'Screen Cast' ? (
-                      <Cast className="h-7 w-7 text-white" />
-                    ) : (
-                      <PlaySquare className="h-7 w-7 text-white" />
-                    )}
-                    <span className="rounded-full bg-black/30 px-2.5 py-0.5 text-[10px] font-medium text-white/80">
-                      Ready
-                    </span>
-                  </div>
-                  <div className="mt-6">
-                    <h3 className="text-lg font-bold text-white">{app.name}</h3>
-                    <p className="mt-0.5 text-xs text-white/75">{app.subtitle}</p>
-                  </div>
-                </a>
-              ))}
+              {STREAMING_APPS.map((app, idx) => {
+                const isFocused = focusZone === 'items' && focusedItemIdx === idx;
+                return (
+                  <button
+                    type="button"
+                    key={app.name}
+                    onClick={() => activateStreamingApp(app)}
+                    className={`group flex flex-col justify-between rounded-2xl border bg-gradient-to-br text-left ${app.color} p-5 transition outline-none ${
+                      isFocused
+                        ? 'scale-[1.03] border-amber-300 ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950'
+                        : 'border-white/15 hover:scale-[1.02] hover:border-white/40'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between">
+                      {app.name === 'Screen Cast' ? (
+                        <Cast className="h-7 w-7 text-white" />
+                      ) : (
+                        <PlaySquare className="h-7 w-7 text-white" />
+                      )}
+                      <span className="rounded-full bg-black/30 px-2.5 py-0.5 text-[10px] font-medium text-white/80">
+                        {isFocused ? 'Press OK' : 'Ready'}
+                      </span>
+                    </div>
+                    <div className="mt-6">
+                      <h3 className="text-lg font-bold text-white">{app.name}</h3>
+                      <p className="mt-0.5 text-xs text-white/75">{app.subtitle}</p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-9">
-                {filteredItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.04] p-5"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-200">
-                          {item.category}
-                        </span>
-                        {item.highlight && (
-                          <span className="text-xs font-medium text-white/60">
-                            {item.highlight}
+                {filteredItems.map((item, idx) => {
+                  const isFocused = focusZone === 'items' && focusedItemIdx === idx;
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => {
+                        setFocusZone('items');
+                        setFocusedItemIdx(idx);
+                      }}
+                      className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+                        isFocused
+                          ? 'border-amber-300 bg-white/[0.1] ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950'
+                          : 'border-white/10 bg-white/[0.04]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-200">
+                            {item.category}
                           </span>
-                        )}
+                          {item.highlight && (
+                            <span className="text-xs font-medium text-white/60">
+                              {item.highlight}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="mt-3 text-base font-semibold text-white">{item.title}</h3>
+                        <p className="mt-1.5 text-sm leading-relaxed text-white/70">
+                          {item.description}
+                        </p>
                       </div>
-                      <h3 className="mt-3 text-base font-semibold text-white">{item.title}</h3>
-                      <p className="mt-1.5 text-sm leading-relaxed text-white/70">
-                        {item.description}
-                      </p>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
-              {/* Scannable Mobile Concierge QR Card */}
+              {/* Scannable Tokenized Mobile Concierge QR Card */}
               <div className="flex flex-col items-center justify-center rounded-2xl border border-amber-400/25 bg-amber-500/[0.06] p-5 text-center lg:col-span-3">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
                   <Smartphone className="h-4 w-4" />
@@ -192,9 +340,15 @@ export function GuestGuideModal({ open, onClose, property, roomId }: GuestGuideM
                   Scan to order room service, towels, or housekeeping
                 </p>
                 <div className="my-4 rounded-2xl bg-white p-3 shadow-lg">
-                  <QRCodeSVG value={conciergeUrl} size={136} level="M" />
+                  {conciergeUrl ? (
+                    <QRCodeSVG value={conciergeUrl} size={136} level="M" />
+                  ) : (
+                    <div className="flex h-[136px] w-[136px] items-center justify-center text-center text-xs text-neutral-600">
+                      Available after guest check-in
+                    </div>
+                  )}
                 </div>
-                <p className="text-[10px] text-white/50">Instant Front-Desk Dispatch</p>
+                <p className="text-[10px] text-white/50">Private Stay Session QR</p>
               </div>
             </div>
           )}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Cake, LogOut, Sparkles, Upload, X } from 'lucide-react';
 import type { ScreenMode, Stay } from '../../../server/types';
-import { checkoutRoom, saveRoomStay, uploadImage, type AdminRoom } from '../../lib/api';
+import { checkoutRoom, saveRoomStay, uploadImage, withAdminMediaAuth, type AdminRoom } from '../../lib/api';
 
 interface RoomEditorModalProps {
   room: AdminRoom;
@@ -43,6 +43,12 @@ export function RoomEditorModal({
       'Plans have been made to make today a memorable one. More surprises are coming.'
   );
   const [occasionImageUrl, setOccasionImageUrl] = useState(existing?.occasion?.imageUrl || '');
+  const [occasionFrom, setOccasionFrom] = useState(
+    existing?.occasion?.activeFrom ? existing.occasion.activeFrom.slice(0, 16) : ''
+  );
+  const [occasionUntil, setOccasionUntil] = useState(
+    existing?.occasion?.activeUntil ? existing.occasion.activeUntil.slice(0, 16) : ''
+  );
 
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -54,7 +60,7 @@ export function RoomEditorModal({
     setUploading(true);
     setError(null);
     try {
-      const { url } = await uploadImage(file);
+      const { url } = await uploadImage(file, { roomId: room.id, category: 'occasion_photo' });
       setOccasionImageUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
@@ -86,6 +92,8 @@ export function RoomEditorModal({
           headline: occasionHeadline.trim() || `Happy Birthday, ${guestName.trim()}`,
           message: occasionMessage.trim(),
           imageUrl: occasionImageUrl.trim() || undefined,
+          activeFrom: occasionFrom ? new Date(occasionFrom).toISOString() : undefined,
+          activeUntil: occasionUntil ? new Date(occasionUntil).toISOString() : undefined,
         },
       };
       await saveRoomStay(room.id, nextStay);
@@ -280,6 +288,31 @@ export function RoomEditorModal({
                   />
                 </div>
 
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs text-white/70">
+                      Schedule Start (optional)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={occasionFrom}
+                      onChange={(e) => setOccasionFrom(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-white/70">
+                      Schedule End (optional)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={occasionUntil}
+                      onChange={(e) => setOccasionUntil(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-300/40 bg-amber-400/15 px-4 py-2.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/25">
                     <Upload className="h-4 w-4" />
@@ -303,7 +336,7 @@ export function RoomEditorModal({
                 {occasionImageUrl && (
                   <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-2">
                     <img
-                      src={occasionImageUrl}
+                      src={withAdminMediaAuth(occasionImageUrl)}
                       alt="Occasion preview"
                       className="h-16 w-16 rounded-lg object-cover object-top"
                     />

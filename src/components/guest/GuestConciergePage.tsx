@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import {
   BedDouble,
   Cake,
@@ -57,7 +57,11 @@ const QUICK_ACTIONS: Array<{
 
 export function GuestConciergePage() {
   const { roomId = 'mini-duplex-1' } = useParams();
+  const [searchParams] = useSearchParams();
+  const guestToken = searchParams.get('t') || '';
+
   const [data, setData] = useState<GuestPortalData | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [selectedAction, setSelectedAction] = useState<(typeof QUICK_ACTIONS)[number] | null>(null);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -66,14 +70,19 @@ export function GuestConciergePage() {
 
   const load = useCallback(
     async (track = false) => {
-      const res = await fetch(
-        `/api/guest/${encodeURIComponent(roomId)}${track ? '?track=1' : ''}`
-      );
+      const qs = new URLSearchParams();
+      if (guestToken) qs.set('t', guestToken);
+      if (track) qs.set('track', '1');
+      const res = await fetch(`/api/guest/${encodeURIComponent(roomId)}?${qs.toString()}`);
       if (res.ok) {
+        setAuthError(null);
         setData((await res.json()) as GuestPortalData);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setAuthError(err.error || 'Please scan the active QR code on your room TV to continue.');
       }
     },
-    [roomId]
+    [roomId, guestToken]
   );
 
   useEffect(() => {
@@ -87,15 +96,18 @@ export function GuestConciergePage() {
     if (!selectedAction) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/guest/${encodeURIComponent(roomId)}/requests`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: selectedAction.type,
-          title: selectedAction.title,
-          notes: notes.trim() || undefined,
-        }),
-      });
+      const res = await fetch(
+        `/api/guest/${encodeURIComponent(roomId)}/requests?t=${encodeURIComponent(guestToken)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: selectedAction.type,
+            title: selectedAction.title,
+            notes: notes.trim() || undefined,
+          }),
+        }
+      );
       if (res.ok) {
         setConfirmation(`"${selectedAction.title}" sent to the front desk!`);
         setSelectedAction(null);
@@ -114,6 +126,20 @@ export function GuestConciergePage() {
       setCopiedWifi(true);
       setTimeout(() => setCopiedWifi(false), 2000);
     });
+  }
+
+  if (authError) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-neutral-950 p-6 text-center text-white">
+        <div className="max-w-sm rounded-3xl border border-white/15 bg-white/[0.04] p-8">
+          <p className="text-xs font-semibold uppercase tracking-widest text-amber-300">
+            Session Protected
+          </p>
+          <h1 className="mt-2 text-xl font-bold">Scan Your In-Room TV QR</h1>
+          <p className="mt-2 text-sm text-white/70">{authError}</p>
+        </div>
+      </div>
+    );
   }
 
   if (!data) {

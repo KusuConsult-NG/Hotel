@@ -8,9 +8,9 @@ interface LoginScreenProps {
 }
 
 const DEMO_ACCOUNTS = [
-  { label: 'Super Admin (All Properties)', email: 'admin@smarthoteltv.com', pass: 'admin123' },
-  { label: 'Short-let Front Desk', email: 'frontdesk@smartcribs.com', pass: 'desk123' },
-  { label: 'Hotel Manager', email: 'manager@grandhorizon.com', pass: 'manager123' },
+  { label: 'Super Admin (Bootstrap)', email: 'admin@smarthoteltv.com', pass: 'admin123' },
+  { label: 'Dev Short-let Front Desk', email: 'frontdesk@demoapartments.local', pass: 'desk123' },
+  { label: 'Dev Hotel Manager', email: 'manager@grandhorizon.local', pass: 'manager123' },
 ];
 
 export function LoginScreen({ onSuccess }: LoginScreenProps) {

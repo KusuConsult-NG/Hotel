@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Ban,
   Calendar,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { AmenityItem, HouseRuleItem, TvPayload } from '../../../server/types';
 import {
+  clearDeviceToken,
   fetchTvPayload,
   getCachedTvPayload,
   getDeviceToken,
@@ -90,6 +91,7 @@ function calcNights(checkIn: string, checkOut: string): number {
 }
 
 export function TvDisplay() {
+  const navigate = useNavigate();
   const { roomId = 'mini-duplex-1' } = useParams();
   const [searchParams] = useSearchParams();
   const platform = searchParams.get('platform') || 'smart-tv';
@@ -99,14 +101,24 @@ export function TvDisplay() {
   const [isOnline, setIsOnline] = useState(true);
   const [guideOpen, setGuideOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const [pixelShift, setPixelShift] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [hdmiOverlayKey, setHdmiOverlayKey] = useState<number>(
     searchParams.get('wake') === '1' ? 1 : 0
   );
 
-  // Live clock tick every second
+  // Live clock tick every second + gentle OLED burn-in pixel shift every 15 minutes
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
+    const shift = setInterval(() => {
+      setPixelShift((prev) => ({
+        x: prev.x === 0 ? 2 : prev.x === 2 ? -2 : 0,
+        y: prev.y === 0 ? 1 : prev.y === 1 ? -1 : 0,
+      }));
+    }, 15 * 60 * 1000);
+    return () => {
+      clearInterval(t);
+      clearInterval(shift);
+    };
   }, []);
 
   // Load initial data + subscribe to realtime SSE updates
@@ -155,6 +167,12 @@ export function TvDisplay() {
 
     es.addEventListener('reload', () => {
       window.location.reload();
+    });
+
+    es.addEventListener('revoke', () => {
+      clearDeviceToken(roomId);
+      window.AndroidBridge?.clearPairedRoom?.();
+      navigate('/pair', { replace: true });
     });
 
     return () => {
@@ -225,13 +243,53 @@ export function TvDisplay() {
     );
   }
 
-  const { property, room, resolvedMode, effectiveWifi, weather } = payload;
-  const stay = room.stay;
+  const { property, room, effectiveWifi, weather } = payload;
+  const rawStay = room.stay;
+
+  // DEF-006 Fix: Offline TVs must never continue displaying expired guest PII
+  const todayInPropertyTz = new Intl.DateTimeFormat('en-CA', {
+    timeZone: property.timezone || 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+  const isOfflineExpired =
+    !isOnline && Boolean(rawStay?.checkOut) && todayInPropertyTz > rawStay!.checkOut;
+
+  const stay = isOfflineExpired ? null : rawStay;
+  const resolvedMode = isOfflineExpired ? 'vacant' : payload.resolvedMode;
+
+  if (resolvedMode === 'maintenance') {
+    return (
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-neutral-950 p-10 text-center text-white">
+        <div className="max-w-xl rounded-3xl border border-amber-400/25 bg-white/[0.04] p-12 backdrop-blur-xl">
+          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-xl font-bold">
+            {property.logoText}
+          </div>
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-amber-300">
+            {property.name} · Room {room.roomNumber}
+          </p>
+          <h1 className="mt-3 text-3xl font-bold">Display Under Maintenance</h1>
+          <p className="mt-2 text-sm text-white/70">
+            Our hospitality team is preparing this room display. Please contact reception for
+            assistance.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Attach device token to private /api/media/ guest portrait URLs
+  const devToken = getDeviceToken(roomId);
+  const occasionImg =
+    stay?.occasion?.imageUrl && stay.occasion.imageUrl.startsWith('/api/media/') && devToken
+      ? `${stay.occasion.imageUrl}?token=${encodeURIComponent(devToken)}`
+      : stay?.occasion?.imageUrl;
 
   // Choose left hero image based on resolvedMode
   const heroImage =
-    resolvedMode === 'occasion' && stay?.occasion?.imageUrl
-      ? stay.occasion.imageUrl
+    resolvedMode === 'occasion' && occasionImg
+      ? occasionImg
       : resolvedMode === 'checkout'
         ? property.defaultCheckoutImage
         : property.defaultWelcomeImage;
@@ -246,8 +304,14 @@ export function TvDisplay() {
         background: `radial-gradient(circle at 65% 25%, ${accent}cc 0%, #1c0c13 55%, #0b080c 100%)`,
       }}
     >
-      {/* Left Full-Bleed Atmospheric Image */}
-      <div className="pointer-events-none absolute inset-y-0 left-0 w-[44%] overflow-hidden">
+      {/* Left Full-Bleed Atmospheric Image with seamless alpha mask (zero vertical seam) */}
+      <div
+        className="pointer-events-none absolute inset-y-0 left-0 w-[46%] overflow-hidden"
+        style={{
+          WebkitMaskImage: 'linear-gradient(90deg, black 0%, black 56%, transparent 100%)',
+          maskImage: 'linear-gradient(90deg, black 0%, black 56%, transparent 100%)',
+        }}
+      >
         <img
           key={heroImage}
           src={heroImage}
@@ -255,20 +319,6 @@ export function TvDisplay() {
           className={`h-full w-full object-cover animate-tv-fade ${
             isPortraitHero ? 'object-top' : 'object-center'
           }`}
-        />
-        {/* Smooth horizontal feather into main backdrop */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background: `linear-gradient(90deg, rgba(10,6,10,0.08) 0%, rgba(16,8,14,0.22) 55%, ${accent}aa 84%, ${accent}00 100%)`,
-          }}
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(90deg, transparent 58%, rgba(28, 12, 19, 0.94) 94%, rgba(28, 12, 19, 1) 100%)',
-          }}
         />
         {/* Bottom legibility vignette for clock */}
         <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
@@ -291,8 +341,11 @@ export function TvDisplay() {
         </div>
       )}
 
-      {/* Main 16:9 TV Content Layer */}
-      <div className="relative z-10 flex h-full flex-col justify-between px-10 py-8 lg:px-14 lg:py-10">
+      {/* Main 16:9 TV Content Layer (with subtle OLED burn-in pixel shift) */}
+      <div
+        className="relative z-10 flex h-full flex-col justify-between px-10 py-8 transition-transform duration-1000 lg:px-14 lg:py-10"
+        style={{ transform: `translate3d(${pixelShift.x}px, ${pixelShift.y}px, 0)` }}
+      >
         {/* Top + Middle 3-Column Layout */}
         <div className="grid flex-1 grid-cols-12 items-center gap-8">
           {/* Left Column Spacer (Clock sits at bottom-left over the hero photo) */}
@@ -484,6 +537,7 @@ export function TvDisplay() {
         onClose={() => setGuideOpen(false)}
         property={property}
         roomId={room.id}
+        guestToken={stay?.guestToken}
       />
     </div>
   );

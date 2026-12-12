@@ -29,16 +29,19 @@ export function ConciergeRequestsPanel({
           </p>
         </div>
 
-        {rooms[0] && (
-          <Link
-            to={`/guest/${rooms[0].id}`}
-            target="_blank"
-            className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/15 px-4 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/25"
-          >
-            <Smartphone className="h-3.5 w-3.5" />
-            Test Mobile Guest Portal ({rooms[0].name})
-          </Link>
-        )}
+        {(() => {
+          const occupied = rooms.find((r) => r.stay?.guestToken);
+          return occupied ? (
+            <Link
+              to={`/guest/${occupied.id}?t=${encodeURIComponent(occupied.stay!.guestToken!)}`}
+              target="_blank"
+              className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/15 px-4 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/25"
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              Test Mobile Guest Portal ({occupied.name})
+            </Link>
+          ) : null;
+        })()}
       </div>
 
       {requests.length === 0 ? (

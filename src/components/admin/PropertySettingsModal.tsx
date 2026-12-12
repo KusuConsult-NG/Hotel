@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Plus, Save, Trash2, X } from 'lucide-react';
+import { Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import type { AmenityItem, GuestGuideItem, HouseRuleItem, Property } from '../../../server/types';
-import { updatePropertyApi } from '../../lib/api';
+import { updatePropertyApi, uploadImage } from '../../lib/api';
 
 interface PropertySettingsModalProps {
   property: Property;
@@ -36,12 +36,35 @@ export function PropertySettingsModal({
   const [quietHours, setQuietHours] = useState(property.quietHours);
   const [farewellMessage, setFarewellMessage] = useState(property.farewellMessage);
   const [checklistText, setChecklistText] = useState(property.checkoutChecklist.join('\n'));
+  const [logoUrl, setLogoUrl] = useState(property.logoUrl || '');
+  const [defaultWelcomeImage, setDefaultWelcomeImage] = useState(property.defaultWelcomeImage);
+  const [defaultCheckoutImage, setDefaultCheckoutImage] = useState(property.defaultCheckoutImage);
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
 
   const [amenities, setAmenities] = useState<AmenityItem[]>(property.amenities);
   const [houseRules, setHouseRules] = useState<HouseRuleItem[]>(property.houseRules);
   const [guestGuide, setGuestGuide] = useState<GuestGuideItem[]>(property.guestGuide);
 
   const [saving, setSaving] = useState(false);
+
+  async function handleAssetUpload(
+    e: React.ChangeEvent<HTMLInputElement>,
+    field: 'logo' | 'welcome' | 'checkout'
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingField(field);
+    try {
+      const { url } = await uploadImage(file, {
+        category: field === 'logo' ? 'logo' : 'background',
+      });
+      if (field === 'logo') setLogoUrl(url);
+      if (field === 'welcome') setDefaultWelcomeImage(url);
+      if (field === 'checkout') setDefaultCheckoutImage(url);
+    } finally {
+      setUploadingField(null);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,6 +74,9 @@ export function PropertySettingsModal({
         name: name.trim(),
         subtitle: subtitle.trim(),
         locationLabel: locationLabel.trim(),
+        logoUrl: logoUrl.trim() || undefined,
+        defaultWelcomeImage: defaultWelcomeImage.trim() || property.defaultWelcomeImage,
+        defaultCheckoutImage: defaultCheckoutImage.trim() || property.defaultCheckoutImage,
         wifiSsid: wifiSsid.trim(),
         wifiPassword: wifiPassword.trim(),
         whatsappContact: whatsappContact.trim(),
@@ -251,6 +277,48 @@ export function PropertySettingsModal({
                   onChange={(e) => setFarewellMessage(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-white/10 bg-black/30 p-3.5 sm:grid-cols-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-white/70">Property Logo</label>
+                  <label className="mt-1.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs hover:bg-white/20">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>{uploadingField === 'logo' ? 'Uploading...' : 'Upload Logo'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleAssetUpload(e, 'logo')}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-white/70">Welcome Backdrop</label>
+                  <label className="mt-1.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs hover:bg-white/20">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>{uploadingField === 'welcome' ? 'Uploading...' : 'Upload Welcome BG'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleAssetUpload(e, 'welcome')}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-white/70">Checkout Backdrop</label>
+                  <label className="mt-1.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs hover:bg-white/20">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>{uploadingField === 'checkout' ? 'Uploading...' : 'Upload Checkout BG'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleAssetUpload(e, 'checkout')}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </div>
             </>
           )}

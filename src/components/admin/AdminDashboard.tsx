@@ -2,14 +2,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
+  Ban,
   BellRing,
   Building2,
   Cake,
+  CalendarCheck,
   CalendarSync,
   CheckCircle2,
   ExternalLink,
+  Eye,
   Home,
   KeyRound,
+  Layers,
   Link2,
   LogOut,
   Monitor,
@@ -24,8 +28,18 @@ import {
   Users,
   Wifi,
   WifiOff,
+  Wrench,
 } from 'lucide-react';
-import type { AuditLogEntry, ServiceRequest, User } from '../../../server/types';
+import type {
+  AuditLogEntry,
+  DeviceRecord,
+  DisplayTemplate,
+  Guest,
+  Reservation,
+  ScreenOverrideRecord,
+  ServiceRequest,
+  User,
+} from '../../../server/types';
 import {
   claimPairingApi,
   clearAuthSession,
@@ -33,11 +47,19 @@ import {
   createRoomApi,
   fetchAdminState,
   fetchAuditLogsApi,
+  fetchDevicesApi,
+  fetchDisplayTemplatesApi,
+  fetchGuestsApi,
+  fetchReservationsApi,
+  fetchScreenOverridesApi,
   fetchServiceRequestsApi,
   fetchUsersApi,
+  getAuthToken,
   getStoredUser,
   remoteReloadRoomApi,
+  revokeDeviceApi,
   runMaintenanceApi,
+  setRoomMaintenanceApi,
   triggerKeycardWake,
   type AdminRoom,
   type AdminState,
@@ -46,11 +68,20 @@ import { ConciergeRequestsPanel } from './ConciergeRequestsPanel';
 import { IntegrationsModal } from './IntegrationsModal';
 import { LoginScreen } from './LoginScreen';
 import { PropertySettingsModal } from './PropertySettingsModal';
+import { ReservationsPanel } from './ReservationsPanel';
 import { RoomEditorModal } from './RoomEditorModal';
 import { StaffManagementPanel } from './StaffManagementPanel';
+import { TemplatesPanel } from './TemplatesPanel';
+import { TvPreviewModal } from './TvPreviewModal';
 
 function ModeBadge({ mode }: { mode: AdminRoom['resolvedMode'] }) {
   switch (mode) {
+    case 'maintenance':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2.5 py-0.5 text-xs font-semibold text-rose-200">
+          <Wrench className="h-3 w-3" /> Maintenance
+        </span>
+      );
     case 'occasion':
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-semibold text-amber-200">
@@ -84,11 +115,19 @@ export function AdminDashboard() {
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [staffUsers, setStaffUsers] = useState<User[]>([]);
-  const [activeTab, setActiveTab] = useState<'rooms' | 'requests' | 'fleet' | 'staff'>('rooms');
+  const [guests, setGuests] = useState<Guest[]>([]);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [devices, setDevices] = useState<DeviceRecord[]>([]);
+  const [templates, setTemplates] = useState<DisplayTemplate[]>([]);
+  const [overrides, setOverrides] = useState<ScreenOverrideRecord[]>([]);
+  const [activeTab, setActiveTab] = useState<
+    'rooms' | 'reservations' | 'templates' | 'requests' | 'fleet' | 'staff'
+  >('rooms');
 
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>('');
   const [editingRoom, setEditingRoom] = useState<AdminRoom | null>(null);
   const [integratingRoom, setIntegratingRoom] = useState<AdminRoom | null>(null);
+  const [previewingRoom, setPreviewingRoom] = useState<AdminRoom | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [pairCode, setPairCode] = useState('');
@@ -123,8 +162,20 @@ export function AdminDashboard() {
       setPairRoomId((prev) => prev || data.rooms[0]?.id || '');
 
       if (activeTab === 'fleet') {
-        const logs = await fetchAuditLogsApi();
+        const [logs, devs] = await Promise.all([fetchAuditLogsApi(), fetchDevicesApi()]);
         setAuditLogs(logs);
+        setDevices(devs);
+      } else if (activeTab === 'reservations') {
+        const [gList, rList] = await Promise.all([fetchGuestsApi(), fetchReservationsApi()]);
+        setGuests(gList);
+        setReservations(rList);
+      } else if (activeTab === 'templates') {
+        const [tpls, ovrs] = await Promise.all([
+          fetchDisplayTemplatesApi(),
+          fetchScreenOverridesApi(),
+        ]);
+        setTemplates(tpls);
+        setOverrides(ovrs);
       } else if (activeTab === 'requests') {
         const reqs = await fetchServiceRequestsApi();
         setRequests(reqs);
@@ -143,8 +194,27 @@ export function AdminDashboard() {
     if (!user) return;
     load();
     const timer = setInterval(load, 8000);
-    return () => clearInterval(timer);
-  }, [user, load]);
+
+    // Real-time Admin SSE stream for instant guest request notifications
+    const token = getAuthToken();
+    const es = token ? new EventSource(`/api/admin/stream?token=${encodeURIComponent(token)}`) : null;
+    if (es) {
+      es.addEventListener('request_created', (event) => {
+        try {
+          const reqItem = JSON.parse((event as MessageEvent).data) as ServiceRequest;
+          showToast(`New Guest Request · Room ${reqItem.roomNumber}: ${reqItem.title}`);
+          load();
+        } catch {
+          // ignore
+        }
+      });
+    }
+
+    return () => {
+      clearInterval(timer);
+      es?.close();
+    };
+  }, [user, load, showToast]);
 
   if (!user) {
     return <LoginScreen onSuccess={(u) => setUser(u)} />;
@@ -171,6 +241,23 @@ export function AdminDashboard() {
   async function handleRemoteReload(room: AdminRoom) {
     const res = await remoteReloadRoomApi(room.id);
     showToast(`Sent remote reload to ${res.notifiedDisplays} display(s) in ${room.name}`);
+  }
+
+  async function handleToggleMaintenance(room: AdminRoom) {
+    const next = room.status !== 'maintenance';
+    await setRoomMaintenanceApi(room.id, next);
+    await load();
+    showToast(
+      next
+        ? `${room.name} placed in Maintenance Mode`
+        : `${room.name} returned to normal display`
+    );
+  }
+
+  async function handleRevokeDevice(dev: DeviceRecord) {
+    await revokeDeviceApi(dev.id);
+    await load();
+    showToast(`Revoked device "${dev.name}" — TV returned to pairing screen`);
   }
 
   async function handleMaintenance() {
@@ -347,6 +434,28 @@ export function AdminDashboard() {
             Rooms & Stays
           </button>
           <button
+            onClick={() => setActiveTab('reservations')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'reservations'
+                ? 'bg-white text-neutral-950'
+                : 'text-white/65 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <CalendarCheck className="h-4 w-4" />
+            Guests & Reservations
+          </button>
+          <button
+            onClick={() => setActiveTab('templates')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'templates'
+                ? 'bg-white text-neutral-950'
+                : 'text-white/65 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Layers className="h-4 w-4" />
+            Templates & Overrides
+          </button>
+          <button
             onClick={() => setActiveTab('requests')}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
               activeTab === 'requests'
@@ -388,7 +497,30 @@ export function AdminDashboard() {
           )}
         </div>
 
-        {activeTab === 'requests' ? (
+        {activeTab === 'reservations' && activeProperty ? (
+          <ReservationsPanel
+            property={activeProperty}
+            rooms={propertyRooms}
+            guests={guests}
+            reservations={reservations}
+            onUpdated={(msg) => {
+              load();
+              showToast(msg);
+            }}
+          />
+        ) : activeTab === 'templates' && activeProperty ? (
+          <TemplatesPanel
+            property={activeProperty}
+            rooms={propertyRooms}
+            templates={templates}
+            overrides={overrides}
+            canEdit={canManageProperty}
+            onUpdated={(msg) => {
+              load();
+              showToast(msg);
+            }}
+          />
+        ) : activeTab === 'requests' ? (
           <ConciergeRequestsPanel
             requests={requests}
             rooms={state.rooms}
@@ -485,6 +617,62 @@ export function AdminDashboard() {
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            {/* Paired Devices & Session Revocation */}
+            <div>
+              <h3 className="mb-3 text-base font-bold">Paired Device Sessions</h3>
+              <div className="overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03]">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-white/10 bg-white/[0.03] uppercase text-white/50">
+                    <tr>
+                      <th className="px-4 py-2.5">Device</th>
+                      <th className="px-4 py-2.5">Platform</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5 text-right">Session Security</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/8">
+                    {devices.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-4 py-5 text-center text-white/45">
+                          No paired device sessions yet. Use /pair to register a Smart TV or Mini PC.
+                        </td>
+                      </tr>
+                    ) : (
+                      devices.map((dev) => (
+                        <tr key={dev.id}>
+                          <td className="px-4 py-2.5 font-medium text-white">{dev.name}</td>
+                          <td className="px-4 py-2.5 uppercase text-white/65">{dev.platform}</td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                dev.status === 'revoked'
+                                  ? 'bg-rose-500/20 text-rose-200'
+                                  : 'bg-emerald-500/20 text-emerald-200'
+                              }`}
+                            >
+                              {dev.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            {canManageProperty && dev.status !== 'revoked' ? (
+                              <button
+                                onClick={() => handleRevokeDevice(dev)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
+                              >
+                                <Ban className="h-3 w-3" /> Revoke Token
+                              </button>
+                            ) : (
+                              <span className="text-white/40">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             <div>
@@ -730,19 +918,47 @@ export function AdminDashboard() {
                       <CalendarSync className="h-3.5 w-3.5 text-sky-300" />
                     </button>
                     <Link
-                      to={`/guest/${room.id}`}
+                      to={
+                        room.stay?.guestToken
+                          ? `/guest/${room.id}?t=${encodeURIComponent(room.stay.guestToken)}`
+                          : `/guest/${room.id}`
+                      }
                       target="_blank"
                       title="Open Mobile Guest Concierge Portal"
                       className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-2 text-xs font-medium text-white hover:bg-white/15"
                     >
                       <Smartphone className="h-3.5 w-3.5 text-emerald-300" />
                     </Link>
+                    {canManageProperty && (
+                      <button
+                        onClick={() => handleToggleMaintenance(room)}
+                        title={
+                          room.status === 'maintenance'
+                            ? 'Exit Maintenance Mode'
+                            : 'Put Room TV in Maintenance Mode'
+                        }
+                        className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-medium ${
+                          room.status === 'maintenance'
+                            ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                            : 'border-white/15 bg-white/[0.06] text-white hover:bg-white/15'
+                        }`}
+                      >
+                        <Wrench className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     <button
                       onClick={() => handleWake(room)}
                       title="Simulate Key Card Inserted (HDMI-CEC Wake)"
                       className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-2 text-xs font-medium text-white hover:bg-white/15"
                     >
                       <KeyRound className="h-3.5 w-3.5 text-amber-300" />
+                    </button>
+                    <button
+                      onClick={() => setPreviewingRoom(room)}
+                      title="Embedded 16:9 Live TV Preview"
+                      className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-2 text-xs font-medium text-white hover:bg-white/15"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-amber-300" />
                     </button>
                     <Link
                       to={`/tv/${room.id}?wake=1`}
@@ -832,6 +1048,10 @@ export function AdminDashboard() {
             showToast(msg);
           }}
         />
+      )}
+
+      {previewingRoom && (
+        <TvPreviewModal room={previewingRoom} onClose={() => setPreviewingRoom(null)} />
       )}
 
       {settingsOpen && activeProperty && (

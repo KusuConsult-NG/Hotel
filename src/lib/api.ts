@@ -1,10 +1,15 @@
 import type {
   AnalyticsSummary,
   AuditLogEntry,
+  DeviceRecord,
+  DisplayTemplate,
+  Guest,
   PairingSession,
   Property,
+  Reservation,
   ResolvedScreenMode,
   Room,
+  ScreenOverrideRecord,
   ServiceRequest,
   ServiceRequestStatus,
   Stay,
@@ -238,15 +243,40 @@ export async function runMaintenanceApi(): Promise<{
   return res.json();
 }
 
-export async function uploadImage(file: File): Promise<{ url: string }> {
+export async function uploadImage(
+  file: File,
+  opts?: { roomId?: string; category?: string }
+): Promise<{ url: string; assetId?: string }> {
   const form = new FormData();
   form.append('file', file);
+  if (opts?.roomId) form.append('roomId', opts.roomId);
+  if (opts?.category) form.append('category', opts.category);
   const res = await authedFetch('/api/admin/upload', {
     method: 'POST',
     body: form,
   });
-  if (!res.ok) throw new Error('Failed to upload image');
-  return (await res.json()) as { url: string };
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to upload image');
+  }
+  return (await res.json()) as { url: string; assetId?: string };
+}
+
+export function withAdminMediaAuth(url?: string): string {
+  if (!url) return '';
+  if (!url.startsWith('/api/media/')) return url;
+  const token = getAuthToken();
+  if (!token) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}authToken=${encodeURIComponent(token)}`;
+}
+
+export function clearDeviceToken(roomId: string): void {
+  try {
+    localStorage.removeItem(`${DEVICE_TOKEN_PREFIX}${roomId}`);
+  } catch {
+    // ignore
+  }
 }
 
 export async function updatePropertyApi(propertyId: string, patch: Partial<Property>): Promise<Property> {
@@ -388,4 +418,155 @@ export async function deleteUserApi(userId: string): Promise<void> {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || 'Failed to delete user');
   }
+}
+
+export async function fetchGuestsApi(): Promise<Guest[]> {
+  const res = await authedFetch('/api/admin/guests');
+  if (!res.ok) throw new Error('Failed to load guests');
+  const data = (await res.json()) as { guests: Guest[] };
+  return data.guests;
+}
+
+export async function createGuestApi(input: {
+  propertyId: string;
+  firstName: string;
+  lastName?: string;
+  email?: string;
+  phone?: string;
+}): Promise<Guest> {
+  const res = await authedFetch('/api/admin/guests', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to create guest');
+  }
+  return (await res.json()) as Guest;
+}
+
+export async function fetchReservationsApi(): Promise<Reservation[]> {
+  const res = await authedFetch('/api/admin/reservations');
+  if (!res.ok) throw new Error('Failed to load reservations');
+  const data = (await res.json()) as { reservations: Reservation[] };
+  return data.reservations;
+}
+
+export async function createReservationApi(input: {
+  roomId: string;
+  guestId: string;
+  checkInDate: string;
+  checkOutDate: string;
+  checkoutTime?: string;
+  customWelcomeNote?: string;
+}): Promise<Reservation> {
+  const res = await authedFetch('/api/admin/reservations', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to create reservation');
+  }
+  return (await res.json()) as Reservation;
+}
+
+export async function checkInReservationApi(reservationId: string): Promise<void> {
+  const res = await authedFetch(
+    `/api/admin/reservations/${encodeURIComponent(reservationId)}/checkin`,
+    { method: 'POST' }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to check in reservation');
+  }
+}
+
+export async function setRoomMaintenanceApi(roomId: string, enabled: boolean): Promise<void> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}/maintenance`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to toggle maintenance mode');
+  }
+}
+
+export async function fetchDevicesApi(): Promise<DeviceRecord[]> {
+  const res = await authedFetch('/api/admin/devices');
+  if (!res.ok) throw new Error('Failed to load devices');
+  const data = (await res.json()) as { devices: DeviceRecord[] };
+  return data.devices;
+}
+
+export async function revokeDeviceApi(deviceId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/devices/${encodeURIComponent(deviceId)}/revoke`, {
+    method: 'POST',
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to revoke device');
+  }
+}
+
+export async function fetchDisplayTemplatesApi(): Promise<DisplayTemplate[]> {
+  const res = await authedFetch('/api/admin/templates');
+  if (!res.ok) throw new Error('Failed to load templates');
+  const data = (await res.json()) as { templates: DisplayTemplate[] };
+  return data.templates;
+}
+
+export async function createDisplayTemplateApi(input: {
+  propertyId: string | null;
+  name: string;
+  accentColor: string;
+  defaultWelcomeNote: string;
+  farewellMessage: string;
+  quietHours: string;
+}): Promise<DisplayTemplate> {
+  const res = await authedFetch('/api/admin/templates', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error('Failed to create template');
+  return (await res.json()) as DisplayTemplate;
+}
+
+export async function deleteDisplayTemplateApi(templateId: string): Promise<void> {
+  await authedFetch(`/api/admin/templates/${encodeURIComponent(templateId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function fetchScreenOverridesApi(): Promise<ScreenOverrideRecord[]> {
+  const res = await authedFetch('/api/admin/overrides');
+  if (!res.ok) throw new Error('Failed to load overrides');
+  const data = (await res.json()) as { overrides: ScreenOverrideRecord[] };
+  return data.overrides;
+}
+
+export async function createScreenOverrideApi(input: {
+  roomId: string;
+  mode: ResolvedScreenMode;
+  reason?: string;
+  expiresAt?: string;
+}): Promise<ScreenOverrideRecord> {
+  const res = await authedFetch('/api/admin/overrides', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error('Failed to create override');
+  return (await res.json()) as ScreenOverrideRecord;
+}
+
+export async function clearScreenOverrideApi(roomId: string): Promise<void> {
+  await authedFetch(`/api/admin/overrides/${encodeURIComponent(roomId)}`, {
+    method: 'DELETE',
+  });
 }
