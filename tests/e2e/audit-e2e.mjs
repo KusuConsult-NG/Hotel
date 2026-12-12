@@ -7,6 +7,10 @@
  * Then: BASE=http://localhost:3201 OUT=/tmp/x/shots node tests/e2e/audit-e2e.mjs
  * Requires `jsqr` and `pngjs` resolvable (npm i -D jsqr pngjs, or NODE_PATH).
  *
+ * Admin credentials: E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD (default: the seed:dev super admin).
+ * TV pages are opened as PAIRED devices (device token injected into localStorage after a real
+ * pairing claim), because device tokens are mandatory since the P0 remediation.
+ *
  * Prints one JSON line per check: { id, pass, detail }. Exit code 1 if any check fails.
  */
 import fs from 'node:fs';
@@ -47,8 +51,29 @@ function decodeQr(pngBuf) {
 const browser = await chromium.launch();
 const ctxOpts = { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 };
 
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL || 'dev-admin@demo.local';
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || 'dev-admin-pass-123';
+const DEVICE_TOKEN_PREFIX = 'smart_hotel_tv_device_token_';
+
+/** Pair a (virtual) TV to the room through the real pairing API and return its device token. */
+async function pairDevice(roomId) {
+  const init = await api('POST', '/api/pairing/init');
+  const claim = await api('POST', '/api/admin/pairing/claim', admin, { code: init.body.code, roomId });
+  if (claim.status !== 200) throw new Error(`pairing failed: ${JSON.stringify(claim.body)}`);
+  return claim.body.session.deviceToken;
+}
+
+async function pairedContext(roomId, opts = ctxOpts) {
+  const token = await pairDevice(roomId);
+  const ctx = await browser.newContext(opts);
+  await ctx.addInitScript(([k, v]) => {
+    if (!localStorage.getItem(k)) localStorage.setItem(k, v);
+  }, [`${DEVICE_TOKEN_PREFIX}${roomId}`, token]);
+  return ctx;
+}
+
 async function tvPage(roomId, { wake = false, clock } = {}) {
-  const ctx = await browser.newContext(ctxOpts);
+  const ctx = await pairedContext(roomId);
   const page = await ctx.newPage();
   const errors = [];
   const failedReq = [];
@@ -78,7 +103,26 @@ async function layoutCheck(page) {
 }
 
 // ---------- Admin login (API) ----------
-const admin = (await api('POST', '/api/auth/login', null, { email: 'admin@smarthoteltv.com', password: 'admin123' })).body.token;
+const adminLogin = await api('POST', '/api/auth/login', null, { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+if (adminLogin.status !== 200) throw new Error(`admin login failed (${adminLogin.status}); run seed:dev or set E2E_ADMIN_*`);
+const admin = adminLogin.body.token;
+
+// ---------- 0. Access control: unpaired screens and admin preview ----------
+{
+  const ctx = await browser.newContext(ctxOpts);
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/tv/mini-duplex-1`);
+  await page.waitForURL(/\/pair/, { timeout: 8000 }).catch(() => {});
+  const anon = await api('GET', '/api/tv/mini-duplex-1');
+  record('TV-UNPAIRED-REDIRECT', page.url().includes('/pair') && anon.status === 401, `url=${page.url()} anonymous /api/tv status=${anon.status}`);
+  const pv = await api('POST', '/api/admin/rooms/mini-duplex-1/preview-token', admin);
+  await page.goto(`${BASE}/tv/mini-duplex-1?preview=${encodeURIComponent(pv.body.token)}`);
+  await page.waitForSelector('h1', { timeout: 15000 });
+  const h1 = await page.textContent('h1');
+  const stored = await page.evaluate(() => Object.keys(localStorage));
+  record('TV-ADMIN-PREVIEW', /^Welcome, \S+/.test(h1) && stored.length === 0, `h1="${h1}" localStorage keys=${JSON.stringify(stored)}`);
+  await ctx.close();
+}
 
 // ---------- 1. Welcome screen ----------
 {
@@ -87,7 +131,7 @@ const admin = (await api('POST', '/api/auth/login', null, { email: 'admin@smarth
   const h1 = await page.textContent('h1');
   const body = await page.textContent('body');
   record('TV-WELCOME-RENDER', /^Welcome, \S+/.test(h1), `h1="${h1}"`);
-  const tvJson = (await api('GET', '/api/tv/mini-duplex-1')).body;
+  const tvJson = (await api('GET', '/api/tv/mini-duplex-1', admin)).body;
   const s = tvJson.room.stay;
   const nights = Math.round((Date.parse(s.checkOut) - Date.parse(s.checkIn)) / 864e5);
   record('TV-NIGHTS', body.includes(`${nights} night`), `expected "${nights} night(s)" for ${s.checkIn}→${s.checkOut}`);
@@ -100,8 +144,13 @@ const admin = (await api('POST', '/api/auth/login', null, { email: 'admin@smarth
   record('TV-WIFI-QR-DECODE', decoded === expected, `decoded=${JSON.stringify(decoded)} expected=${JSON.stringify(expected)}`);
   void qrSvg;
   // Weather provenance (api.met.no is blocked from this sandbox => server fallback)
-  const weatherTxt = await page.locator('text=MET Norway').count();
-  record('TV-WEATHER-PROVENANCE', weatherTxt === 0 || /stale|offline|unavailable|estimate/i.test(body), `card shows "MET Norway" attribution=${weatherTxt > 0} while api.met.no unreachable; temp shown=${tvJson.weather.currentTemp}° (fabricated by getFallbackWeather)`);
+  const wStatus = await page.locator('[data-testid=weather-card]').getAttribute('data-weather-status');
+  const wText = await page.locator('[data-testid=weather-card]').textContent();
+  const honest =
+    (wStatus === 'unavailable' && /Weather unavailable/.test(wText) && !/\d+°/.test(wText)) ||
+    (wStatus === 'stale' && /Last updated/.test(wText)) ||
+    (wStatus === 'live' && tvJson.weather.status === 'live');
+  record('TV-WEATHER-PROVENANCE', honest, `api status=${tvJson.weather.status} card status=${wStatus} text=${JSON.stringify(wText)}`);
   const lc = await layoutCheck(page);
   record('TV-WELCOME-LAYOUT', !lc.overflow && lc.clipped.length === 0, JSON.stringify({ overflow: lc.overflow, clipped: lc.clipped }));
   record('TV-WELCOME-IMAGES', lc.imgs.every((i) => i.ok), JSON.stringify(lc.imgs));
@@ -151,9 +200,24 @@ const admin = (await api('POST', '/api/auth/login', null, { email: 'admin@smarth
 }
 
 // ---------- 4. Birthday / occasion, checkout, hotel suite ----------
+// Checkout screen: a dedicated room whose stay ends today at 11:59 PM property time, so the
+// check is independent of when the suite runs (the seeded mini-duplex-3 checks out at 11:00 and
+// is correctly shown as vacant after that deadline). Fails only in the last minute of the day.
+const checkoutRoomId = await (async () => {
+  const st = (await api('GET', '/api/state', admin)).body;
+  const prop = st.properties[0];
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: prop.timezone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
+  const room = (await api('POST', '/api/admin/rooms', admin, { propertyId: prop.id, name: 'Audit Checkout', roomNumber: `CO-${Date.now() % 100000}` })).body;
+  await api('PUT', `/api/admin/rooms/${room.id}/stay`, admin, {
+    guestName: 'Departing', checkIn: yesterday, checkOut: today, checkoutTime: '11:59 PM',
+    status: 'active', modeOverride: 'auto', occasion: { enabled: false, type: 'birthday', headline: '', message: '' },
+  });
+  return room.id;
+})();
 for (const [id, file, re] of [
   ['mini-duplex-2', '03-birthday-1920x1080.png', /Happy Birthday/i],
-  ['mini-duplex-3', '04-checkout-1920x1080.png', /Checkout today by/i],
+  [checkoutRoomId, '04-checkout-1920x1080.png', /Checkout today by/i],
   ['exec-suite-402', '05-hotel-suite-1920x1080.png', /./],
 ]) {
   const { ctx, page, errors } = await tvPage(id);
@@ -169,6 +233,9 @@ for (const [id, file, re] of [
   const props = (await api('GET', '/api/state', admin)).body.properties;
   const room = (await api('POST', '/api/admin/rooms', admin, { propertyId: props[0].id, name: 'Audit Vacant', roomNumber: 'A-900' })).body;
   let { ctx, page } = await tvPage(room.id);
+  // The TV payload for a vacant room carries no stay at all
+  const vacantJson = (await api('GET', `/api/tv/${room.id}`, admin)).body;
+  record('TV-VACANT-NO-STAY', vacantJson.room.stay === null && vacantJson.conciergePath === null, JSON.stringify({ stay: vacantJson.room.stay, conciergePath: vacantJson.conciergePath }));
   await page.screenshot({ path: `${OUT}/06-vacant-1920x1080.png` });
   const h1 = await page.textContent('h1');
   record('TV-VACANT', /^Welcome to /.test(h1) && !(await page.locator('text=Your stay').count()), `h1="${h1}"`);
@@ -201,11 +268,11 @@ for (const [id, file, re] of [
 
 // ---------- 6. Offline behaviour ----------
 {
-  const tvJson = (await api('GET', '/api/tv/mini-duplex-1')).body;
+  const tvJson = (await api('GET', '/api/tv/mini-duplex-1', admin)).body;
   const checkOut = tvJson.room.stay.checkOut; // YYYY-MM-DD
   const guest = tvJson.room.stay.guestName;
-  // (a) cache while online
-  const ctx = await browser.newContext(ctxOpts);
+  // (a) cache while online (paired device)
+  const ctx = await pairedContext('mini-duplex-1');
   const page = await ctx.newPage();
   await page.goto(`${BASE}/tv/mini-duplex-1`);
   await page.waitForSelector('h1');
@@ -230,7 +297,8 @@ for (const [id, file, re] of [
   await p3.waitForTimeout(2500);
   const h1c = await p3.textContent('h1').catch(() => '');
   await p3.screenshot({ path: `${OUT}/10-offline-checkout-evening.png` });
-  record('TV-OFFLINE-CHECKOUT-TRANSITION', !h1c.startsWith('Welcome, '), `offline at 21:00 on checkout day: h1="${h1c}" (expected checkout screen or PII suppressed)`);
+  const bodyC = await p3.textContent('body').catch(() => '');
+  record('TV-OFFLINE-CHECKOUT-TRANSITION', !h1c.startsWith('Welcome, ') && !bodyC.includes(guest), `offline at 21:00 on checkout day (deadline ${tvJson.checkoutDeadline}): h1="${h1c}" guest visible=${bodyC.includes(guest)}`);
   await ctx.close();
 }
 
@@ -246,6 +314,8 @@ for (const [id, file, re] of [
   const prefilledPw = await page.inputValue('input[type=password]').catch(() => '');
   record('ADMIN-LOGIN-PREFILL', !prefilledPw, `login form pre-filled with ${prefilledEmail} / ${prefilledPw ? '<password present>' : '(empty)'}`);
   await page.screenshot({ path: `${OUT}/11-admin-login.png` });
+  await page.fill('input[type=email]', ADMIN_EMAIL);
+  await page.fill('input[type=password]', ADMIN_PASSWORD);
   await page.click('button[type=submit]');
   await page.waitForTimeout(2000);
   const tabs = ['Guests', 'Templates', 'Requests', 'Fleet', 'Team'];

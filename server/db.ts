@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hashPassword } from './auth.js';
+import { hashPassword, verifyPassword } from './auth.js';
+import { autoCheckoutGraceMs, computeCheckoutDeadline, localDateInZone } from './time.js';
 import type {
   AnalyticsSummary,
   AuditLogEntry,
@@ -127,26 +128,123 @@ export function getDb(): DatabaseSync {
   }
 
   // Bootstrap initial super admin only if zero users exist (never seeds guest/property fixtures!)
-  const userCount = db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number };
-  if (userCount.c === 0) {
-    const adminEmail = process.env.DEFAULT_ADMIN_EMAIL || 'admin@smarthoteltv.com';
-    const adminPassword = process.env.DEFAULT_ADMIN_PASSWORD || 'admin123';
-    db.prepare(
-      `INSERT INTO users (id, email, name, role, role_id, property_id, password_hash, is_active, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`
-    ).run(
-      'usr-admin',
-      adminEmail,
-      'Platform Super Admin',
-      'super_admin',
-      'role-super-admin',
-      null,
-      hashPassword(adminPassword),
-      new Date().toISOString()
-    );
+  bootstrapSuperAdmin(db);
+  if (isProduction()) {
+    deactivateKnownDefaultPasswordAccounts(db);
   }
 
   return db;
+}
+
+export function isProduction(): boolean {
+  return process.env.NODE_ENV === 'production';
+}
+
+/** Passwords that have appeared in this repository, its docs or common defaults. Never valid in production. */
+export const KNOWN_WEAK_PASSWORDS = [
+  'admin123',
+  'ChangeMeNow123!',
+  'desk123',
+  'manager123',
+  'password',
+  'password123',
+  'changeme',
+  'change-me',
+  '12345678',
+  'sweetandsour',
+];
+
+export function validateAdminPassword(password: string, production = isProduction()): string | null {
+  if (!password) return 'password is empty';
+  const lower = password.toLowerCase();
+  if (KNOWN_WEAK_PASSWORDS.some((w) => w.toLowerCase() === lower)) {
+    return 'password is a known default/weak value';
+  }
+  if (production && password.length < 12) return 'password must be at least 12 characters in production';
+  return null;
+}
+
+function bootstrapSuperAdmin(db: DatabaseSync): void {
+  const userCount = db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number };
+  if (userCount.c > 0) return;
+
+  const adminEmail = (process.env.DEFAULT_ADMIN_EMAIL || 'admin@smarthoteltv.com').trim();
+  const configured = process.env.DEFAULT_ADMIN_PASSWORD || '';
+  let adminPassword: string;
+  if (configured) {
+    const problem = validateAdminPassword(configured);
+    if (problem) {
+      if (isProduction()) {
+        throw new Error(
+          `Refusing to bootstrap the super admin: DEFAULT_ADMIN_PASSWORD ${problem}. Set a strong unique value.`
+        );
+      }
+      console.warn(`[bootstrap] WARNING: DEFAULT_ADMIN_PASSWORD ${problem} (accepted outside production only).`);
+    }
+    adminPassword = configured;
+  } else {
+    adminPassword = crypto.randomBytes(12).toString('base64url');
+    console.warn(
+      [
+        '',
+        '================================================================',
+        ' Initial super admin created (DEFAULT_ADMIN_PASSWORD not set).',
+        `   email:    ${adminEmail}`,
+        `   password: ${adminPassword}`,
+        ' This one-time password is printed only now. Sign in and change it,',
+        ' or reset it with: npm run admin:reset-password -- <email>',
+        '================================================================',
+        '',
+      ].join('\n')
+    );
+  }
+
+  db.prepare(
+    `INSERT INTO users (id, email, name, role, role_id, property_id, password_hash, is_active, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`
+  ).run(
+    'usr-admin',
+    adminEmail,
+    'Platform Super Admin',
+    'super_admin',
+    'role-super-admin',
+    null,
+    hashPassword(adminPassword),
+    new Date().toISOString()
+  );
+}
+
+/** Production safety net (AUD-023): disable any account still using a published default password. */
+function deactivateKnownDefaultPasswordAccounts(db: DatabaseSync): void {
+  const rows = db
+    .prepare('SELECT id, email, password_hash FROM users WHERE is_active = 1')
+    .all() as Array<{ id: string; email: string; password_hash: string }>;
+  for (const row of rows) {
+    const weak = KNOWN_WEAK_PASSWORDS.some((pw) => verifyPassword(pw, row.password_hash));
+    if (!weak) continue;
+    db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(row.id);
+    console.warn(
+      `[security] Deactivated ${row.email}: it uses a published default password. Reset it with npm run admin:reset-password -- ${row.email}`
+    );
+    try {
+      db.prepare(
+        'INSERT INTO audit_logs (timestamp, actor, action, details) VALUES (?, ?, ?, ?)'
+      ).run(new Date().toISOString(), 'system', 'DEACTIVATE_DEFAULT_PASSWORD', `Deactivated ${row.email}`);
+    } catch {
+      // audit table shape differences must never block boot
+    }
+  }
+}
+
+/** Set a new password for a user and re-activate the account (used by the reset CLI). */
+export function setUserPassword(email: string, newPassword: string): boolean {
+  const problem = validateAdminPassword(newPassword, true);
+  if (problem) throw new Error(`New password rejected: ${problem}`);
+  const db = getDb();
+  const res = db
+    .prepare('UPDATE users SET password_hash = ?, is_active = 1 WHERE lower(email) = lower(?)')
+    .run(hashPassword(newPassword), email);
+  return Number(res.changes) > 0;
 }
 
 export function generateGuestToken(): string {
@@ -551,12 +649,82 @@ export function getRoomById(roomId: string): Room | null {
   return row ? (JSON.parse(row.data_json) as Room) : null;
 }
 
-export function getRoomByPmsId(pmsRoomId: string): Room | null {
+export function getRoomByPmsId(pmsRoomId: string, propertyId: string): Room | null {
   const db = getDb();
   const row = db
-    .prepare('SELECT data_json FROM rooms WHERE lower(pms_room_id) = lower(?)')
-    .get(pmsRoomId) as { data_json: string } | undefined;
+    .prepare('SELECT data_json FROM rooms WHERE lower(pms_room_id) = lower(?) AND property_id = ?')
+    .get(pmsRoomId, propertyId) as { data_json: string } | undefined;
   return row ? (JSON.parse(row.data_json) as Room) : null;
+}
+
+// ---------- PER-PROPERTY INTEGRATION SECRETS (AUD-003) ----------
+
+export interface IntegrationSecretInfo {
+  propertyId: string;
+  kind: 'pms_webhook';
+  last4: string;
+  createdAt: string;
+  createdBy?: string;
+}
+
+/** Create or replace the property's PMS webhook secret. Returns the plaintext exactly once. */
+export function rotateIntegrationSecret(
+  propertyId: string,
+  actor: string,
+  kind: 'pms_webhook' = 'pms_webhook'
+): { secret: string; info: IntegrationSecretInfo } {
+  const db = getDb();
+  const secret = `whsec_${crypto.randomBytes(32).toString('base64url')}`;
+  const now = new Date().toISOString();
+  const info: IntegrationSecretInfo = {
+    propertyId,
+    kind,
+    last4: secret.slice(-4),
+    createdAt: now,
+    createdBy: actor,
+  };
+  db.prepare('DELETE FROM integration_secrets WHERE property_id = ? AND kind = ?').run(propertyId, kind);
+  db.prepare(
+    `INSERT INTO integration_secrets (id, property_id, kind, secret_hash, last4, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(`sec-${crypto.randomBytes(6).toString('hex')}`, propertyId, kind, hashToken(secret), info.last4, actor, now);
+  return { secret, info };
+}
+
+export function getIntegrationSecretInfo(
+  propertyId: string,
+  kind: 'pms_webhook' = 'pms_webhook'
+): IntegrationSecretInfo | null {
+  const db = getDb();
+  const row = db
+    .prepare('SELECT property_id, kind, last4, created_by, created_at FROM integration_secrets WHERE property_id = ? AND kind = ?')
+    .get(propertyId, kind) as Record<string, string | null> | undefined;
+  if (!row) return null;
+  return {
+    propertyId: row.property_id!,
+    kind: 'pms_webhook',
+    last4: row.last4!,
+    createdAt: row.created_at!,
+    createdBy: row.created_by || undefined,
+  };
+}
+
+/** Resolve the property that owns a presented webhook secret (constant-time hash comparison). */
+export function resolveIntegrationSecret(
+  presented: string,
+  kind: 'pms_webhook' = 'pms_webhook'
+): string | null {
+  if (!presented || presented.length < 16 || presented.length > 256) return null;
+  const db = getDb();
+  const presentedHash = hashToken(presented);
+  const row = db
+    .prepare('SELECT property_id, secret_hash FROM integration_secrets WHERE secret_hash = ? AND kind = ?')
+    .get(presentedHash, kind) as { property_id: string; secret_hash: string } | undefined;
+  if (!row) return null;
+  const a = Buffer.from(row.secret_hash, 'hex');
+  const b = Buffer.from(presentedHash, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return row.property_id;
 }
 
 export function insertRoomRecord(room: Room): Room {
@@ -654,6 +822,24 @@ export function createGuest(input: {
     now
   );
   return guest;
+}
+
+export function getGuestById(guestId: string): Guest | null {
+  const db = getDb();
+  const r = db.prepare('SELECT * FROM guests WHERE id = ?').get(guestId) as
+    | Record<string, string | null>
+    | undefined;
+  if (!r) return null;
+  return {
+    id: r.id!,
+    propertyId: r.property_id!,
+    firstName: r.first_name!,
+    lastName: r.last_name || '',
+    email: r.email || undefined,
+    phone: r.phone || undefined,
+    photoAssetId: r.photo_asset_id || undefined,
+    createdAt: r.created_at!,
+  };
 }
 
 export function listGuests(propertyId?: string | null): Guest[] {
@@ -792,6 +978,24 @@ export function listReservations(propertyId?: string | null): Reservation[] {
   }));
 }
 
+/** Minimal lookup used for authorization BEFORE any mutation (AUD-001). */
+export function getReservationById(
+  reservationId: string
+): { id: string; propertyId: string; roomId: string; guestId: string; status: ReservationStatus } | null {
+  const db = getDb();
+  const r = db
+    .prepare('SELECT id, property_id, room_id, guest_id, status FROM reservations WHERE id = ?')
+    .get(reservationId) as Record<string, string> | undefined;
+  if (!r) return null;
+  return {
+    id: r.id,
+    propertyId: r.property_id,
+    roomId: r.room_id,
+    guestId: r.guest_id,
+    status: r.status as ReservationStatus,
+  };
+}
+
 export function checkInReservation(reservationId: string, actor = 'system'): {
   reservation: Reservation;
   room: Room;
@@ -804,8 +1008,20 @@ export function checkInReservation(reservationId: string, actor = 'system'): {
     )
     .get(reservationId) as Record<string, string | null> | undefined;
   if (!row) throw new Error('Reservation not found');
-  const room = getRoomById(row.room_id!);
+  if (row.status !== 'created') {
+    throw new ConflictError(`Reservation cannot be checked in from status "${row.status}"`);
+  }
+  let room = getRoomById(row.room_id!);
   if (!room) throw new Error('Room not found');
+  if (room.stay && room.stay.status === 'active' && room.stay.reservationId !== row.id) {
+    const property = getPropertyById(room.propertyId);
+    if (property && isStayPastCheckoutDeadline(room.stay, property)) {
+      // Previous guest is past their checkout deadline: purge before the new guest arrives.
+      room = checkoutAndPurgeRoom(room.id, `${actor}:turnover`) || room;
+    } else {
+      throw new ConflictError('Room already has an active guest stay. Check that guest out first.');
+    }
+  }
 
   const now = new Date().toISOString();
   const guestToken = generateGuestToken();
@@ -1114,6 +1330,22 @@ export function createDisplayTemplate(input: {
   return tpl;
 }
 
+export function getDisplayTemplateById(templateId: string): DisplayTemplate | null {
+  const db = getDb();
+  const r = db.prepare('SELECT * FROM display_templates WHERE id = ?').get(templateId) as
+    | Record<string, string | null>
+    | undefined;
+  if (!r) return null;
+  return {
+    id: r.id!,
+    propertyId: r.property_id,
+    name: r.name!,
+    layoutType: r.layout_type || 'standard_16_9',
+    config: JSON.parse(r.config_json || '{}'),
+    createdAt: r.created_at!,
+  };
+}
+
 export function deleteDisplayTemplate(templateId: string): boolean {
   const db = getDb();
   const res = db.prepare('DELETE FROM display_templates WHERE id = ?').run(templateId);
@@ -1223,18 +1455,19 @@ export function resolveRoomMode(
     return 'vacant';
   }
 
+  // A stay whose checkout deadline (date + time, property timezone) has passed is over,
+  // whatever its manual mode says (AUD-021/022). The scheduler purges it; until then show vacant.
+  if (isStayPastCheckoutDeadline(stay, property, nowDate)) {
+    return 'vacant';
+  }
+
   // Priority 2b: Explicit stay-level manual mode override
   if (stay.modeOverride && stay.modeOverride !== 'auto') {
     return stay.modeOverride;
   }
 
-  // Priority 3: Checkout Reminder on Checkout Date (property timezone)
-  const nowStr = new Intl.DateTimeFormat('en-CA', {
-    timeZone: property.timezone || 'UTC',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(nowDate);
+  // Priority 3: Checkout Reminder on Checkout Date (property timezone), until the deadline
+  const nowStr = localDateInZone(nowDate, property.timezone);
 
   if (stay.checkOut && nowStr >= stay.checkOut) {
     return 'checkout';
@@ -1256,12 +1489,62 @@ export function resolveRoomMode(
   return 'welcome';
 }
 
-export function updateRoomStay(roomId: string, nextStay: Stay | null): Room | null {
-  const room = getRoomById(roomId);
+export function getStayCheckoutDeadline(stay: Stay, property: Property): Date | null {
+  return computeCheckoutDeadline(
+    stay.checkOut,
+    stay.checkoutTime,
+    property.timezone,
+    property.defaultCheckoutTime
+  );
+}
+
+/** True once now >= checkout deadline + optional AUTO_CHECKOUT_GRACE_MINUTES. */
+export function isStayPastCheckoutDeadline(
+  stay: Stay,
+  property: Property,
+  nowDate = new Date(),
+  graceMs = 0
+): boolean {
+  if (stay.status !== 'active') return true;
+  const deadline = getStayCheckoutDeadline(stay, property);
+  if (!deadline) return false;
+  return nowDate.getTime() >= deadline.getTime() + graceMs;
+}
+
+export { autoCheckoutGraceMs };
+
+/**
+ * Two stays belong to the same booking when they share a reservation id, or (for
+ * manual/legacy stays without one) the same guest name and check-in date.
+ */
+export function isSameBooking(a: Stay | null | undefined, b: Stay | null | undefined): boolean {
+  if (!a || !b) return false;
+  if (a.status !== 'active') return false;
+  if (a.reservationId && b.reservationId) return a.reservationId === b.reservationId;
+  if (a.externalBookingId && b.externalBookingId) return a.externalBookingId === b.externalBookingId;
+  if (a.externalBookingId || b.externalBookingId) {
+    if ((a.source === 'ical' || a.source === 'pms') && a.source === b.source) return false;
+  }
+  return a.guestName.trim().toLowerCase() === b.guestName.trim().toLowerCase() && a.checkIn === b.checkIn;
+}
+
+export function updateRoomStay(roomId: string, nextStay: Stay | null, actor = 'system'): Room | null {
+  let room = getRoomById(roomId);
   if (!room) return null;
   if (nextStay) {
-    // Ensure every active stay always has a rotating cryptographic guestToken
-    nextStay.guestToken = nextStay.guestToken || room.stay?.guestToken || generateGuestToken();
+    // The guest token is server-controlled: never accept one from a client payload.
+    // It is kept only when the stay is the same booking; a different guest is a turnover:
+    // the previous stay is purged first (photos, reservation token) and a fresh token issued.
+    const sameBooking = isSameBooking(room.stay, nextStay);
+    if (room.stay && !sameBooking) {
+      room = checkoutAndPurgeRoom(room.id, `${actor}:turnover`) || room;
+    }
+    nextStay.guestToken = sameBooking && room.stay?.guestToken ? room.stay.guestToken : generateGuestToken();
+    if (sameBooking) {
+      // Client editors may omit linkage fields; keep them so checkout still closes the reservation (AUD-008).
+      nextStay.reservationId = nextStay.reservationId || room.stay?.reservationId;
+      nextStay.guestId = nextStay.guestId || room.stay?.guestId;
+    }
     room.status = room.status === 'maintenance' ? 'maintenance' : 'occupied';
   } else {
     room.status = room.status === 'maintenance' ? 'maintenance' : 'available';

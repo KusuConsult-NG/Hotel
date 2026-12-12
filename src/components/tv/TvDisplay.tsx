@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Ban,
@@ -21,9 +21,10 @@ import {
 } from 'lucide-react';
 import type { AmenityItem, HouseRuleItem, TvPayload } from '../../../server/types';
 import {
+  TvAccessError,
+  clearCachedTvPayload,
   clearDeviceToken,
   fetchTvPayload,
-  getAuthToken,
   getCachedTvPayload,
   getDeviceToken,
   sendTvEventApi,
@@ -93,11 +94,15 @@ function calcNights(checkIn: string, checkOut: string): number {
 
 export function TvDisplay() {
   const navigate = useNavigate();
-  const { roomId = 'mini-duplex-1' } = useParams();
+  const { roomId = '' } = useParams();
   const [searchParams] = useSearchParams();
   const platform = searchParams.get('platform') || 'smart-tv';
+  // Admin preview: short-lived token in the URL, never persisted, never cached.
+  const previewToken = searchParams.get('preview');
 
-  const [payload, setPayload] = useState<TvPayload | null>(() => getCachedTvPayload(roomId));
+  const [payload, setPayload] = useState<TvPayload | null>(() =>
+    previewToken ? null : getCachedTvPayload(roomId)
+  );
   const [error, setError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -125,10 +130,18 @@ export function TvDisplay() {
   // Load initial data + subscribe to realtime SSE updates
   useEffect(() => {
     let active = true;
-    const cached = getCachedTvPayload(roomId);
+    const cached = previewToken ? null : getCachedTvPayload(roomId);
     if (cached) setPayload(cached);
 
-    fetchTvPayload(roomId)
+    const devToken = previewToken ? null : getDeviceToken(roomId);
+    if (!previewToken && !devToken) {
+      // Device tokens are mandatory: an unpaired screen goes straight to pairing.
+      clearCachedTvPayload(roomId);
+      navigate('/pair', { replace: true });
+      return;
+    }
+
+    fetchTvPayload(roomId, previewToken)
       .then((data) => {
         if (!active) return;
         setPayload(data);
@@ -136,11 +149,22 @@ export function TvDisplay() {
       })
       .catch((err) => {
         if (!active) return;
+        if (err instanceof TvAccessError && (err.status === 401 || err.status === 403)) {
+          if (previewToken) {
+            setError('Preview session expired. Close and reopen the preview.');
+            return;
+          }
+          clearDeviceToken(roomId);
+          clearCachedTvPayload(roomId);
+          navigate('/pair', { replace: true });
+          return;
+        }
         if (!cached) setError(err.message || 'Unable to load room display');
       });
 
-    const devToken = getDeviceToken(roomId);
-    const tokenParam = devToken ? `&token=${encodeURIComponent(devToken)}` : '';
+    const tokenParam = previewToken
+      ? `&preview=${encodeURIComponent(previewToken)}`
+      : `&token=${encodeURIComponent(devToken!)}`;
     const es = new EventSource(
       `/api/tv/${encodeURIComponent(roomId)}/stream?platform=${encodeURIComponent(platform)}${tokenParam}`
     );
@@ -152,7 +176,7 @@ export function TvDisplay() {
       try {
         const next = JSON.parse((event as MessageEvent).data) as TvPayload;
         setPayload(next);
-        setCachedTvPayload(roomId, next);
+        if (!previewToken) setCachedTvPayload(roomId, next);
         setIsOnline(true);
         setError(null);
       } catch {
@@ -163,7 +187,7 @@ export function TvDisplay() {
     es.addEventListener('wake', () => {
       setGuideOpen(false);
       setHdmiOverlayKey((k) => k + 1);
-      sendTvEventApi(roomId, 'tv_wake');
+      sendTvEventApi(roomId, 'tv_wake', previewToken);
     });
 
     es.addEventListener('reload', () => {
@@ -171,7 +195,9 @@ export function TvDisplay() {
     });
 
     es.addEventListener('revoke', () => {
+      if (previewToken) return;
       clearDeviceToken(roomId);
+      clearCachedTvPayload(roomId);
       window.AndroidBridge?.clearPairedRoom?.();
       navigate('/pair', { replace: true });
     });
@@ -180,7 +206,7 @@ export function TvDisplay() {
       active = false;
       es.close();
     };
-  }, [roomId, platform]);
+  }, [roomId, platform, previewToken]);
 
   // TV Remote D-Pad handler: ▼ opens Guest Guide, K simulates key-card wake
   useEffect(() => {
@@ -188,15 +214,18 @@ export function TvDisplay() {
       if (e.key === 'ArrowDown' && !guideOpen) {
         e.preventDefault();
         setGuideOpen(true);
-        sendTvEventApi(roomId, 'guide_open');
+        sendTvEventApi(roomId, 'guide_open', previewToken);
       } else if (e.key.toLowerCase() === 'k' && !guideOpen) {
         setHdmiOverlayKey((k) => k + 1);
-        sendTvEventApi(roomId, 'tv_wake');
+        sendTvEventApi(roomId, 'tv_wake', previewToken);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [guideOpen]);
+  }, [guideOpen, roomId, previewToken]);
+
+  // Stable identity so the guide's inactivity timer is not re-armed on every clock tick (AUD-025).
+  const closeGuide = useCallback(() => setGuideOpen(false), []);
 
   const timeFormatted = useMemo(() => {
     const tz = payload?.property.timezone || 'Africa/Lagos';
@@ -254,11 +283,17 @@ export function TvDisplay() {
     month: '2-digit',
     day: '2-digit',
   }).format(now);
-  const isOfflineExpired =
-    !isOnline && Boolean(rawStay?.checkOut) && todayInPropertyTz > rawStay!.checkOut;
+  // Suppress guest data locally once the server-computed checkout deadline passes, whether or
+  // not the server has pushed the change yet (offline TVs, AUD-021/024). Date-only fallback
+  // for payloads cached by older builds.
+  const deadlineMs = payload.checkoutDeadline ? Date.parse(payload.checkoutDeadline) : NaN;
+  const isExpired = Number.isFinite(deadlineMs)
+    ? now.getTime() >= deadlineMs
+    : !isOnline && Boolean(rawStay?.checkOut) && todayInPropertyTz > rawStay!.checkOut;
 
-  const stay = isOfflineExpired ? null : rawStay;
-  const resolvedMode = isOfflineExpired ? 'vacant' : payload.resolvedMode;
+  const stay = isExpired ? null : rawStay;
+  const resolvedMode = isExpired ? 'vacant' : payload.resolvedMode;
+  const conciergePath = isExpired ? null : payload.conciergePath;
 
   if (resolvedMode === 'maintenance') {
     return (
@@ -280,15 +315,14 @@ export function TvDisplay() {
     );
   }
 
-  // Attach device token (or admin JWT for logged-in admin previews) to private /api/media/ guest portrait URLs
-  const devToken = getDeviceToken(roomId);
-  const adminToken = !devToken ? getAuthToken() : null;
+  // Attach the device token (or the short-lived preview token) to private /api/media/ guest portraits
+  const devToken = previewToken ? null : getDeviceToken(roomId);
   const occasionImg =
     stay?.occasion?.imageUrl && stay.occasion.imageUrl.startsWith('/api/media/')
-      ? devToken
-        ? `${stay.occasion.imageUrl}?token=${encodeURIComponent(devToken)}`
-        : adminToken
-          ? `${stay.occasion.imageUrl}?authToken=${encodeURIComponent(adminToken)}`
+      ? previewToken
+        ? `${stay.occasion.imageUrl}?preview=${encodeURIComponent(previewToken)}`
+        : devToken
+          ? `${stay.occasion.imageUrl}?token=${encodeURIComponent(devToken)}`
           : stay.occasion.imageUrl
       : stay?.occasion?.imageUrl;
 
@@ -433,7 +467,7 @@ export function TvDisplay() {
                   <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/80 lg:text-base">
                     {resolvedMode === 'occasion' && stay?.occasion?.message
                       ? stay.occasion.message
-                      : stay?.customWelcomeNote || property.defaultWelcomeNote}
+                      : (resolvedMode !== 'vacant' && stay?.customWelcomeNote) || property.defaultWelcomeNote}
                   </p>
 
                   {/* Stay Dates Glass Pill */}
@@ -543,10 +577,10 @@ export function TvDisplay() {
       {/* Interactive Guest Guide Overlay (▼) */}
       <GuestGuideModal
         open={guideOpen}
-        onClose={() => setGuideOpen(false)}
+        onClose={closeGuide}
         property={property}
         roomId={room.id}
-        guestToken={stay?.guestToken}
+        conciergePath={conciergePath}
       />
     </div>
   );

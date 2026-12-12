@@ -21,9 +21,11 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hotel-tv-audit-http-'));
 process.env.DB_PATH = path.join(tmpDir, 'audit.db');
 process.env.UPLOADS_DIR = path.join(tmpDir, 'uploads');
 process.env.JWT_SECRET = 'independent-audit-jwt-secret-0123456789abcdef';
-process.env.PMS_WEBHOOK_SECRET = 'audit-pms-secret-value';
-delete process.env.REQUIRE_DEVICE_TOKEN; // shipped default (render.yaml / compose / .env.example = false)
-delete process.env.DEFAULT_ADMIN_PASSWORD;
+// Post-remediation: there is no global PMS secret and no REQUIRE_DEVICE_TOKEN flag any more
+// (device tokens are always enforced). The bootstrap admin password must be supplied explicitly.
+delete process.env.PMS_WEBHOOK_SECRET;
+delete process.env.REQUIRE_DEVICE_TOKEN;
+process.env.DEFAULT_ADMIN_PASSWORD = 'audit-bootstrap-admin-pass';
 
 const { createApp } = await import('../../server/index.js');
 const db = await import('../../server/db.js');
@@ -81,7 +83,7 @@ describe('Independent audit — HTTP integration', () => {
     await new Promise((r) => server.once('listening', r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-    superToken = await login('admin@smarthoteltv.com', 'admin123');
+    superToken = await login('admin@smarthoteltv.com', 'audit-bootstrap-admin-pass');
     propA = (await api('POST', '/api/admin/properties', {
       token: superToken,
       body: { name: 'Audit Alpha Apartments', type: 'shortlet', wifiSsid: 'AlphaNet', wifiPassword: 'alpha-pass' },
@@ -193,15 +195,29 @@ describe('Independent audit — HTTP integration', () => {
 
   it('AUD-003: tenant manager must not be able to drive another tenant\'s rooms via the PMS webhook', async () => {
     const st = await api('GET', '/api/state', { token: mgrAToken });
-    const leakedSecret = st.body.pmsWebhookSecret;
+    assert.equal(st.body.pmsWebhookSecret, undefined, '/api/state must not return any webhook secret');
+    assert.ok(!JSON.stringify(st.body).includes('whsec_'), 'no plaintext secret anywhere in /api/state');
+    // The default/legacy secret must not work
+    const legacy = await api('POST', '/api/integrations/pms/webhook', {
+      headers: { 'X-PMS-Webhook-Secret': 'demo-pms-secret' },
+      body: { event: 'check_in', roomId: roomB1.id, guestName: 'Injected', checkIn: isoDay(0), checkOut: isoDay(1) },
+    });
+    assert.equal(legacy.status, 401);
+    // Manager A can mint property A's own secret...
+    const rot = await api('POST', `/api/admin/properties/${propA.id}/pms-secret`, { token: mgrAToken });
+    assert.equal(rot.status, 201);
+    // ...but not property B's
+    const rotB = await api('POST', `/api/admin/properties/${propB.id}/pms-secret`, { token: mgrAToken });
+    assert.ok([403, 404].includes(rotB.status), `manager A rotated property B's secret (${rotB.status})`);
+    // ...and property A's secret cannot reach a property B room
     const r = await api('POST', '/api/integrations/pms/webhook', {
-      headers: { 'X-PMS-Webhook-Secret': String(leakedSecret || '') },
+      headers: { 'X-PMS-Webhook-Secret': rot.body.secret },
       body: { event: 'check_in', roomId: roomB1.id, guestName: 'Injected', checkIn: isoDay(0), checkOut: isoDay(1) },
     });
     const roomB = db.getRoomById(roomB1.id)!;
     const injected = roomB.stay?.guestName === 'Injected';
     db.checkoutAndPurgeRoom(roomB1.id, 'audit-cleanup');
-    assert.equal(injected, false, 'Property A manager received the global PMS secret and injected a guest into property B');
+    assert.equal(injected, false, 'Property A secret injected a guest into property B');
     assert.notEqual(r.status, 200);
   });
 
@@ -216,6 +232,14 @@ describe('Independent audit — HTTP integration', () => {
       conciergeStatus = (await api('GET', `/api/guest/${roomA1.id}?t=${leakedToken}`)).status;
     }
     assert.equal(anon.status, 401, `anonymous TV payload returned ${anon.status}; guestName=${anon.body?.room?.stay?.guestName}, guestToken leaked=${Boolean(leakedToken)}, concierge with leaked token=${conciergeStatus}`);
+    // Even an authorized reader never receives the raw guest token or integration settings
+    const authed = await api('GET', `/api/tv/${roomA1.id}`, { token: deskAToken });
+    assert.equal(authed.status, 200);
+    assert.equal(authed.body.room.stay.guestName, 'PrivateGuest');
+    assert.equal(authed.body.room.stay.guestToken, undefined, 'TV payload must not carry the guest token');
+    assert.ok(String(authed.body.conciergePath || '').startsWith(`/guest/${roomA1.id}?t=`), 'concierge QR path provided instead');
+    // A receptionist of property A cannot read property B's TV
+    assert.equal((await api('GET', `/api/tv/${roomB1.id}`, { token: deskAToken })).status, 401);
   });
 
   it('AUD-005: device revocation must stop the room display from receiving data (shipped config)', async () => {
@@ -340,7 +364,7 @@ describe('Independent audit — HTTP integration', () => {
     const d = (n: number) => isoDay(n).replace(/-/g, '');
     const ics = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', `DTSTART;VALUE=DATE:${d(0)}`, `DTEND;VALUE=DATE:${d(3)}`, 'SUMMARY:Reserved', 'UID:next-booking', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     await api('POST', `/api/admin/rooms/${roomA1.id}/sync-ical`, { token: deskAToken, body: { sampleIcs: ics } });
-    const tv = (await api('GET', `/api/tv/${roomA1.id}`)).body;
+    const tv = (await api('GET', `/api/tv/${roomA1.id}`, { token: deskAToken })).body;
     const s = JSON.stringify(tv.room.stay);
     db.checkoutAndPurgeRoom(roomA1.id, 'audit-reset');
     assert.ok(!s.includes('Alice'), `New booking shows previous guest data: ${s}`);
@@ -360,8 +384,10 @@ describe('Independent audit — HTTP integration', () => {
         occasion: { enabled: true, type: 'anniversary', headline: 'Happy Anniversary, OldBob', message: 'Bob & spouse' },
       },
     });
+    const rot = await api('POST', `/api/admin/properties/${propA.id}/pms-secret`, { token: mgrAToken });
+    assert.equal(rot.status, 201);
     await api('POST', '/api/integrations/pms/webhook', {
-      headers: { 'X-PMS-Webhook-Secret': 'audit-pms-secret-value' },
+      headers: { 'X-PMS-Webhook-Secret': rot.body.secret },
       body: { event: 'check_in', roomId: roomA1.id, guestName: 'NewCarol', checkIn: isoDay(0), checkOut: isoDay(2) },
     });
     const s = JSON.stringify(db.getRoomById(roomA1.id)!.stay);
@@ -372,9 +398,16 @@ describe('Independent audit — HTTP integration', () => {
   it('AUD-014: weather fallback must not be presented as live MET Norway data', async () => {
     // Sandbox network blocks api.met.no, so this exercises the failure path.
     const { getWeatherForecast } = await import('../../server/weather.js');
-    const w = (await getWeatherForecast(1.234, 5.678, 'Nowhere')) as Json;
-    const flagged = w.isFallback === true || w.stale === true || w.provider !== 'MET Norway';
-    assert.ok(flagged, `Fabricated weather returned as provider="${w.provider}" temp=${w.currentTemp} with no stale/fallback flag`);
+    const w = (await getWeatherForecast(1.234, 5.678, 'Nowhere', 'UTC')) as Json;
+    if (w.status === 'live') {
+      assert.equal(typeof w.currentTemp, 'number'); // network reachable: genuine data
+      return;
+    }
+    assert.ok(['stale', 'unavailable'].includes(w.status), `weather status "${w.status}"`);
+    if (w.status === 'unavailable') {
+      assert.equal(w.currentTemp, null, `Fabricated temperature ${w.currentTemp} returned while the provider is unreachable`);
+      assert.equal(w.days.length, 0, 'Fabricated forecast days returned while the provider is unreachable');
+    }
   });
 
   it('AUD-015: documented reservation checkout / edit / cancel and guest edit endpoints must exist', async () => {

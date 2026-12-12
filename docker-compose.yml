@@ -8,9 +8,11 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3001
-      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-32-char-production-secret}
-      PMS_WEBHOOK_SECRET: ${PMS_WEBHOOK_SECRET:-change-me-pms-webhook-secret}
-      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-admin123}
-      REQUIRE_DEVICE_TOKEN: ${REQUIRE_DEVICE_TOKEN:-false}
+      # Required. Generate with: openssl rand -hex 32  (the server refuses weak/placeholder values)
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -hex 32)}
+      DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@smarthoteltv.com}
+      # Optional. If empty, a random one-time admin password is printed once in the logs.
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-}
+      AUTO_CHECKOUT_GRACE_MINUTES: ${AUTO_CHECKOUT_GRACE_MINUTES:-0}
     volumes:
       - ./data:/app/data

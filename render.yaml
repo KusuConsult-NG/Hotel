@@ -1,21 +1,29 @@
+# Render Blueprint.
+# Persistence: the SQLite database and uploaded guest media live under /app/data, so a
+# persistent disk is REQUIRED. Render disks need a paid instance type (free instances have
+# an ephemeral filesystem that is wiped on every deploy/restart). See docs/DEPLOYMENT_GUIDE.md.
 services:
   - type: web
     name: smart-hotel-tv
     runtime: docker
-    plan: free
+    plan: starter
     region: frankfurt
     branch: main
     healthCheckPath: /api/health
+    disk:
+      name: smart-hotel-tv-data
+      mountPath: /app/data
+      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
       - key: JWT_SECRET
         generateValue: true
-      - key: PMS_WEBHOOK_SECRET
-        generateValue: true
       - key: DEFAULT_ADMIN_EMAIL
-        value: admin@smarthoteltv.com
+        sync: false
+      # Set in the Render dashboard (>= 12 chars, not a published default). If left unset, a
+      # random one-time password is generated on first boot and printed once in the service log.
       - key: DEFAULT_ADMIN_PASSWORD
-        value: ChangeMeNow123!
-      - key: REQUIRE_DEVICE_TOKEN
-        value: "false"
+        sync: false
+      # Device tokens are always enforced and PMS webhook secrets are per property
+      # (generated in the admin UI), so REQUIRE_DEVICE_TOKEN / PMS_WEBHOOK_SECRET no longer exist.

@@ -67,6 +67,7 @@ export function PropertySettingsModal({
     setUploadingField(field);
     try {
       const { url } = await uploadImage(file, {
+        propertyId: property.id,
         category: field === 'logo' ? 'logo' : 'background',
       });
       if (field === 'logo') setLogoUrl(url);

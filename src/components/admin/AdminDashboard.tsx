@@ -1085,7 +1085,7 @@ export function AdminDashboard() {
       {integratingRoom && (
         <IntegrationsModal
           room={integratingRoom}
-          pmsWebhookSecret={state.pmsWebhookSecret}
+          pmsSecretInfo={state.integrationSecrets?.[integratingRoom.propertyId] ?? null}
           canEdit={canManageProperty}
           onClose={() => setIntegratingRoom(null)}
           onUpdated={(msg) => {

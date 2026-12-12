@@ -98,6 +98,8 @@ export interface ScreenOverrideRecord {
 
 export interface Stay {
   reservationId?: string;
+  /** External booking identity (iCal UID or PMS booking id) used to detect guest turnover. */
+  externalBookingId?: string;
   guestId?: string;
   guestName: string;
   guestToken?: string;
@@ -188,6 +190,8 @@ export interface MediaAsset {
 }
 
 export interface WeatherDay {
+  /** Local calendar date (YYYY-MM-DD) in the property timezone. */
+  date?: string;
   label: string;
   condition: 'clear_day' | 'clear_night' | 'partly_cloudy' | 'cloudy' | 'rain';
   high: number;
@@ -195,12 +199,17 @@ export interface WeatherDay {
 }
 
 export interface WeatherForecast {
-  currentTemp: number;
-  condition: 'clear_day' | 'clear_night' | 'partly_cloudy' | 'cloudy' | 'rain';
+  /** live = fresh provider data; stale = last good data after a failed refresh; unavailable = no data. */
+  status: 'live' | 'stale' | 'unavailable';
+  currentTemp: number | null;
+  condition: 'clear_day' | 'clear_night' | 'partly_cloudy' | 'cloudy' | 'rain' | null;
   locationLabel: string;
   provider: string;
-  updatedAt: string;
+  /** When the provider data was actually fetched (null when never fetched). */
+  updatedAt: string | null;
+  timeZone?: string;
   days: WeatherDay[];
+  error?: string;
 }
 
 export interface TvPayload {
@@ -213,6 +222,14 @@ export interface TvPayload {
   };
   weather: WeatherForecast;
   serverTime: string;
+  /**
+   * Relative concierge path (e.g. `/guest/<room>?t=<token>`) for the in-room QR code.
+   * Present only for an active stay in a guest-facing mode; the TV payload itself
+   * never carries `stay.guestToken`.
+   */
+  conciergePath?: string | null;
+  /** Checkout deadline as an absolute ISO instant (property timezone applied), if any. */
+  checkoutDeadline?: string | null;
 }
 
 export interface PairingSession {

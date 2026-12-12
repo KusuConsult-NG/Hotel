@@ -29,17 +29,20 @@ A complete multi-property Smart Hotel & Short-let TV Welcome System built for **
 
 ```bash
 npm install
+npm run seed:dev   # optional: development-only demo properties, rooms and staff accounts
 npm run dev
 ```
 
 - **Front-Desk Admin:** http://localhost:5173/admin
-  - Super Admin: `admin@smarthoteltv.com` / `admin123`
-  - Short-let Front Desk: `frontdesk@smartcribs.com` / `desk123`
-  - Hotel Manager: `manager@grandhorizon.com` / `manager123`
-- **Live TV — Welcome Mode:** http://localhost:5173/tv/mini-duplex-1?wake=1
-- **Live TV — Birthday Mode:** http://localhost:5173/tv/mini-duplex-2?wake=1
-- **Live TV — Checkout Day:** http://localhost:5173/tv/mini-duplex-3?wake=1
-- **Live TV — Hotel Suite:** http://localhost:5173/tv/exec-suite-402?wake=1
+  - On first boot (empty database) the server creates the initial super admin
+    (`DEFAULT_ADMIN_EMAIL`, default `admin@smarthoteltv.com`). Its password is
+    `DEFAULT_ADMIN_PASSWORD` if set, otherwise a random one-time password printed once in the
+    server log. Reset any account with `npm run admin:reset-password -- <email>`.
+  - `npm run seed:dev` (refused in production) adds development accounts that the login page
+    offers as quick-fill buttons in dev builds only: `dev-admin@demo.local`,
+    `frontdesk@demoapartments.local`, `manager@grandhorizon.local`.
+- **Live TV:** every `/tv/<roomId>` screen must be paired first (device tokens are mandatory).
+  From the admin dashboard use **Preview** (short-lived preview token) or pair a browser at `/pair`.
 - **Fresh TV / Mini PC Pairing:** http://localhost:5173/pair
 
 ---
@@ -48,7 +51,7 @@ npm run dev
 
 ```bash
 cp .env.example .env
-# Edit .env with strong JWT_SECRET and PMS_WEBHOOK_SECRET
+# Edit .env: set JWT_SECRET (openssl rand -hex 32) and optionally DEFAULT_ADMIN_PASSWORD
 docker compose up -d --build
 ```
 The server runs on port `3001` with persistent SQLite + uploaded media stored in `./data`.

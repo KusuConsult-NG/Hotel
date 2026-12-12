@@ -8,6 +8,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-hotel-tv-p23-'));
 process.env.DB_PATH = path.join(tmpDir, 'p23.db');
 process.env.UPLOADS_DIR = path.join(tmpDir, 'uploads');
 process.env.JWT_SECRET = 'phase2-3-test-jwt-secret-with-32-plus-chars-99999';
+process.env.DEFAULT_ADMIN_PASSWORD = 'phase2-3-bootstrap-admin-pass';
 
 import {
   addProperty,
@@ -25,7 +26,7 @@ import {
   resolveRoomMode,
   setRoomMaintenance,
 } from '../server/db.js';
-import { getWeatherForecast } from '../server/weather.js';
+import { __resetWeatherCache, __setWeatherFetch, getWeatherForecast } from '../server/weather.js';
 
 describe('Phase 2 & 3 — Lifecycle Replacement, Restart Recovery, Maintenance & Android TV', () => {
   before(() => {
@@ -110,12 +111,22 @@ describe('Phase 2 & 3 — Lifecycle Replacement, Restart Recovery, Maintenance &
     assert.equal(listReservations(prop.id).length, 1);
   });
 
-  it('REQ-009 (Offline Fallback): weather service degrades gracefully with 3-day forecast when offline', async () => {
-    const weather = await getWeatherForecast(6.5244, 3.3792, 'Lagos State');
-    assert.equal(weather.locationLabel, 'Lagos State');
-    assert.equal(weather.provider, 'MET Norway');
-    assert.equal(weather.days.length, 3);
-    assert.equal(typeof weather.currentTemp, 'number');
+  it('REQ-009 (Offline Fallback): weather never fabricates data when the provider is unreachable', async () => {
+    __resetWeatherCache();
+    __setWeatherFetch(async () => {
+      throw new Error('network down');
+    });
+    try {
+      const weather = await getWeatherForecast(6.5244, 3.3792, 'Lagos State', 'Africa/Lagos');
+      assert.equal(weather.locationLabel, 'Lagos State');
+      assert.equal(weather.status, 'unavailable');
+      assert.equal(weather.currentTemp, null, 'no invented temperature');
+      assert.equal(weather.days.length, 0, 'no invented forecast days');
+      assert.equal(weather.updatedAt, null);
+    } finally {
+      __setWeatherFetch(null);
+      __resetWeatherCache();
+    }
   });
 
   it('DEF-007 & REQ-030: Android TV MainActivity persists paired URL, handles OK/Enter & auto-retries', () => {

@@ -8,6 +8,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-hotel-tv-p45-'));
 process.env.DB_PATH = path.join(tmpDir, 'p45.db');
 process.env.UPLOADS_DIR = path.join(tmpDir, 'uploads');
 process.env.JWT_SECRET = 'phase4-5-test-jwt-secret-with-32-plus-chars-77777';
+process.env.DEFAULT_ADMIN_PASSWORD = 'phase4-5-bootstrap-admin-pass';
 
 import {
   addProperty,

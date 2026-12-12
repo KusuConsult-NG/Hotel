@@ -7,6 +7,7 @@ import {
   saveRoom,
   updateRoomStay,
 } from './db.js';
+import { computeCheckoutDeadline, localDateInZone } from './time.js';
 import type { Room, Stay } from './types.js';
 
 export interface ParsedIcalEvent {
@@ -127,44 +128,79 @@ export async function syncRoomIcal(
     day: '2-digit',
   }).format(new Date());
 
-  // Find active reservation covering today (checkIn <= today <= checkOut)
+  // Find the booking covering today (checkIn <= today <= checkOut) whose checkout deadline
+  // (property default checkout time, property timezone) has not passed yet. Without the
+  // deadline check a purged guest would be re-created by the next sync on checkout day.
+  const nowMs = Date.now();
   const activeEvent =
-    events.find((ev) => ev.checkIn <= today && today <= ev.checkOut) || null;
+    events.find((ev) => {
+      if (!(ev.checkIn <= today && today <= ev.checkOut)) return false;
+      const deadline = computeCheckoutDeadline(
+        ev.checkOut,
+        property.defaultCheckoutTime,
+        property.timezone,
+        property.defaultCheckoutTime
+      );
+      return !deadline || deadline.getTime() > nowMs;
+    }) || null;
 
   let updated = false;
   if (activeEvent) {
-    const guestName = extractGuestNameFromSummary(activeEvent.summary);
-    const existing = room.stay;
-    const nextStay: Stay = {
-      guestName:
-        guestName === 'Valued Guest' && existing?.guestName
-          ? existing.guestName
-          : guestName,
-      checkIn: activeEvent.checkIn,
-      checkOut: activeEvent.checkOut,
-      checkoutTime: existing?.checkoutTime || property.defaultCheckoutTime,
-      customWelcomeNote: existing?.customWelcomeNote,
-      status: 'active',
-      modeOverride: existing?.modeOverride || 'auto',
-      source: 'ical',
-      occasion: existing?.occasion || {
-        enabled: false,
-        type: 'birthday',
-        headline: '',
-        message: '',
-      },
-    };
-    room.stay = nextStay;
-    updated = true;
+    const parsedName = extractGuestNameFromSummary(activeEvent.summary);
+    const bookingId = `ical:${activeEvent.uid || `${activeEvent.checkIn}/${activeEvent.checkOut}/${activeEvent.summary}`}`;
+    const existing = room.stay && room.stay.status === 'active' ? room.stay : null;
+    const sameBooking =
+      !!existing &&
+      (existing.externalBookingId
+        ? existing.externalBookingId === bookingId
+        : existing.source === 'ical' &&
+          existing.checkIn === activeEvent.checkIn &&
+          existing.checkOut === activeEvent.checkOut);
+
+    let nextStay: Stay;
+    if (sameBooking && existing) {
+      // Same booking: keep staff personalization (note, occasion, mode), refresh calendar fields.
+      nextStay = {
+        ...existing,
+        externalBookingId: bookingId,
+        guestName: parsedName === 'Valued Guest' ? existing.guestName : parsedName,
+        checkIn: activeEvent.checkIn,
+        checkOut: activeEvent.checkOut,
+      };
+      updated =
+        nextStay.guestName !== existing.guestName ||
+        nextStay.checkIn !== existing.checkIn ||
+        nextStay.checkOut !== existing.checkOut ||
+        existing.externalBookingId !== bookingId;
+    } else {
+      // New booking (AUD-012): build the stay from scratch. Nothing from the previous
+      // guest (name, note, occasion, photos, token) may carry over; updateRoomStay purges it.
+      nextStay = {
+        externalBookingId: bookingId,
+        guestName: parsedName,
+        checkIn: activeEvent.checkIn,
+        checkOut: activeEvent.checkOut,
+        checkoutTime: property.defaultCheckoutTime,
+        status: 'active',
+        modeOverride: 'auto',
+        source: 'ical',
+        occasion: { enabled: false, type: 'birthday', headline: '', message: '' },
+      };
+      updated = true;
+    }
+    if (updated) {
+      updateRoomStay(room.id, nextStay, actor);
+    }
   }
 
   const statusMessage = activeEvent
     ? `Synced active stay (${activeEvent.checkIn} → ${activeEvent.checkOut})`
     : `Synced ${events.length} event(s) — no active stay today`;
 
-  room.lastIcalSyncAt = new Date().toISOString();
-  room.lastIcalSyncStatus = statusMessage;
-  saveRoom(room);
+  const latest = getRoomById(room.id) || room;
+  latest.lastIcalSyncAt = new Date().toISOString();
+  latest.lastIcalSyncStatus = statusMessage;
+  saveRoom(latest);
 
   logAudit({
     actor,
@@ -175,7 +211,7 @@ export async function syncRoomIcal(
   });
 
   return {
-    room,
+    room: latest,
     updated,
     totalEvents: events.length,
     activeEvent,
@@ -188,6 +224,8 @@ export interface PmsWebhookPayload {
   event: 'check_in' | 'update_stay' | 'check_out' | 'occasion';
   roomId?: string;
   pmsRoomId?: string;
+  /** PMS booking/reservation id; used to tell a new guest from an update to the current one. */
+  bookingId?: string;
   guestName?: string;
   checkIn?: string;
   checkOut?: string;
@@ -202,72 +240,99 @@ export interface PmsWebhookPayload {
   };
 }
 
-export function processPmsWebhook(payload: PmsWebhookPayload): {
+export function processPmsWebhook(
+  payload: PmsWebhookPayload,
+  propertyId: string
+): {
   room: Room;
   action: string;
 } {
-  const room = payload.roomId
-    ? getRoomById(payload.roomId)
-    : payload.pmsRoomId
-      ? getRoomByPmsId(payload.pmsRoomId)
-      : null;
+  // Rooms are resolved ONLY inside the property that owns the presented secret (AUD-003).
+  let room: Room | null = null;
+  if (payload.roomId) {
+    const candidate = getRoomById(payload.roomId);
+    room = candidate && candidate.propertyId === propertyId ? candidate : null;
+  } else if (payload.pmsRoomId) {
+    room = getRoomByPmsId(payload.pmsRoomId, propertyId);
+  }
 
   if (!room) {
     throw new Error(
-      `No room matched roomId="${payload.roomId || ''}" or pmsRoomId="${payload.pmsRoomId || ''}"`
+      `No room in this property matched roomId="${payload.roomId || ''}" or pmsRoomId="${payload.pmsRoomId || ''}"`
     );
   }
 
   const property = getPropertyById(room.propertyId);
   const actor = `pms:${payload.provider || 'generic'}`;
+  const allowedEvents = ['check_in', 'update_stay', 'check_out', 'occasion'];
+  if (!allowedEvents.includes(payload.event)) {
+    throw new Error(`Unsupported PMS event "${String(payload.event)}"`);
+  }
 
   if (payload.event === 'check_out') {
     const updated = checkoutAndPurgeRoom(room.id, actor)!;
     return { room: updated, action: 'check_out' };
   }
 
-  const existing = room.stay;
-  const today = new Date().toISOString().slice(0, 10);
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-
-  const nextStay: Stay = {
-    guestName: payload.guestName || existing?.guestName || 'Valued Guest',
-    checkIn: payload.checkIn || existing?.checkIn || today,
-    checkOut: payload.checkOut || existing?.checkOut || tomorrow,
-    checkoutTime:
-      payload.checkoutTime || existing?.checkoutTime || property?.defaultCheckoutTime || '11:00 AM',
-    customWelcomeNote:
-      payload.customWelcomeNote !== undefined
-        ? payload.customWelcomeNote
-        : existing?.customWelcomeNote,
-    status: 'active',
-    modeOverride: 'auto',
-    source: 'pms',
-    occasion: payload.occasion
+  const tz = property?.timezone || 'UTC';
+  const today = localDateInZone(new Date(), tz);
+  const tomorrow = localDateInZone(new Date(Date.now() + 86400000), tz);
+  const blankOccasion = { enabled: false, type: 'birthday' as const, headline: '', message: '' };
+  const occasionFromPayload = (name: string) =>
+    payload.occasion
       ? {
           enabled: payload.occasion.enabled,
           type: payload.occasion.type || 'birthday',
-          headline:
-            payload.occasion.headline ||
-            `Happy Birthday, ${payload.guestName || existing?.guestName || 'Guest'}`,
+          headline: payload.occasion.headline || `Happy Birthday, ${name}`,
           message: payload.occasion.message || '',
           imageUrl: payload.occasion.imageUrl,
         }
-      : existing?.occasion || {
-          enabled: false,
-          type: 'birthday',
-          headline: '',
-          message: '',
-        },
-  };
+      : null;
 
-  const updated = updateRoomStay(room.id, nextStay)!;
+  const existing = room.stay && room.stay.status === 'active' ? room.stay : null;
+  let nextStay: Stay;
+
+  if (payload.event === 'check_in' || !existing) {
+    // A check-in is a new stay built ONLY from this payload (AUD-013). Any previous
+    // guest's stay is purged by updateRoomStay unless it is the same booking.
+    const guestName = payload.guestName || 'Valued Guest';
+    nextStay = {
+      externalBookingId: payload.bookingId ? `pms:${payload.bookingId}` : undefined,
+      guestName,
+      checkIn: payload.checkIn || today,
+      checkOut: payload.checkOut || tomorrow,
+      checkoutTime: payload.checkoutTime || property?.defaultCheckoutTime || '11:00 AM',
+      customWelcomeNote: payload.customWelcomeNote,
+      status: 'active',
+      modeOverride: 'auto',
+      source: 'pms',
+      occasion: occasionFromPayload(guestName) || blankOccasion,
+    };
+  } else {
+    // update_stay / occasion: amend the current guest's stay.
+    if (payload.bookingId && existing.externalBookingId && existing.externalBookingId !== `pms:${payload.bookingId}`) {
+      throw new Error('PMS bookingId does not match the active stay in this room');
+    }
+    const guestName = payload.guestName || existing.guestName;
+    nextStay = {
+      ...existing,
+      guestName,
+      checkIn: payload.checkIn || existing.checkIn,
+      checkOut: payload.checkOut || existing.checkOut,
+      checkoutTime: payload.checkoutTime || existing.checkoutTime,
+      customWelcomeNote:
+        payload.customWelcomeNote !== undefined ? payload.customWelcomeNote : existing.customWelcomeNote,
+      occasion: occasionFromPayload(guestName) || existing.occasion,
+    };
+  }
+
+  const updated = updateRoomStay(room.id, nextStay, actor)!;
   logAudit({
     actor,
     action: `PMS_${payload.event.toUpperCase()}`,
     roomId: updated.id,
     propertyId: updated.propertyId,
-    details: `Guest: ${nextStay.guestName} (${nextStay.checkIn} → ${nextStay.checkOut})`,
+    details: `Stay ${nextStay.checkIn} → ${nextStay.checkOut}`,
   });
 
   return { room: updated, action: payload.event };

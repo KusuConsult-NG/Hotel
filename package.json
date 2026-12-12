@@ -8,6 +8,7 @@
     "dev:api": "tsx watch server/index.ts",
     "dev:web": "vite",
     "seed:dev": "tsx server/seed-dev.ts",
+    "admin:reset-password": "tsx scripts/reset-admin-password.ts",
     "test": "tsx --test tests/*.test.ts",
     "test:audit": "tsx --test --test-reporter=spec tests/audit/*.test.ts",
     "build": "vite build",

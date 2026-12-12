@@ -255,3 +255,20 @@ DB_PATH=/tmp/audit/hotel.db npx tsx server/seed-dev.ts
 DB_PATH=/tmp/audit/hotel.db PORT=3201 npx tsx server/index.ts &
 BASE=http://localhost:3201 OUT=/tmp/audit/shots node tests/e2e/audit-e2e.mjs
 ```
+
+## 7. Post-audit P0 remediation (2026-12-12)
+
+All eight P0 plan items were implemented and re-tested with the audit's own suites (details: `docs/TEST_RESULTS.md`, evidence `docs/audit-evidence/2026-12-12-p0-fixes/`).
+
+| Plan item | Defects | Change | Result |
+| :--- | :--- | :--- | :--- |
+| 1 Device tokens | AUD-004/005 | No opt-out flag; TV read = device token, 15-min preview token or in-scope admin Bearer; payload strips guest token/ids/integration fields; `conciergePath` instead | PASS |
+| 2 Authz before mutation | AUD-001/002/010/018 | Reservation looked up and scoped before check-in; template delete scoped; guest must belong to room's property; upload room/property/category validated | PASS |
+| 3 PMS secrets | AUD-003 | Per-property hashed secrets (migration 002), rotation endpoint shows plaintext once, room resolved inside the secret's property, no default | PASS |
+| 4 Default credentials | AUD-023/028 | No `admin123`; env password validated or random one-time password; prod deactivates default-password accounts; weak/placeholder `JWT_SECRET` aborts boot; login not pre-filled, dev accounts only in dev builds; configs fixed; reset CLI | PASS |
+| 5 Persistence | AUD-029 | `render.yaml`: paid plan + 1 GB disk at `/app/data` | Config only — **owner cost approval needed**; not deployed |
+| 6 Turnover | AUD-012/013 | New booking ⇒ purge + fresh stay + new token; same booking keeps personalisation; client-supplied tokens ignored | PASS |
+| 7 Weather | AUD-014/035 | `live/stale/unavailable`, nothing fabricated, property-tz days, honest card | PASS (live provider BLOCKED) |
+| 8 Deadline purge | AUD-021/022/024 | Checkout deadline in property tz; 60 s purge regardless of mode; client hides guest at deadline offline | PASS; retention policy AUD-042 **open (owner decision)** |
+
+Fixed in passing: AUD-006, 007, 008, 011, 025, 039, part of 040. Matrix after remediation: **20/45 VERIFIED (44.4 %)**, 5 IMPLEMENTED — NOT VERIFIED, 15 FAILED, 5 BLOCKED. P1–P3 items remain open; **the application is not complete.**

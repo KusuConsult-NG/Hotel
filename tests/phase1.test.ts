@@ -9,6 +9,8 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-hotel-tv-test-'));
 process.env.DB_PATH = path.join(tmpDir, 'test.db');
 process.env.UPLOADS_DIR = path.join(tmpDir, 'uploads');
 process.env.JWT_SECRET = 'test-jwt-secret-with-at-least-32-characters-12345';
+// The bootstrap admin password is never a built-in default; tests supply one explicitly.
+process.env.DEFAULT_ADMIN_PASSWORD = 'phase1-bootstrap-admin-pass';
 
 import {
   issueDeviceToken,
@@ -107,7 +109,8 @@ describe('Phase 1 Remediation — Database, Security, Reservations & Device Revo
     const admin = findUserByEmail('admin@smarthoteltv.com');
     assert.ok(admin, 'Bootstrap super admin should exist');
     assert.equal(admin.role, 'super_admin');
-    assert.equal(verifyPassword('admin123', admin.passwordHash), true);
+    assert.equal(verifyPassword('phase1-bootstrap-admin-pass', admin.passwordHash), true);
+    assert.equal(verifyPassword('admin123', admin.passwordHash), false, 'admin123 must never be the bootstrap password');
     assert.equal(verifyPassword('wrong-pass', admin.passwordHash), false);
 
     const token = issueUserToken(admin);
@@ -237,31 +240,34 @@ describe('Phase 1 Remediation — Database, Security, Reservations & Device Revo
     const room = addRoom(prop.id, 'Room 301', '301')!;
     assert.equal(resolveRoomMode(room, prop), 'vacant');
 
-    const today = new Date().toISOString().slice(0, 10);
-    const future = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
-
+    // Deterministic clock (property timezone defaults to Africa/Lagos, UTC+1)
+    const at = (iso: string) => new Date(iso);
     updateRoomStay(room.id, {
       guestName: 'Kemi',
-      checkIn: today,
-      checkOut: future,
+      checkIn: '2030-01-10',
+      checkOut: '2030-01-13',
       checkoutTime: '11:00 AM',
       status: 'active',
       modeOverride: 'auto',
       occasion: { enabled: false, type: 'birthday', headline: '', message: '' },
     });
-    assert.equal(resolveRoomMode(getRoomById(room.id)!, prop), 'welcome');
+    assert.equal(resolveRoomMode(getRoomById(room.id)!, prop, at('2030-01-11T12:00:00Z')), 'welcome');
 
     // Enable occasion -> occasion mode
     const rOcc = getRoomById(room.id)!;
     rOcc.stay!.occasion.enabled = true;
     updateRoomStay(room.id, rOcc.stay);
-    assert.equal(resolveRoomMode(getRoomById(room.id)!, prop), 'occasion');
+    assert.equal(resolveRoomMode(getRoomById(room.id)!, prop, at('2030-01-11T12:00:00Z')), 'occasion');
 
-    // Checkout date == today -> checkout beats occasion
-    const rCo = getRoomById(room.id)!;
-    rCo.stay!.checkOut = today;
-    updateRoomStay(room.id, rCo.stay);
-    assert.equal(resolveRoomMode(getRoomById(room.id)!, prop), 'checkout');
+    // Checkout date, before the 11:00 deadline (09:00 Lagos) -> checkout beats occasion
+    assert.equal(resolveRoomMode(getRoomById(room.id)!, prop, at('2030-01-13T08:00:00Z')), 'checkout');
+    // After the checkout deadline (12:00 Lagos) the stay is over -> vacant, guest hidden
+    assert.equal(resolveRoomMode(getRoomById(room.id)!, prop, at('2030-01-13T11:00:00Z')), 'vacant');
+    // A manual mode override does not keep an expired guest on screen
+    const rMan = getRoomById(room.id)!;
+    rMan.stay!.modeOverride = 'welcome';
+    updateRoomStay(room.id, rMan.stay);
+    assert.equal(resolveRoomMode(getRoomById(room.id)!, prop, at('2030-01-13T11:00:00Z')), 'vacant');
 
     // Maintenance beats everything
     setRoomMaintenance(room.id, true);
@@ -312,15 +318,23 @@ describe('Phase 1 Remediation — Database, Security, Reservations & Device Revo
 
     const prop = addProperty({ name: 'Webhook Hotel', type: 'hotel' });
     const room = addRoom(prop.id, 'Room 501', '501')!;
-    const pmsRes = processPmsWebhook({
-      provider: 'cloudbeds',
-      event: 'check_in',
-      pmsRoomId: room.pmsRoomId,
-      guestName: 'Chuka',
-      checkIn: '2026-12-12',
-      checkOut: '2026-12-14',
-    });
+    const pmsRes = processPmsWebhook(
+      {
+        provider: 'cloudbeds',
+        event: 'check_in',
+        roomId: room.id,
+        guestName: 'Chuka',
+        checkIn: '2026-12-12',
+        checkOut: '2026-12-14',
+      },
+      prop.id
+    );
     assert.equal(pmsRes.room.stay?.guestName, 'Chuka');
+    // A webhook authenticated for another property cannot touch this room (AUD-003)
+    const other = addProperty({ name: 'Other Webhook Hotel', type: 'hotel' });
+    assert.throws(() =>
+      processPmsWebhook({ event: 'check_in', roomId: room.id, guestName: 'Intruder' }, other.id)
+    );
     assert.ok(pmsRes.room.stay?.guestToken, 'PMS check-in must issue a rotating guestToken');
   });
 });

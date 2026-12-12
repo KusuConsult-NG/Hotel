@@ -17,6 +17,7 @@ process.env.DB_PATH = path.join(tmpDir, 'life.db');
 process.env.UPLOADS_DIR = path.join(tmpDir, 'uploads');
 process.env.JWT_SECRET = 'independent-audit-lifecycle-secret-0123456789';
 delete process.env.REQUIRE_DEVICE_TOKEN;
+process.env.DEFAULT_ADMIN_PASSWORD = 'audit-lifecycle-admin-pass';
 
 const { createApp } = await import('../../server/index.js');
 const db = await import('../../server/db.js');
@@ -46,7 +47,7 @@ describe('Independent audit — lifecycle / realtime / restart / production boot
     const l = await fetch(`${base}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'admin@smarthoteltv.com', password: 'admin123' }),
+      body: JSON.stringify({ email: 'admin@smarthoteltv.com', password: 'audit-lifecycle-admin-pass' }),
     });
     token = (await l.json()).token;
   });
@@ -70,7 +71,9 @@ describe('Independent audit — lifecycle / realtime / restart / production boot
     assert.equal(tv.room.stay.checkIn, isoDay(0));
     assert.equal(tv.room.stay.checkOut, isoDay(3));
     assert.equal(tv.effectiveWifi.ssid, 'LifeNet');
-    const gt = tv.room.stay.guestToken;
+    assert.equal(tv.room.stay.guestToken, undefined, 'raw guest token is not part of the TV payload');
+    const gt = new URL(tv.conciergePath, base).searchParams.get('t');
+    assert.ok(gt, 'concierge QR path carries the stay token');
     assert.equal((await fetch(`${base}/api/guest/${room.id}?t=${gt}`)).status, 200);
     assert.equal((await api('POST', `/api/admin/rooms/${room.id}/checkout`)).status, 200);
     const tv2 = (await api('GET', `/api/tv/${room.id}`)).body;
@@ -83,7 +86,12 @@ describe('Independent audit — lifecycle / realtime / restart / production boot
     const p = (await api('POST', '/api/admin/properties', { name: 'SSE Prop', type: 'hotel' })).body;
     const room = (await api('POST', '/api/admin/rooms', { propertyId: p.id, name: 'S1', roomNumber: '1' })).body;
     const ctrl = new AbortController();
-    const resp = await fetch(`${base}/api/tv/${room.id}/stream`, { signal: ctrl.signal });
+    // Unauthenticated streams are refused (device tokens are mandatory)...
+    assert.equal((await fetch(`${base}/api/tv/${room.id}/stream`)).status, 401);
+    // ...an admin preview uses a short-lived, room-scoped preview token
+    const pv = (await api('POST', `/api/admin/rooms/${room.id}/preview-token`)).body;
+    const resp = await fetch(`${base}/api/tv/${room.id}/stream?preview=${encodeURIComponent(pv.token)}`, { signal: ctrl.signal });
+    assert.equal(resp.status, 200);
     const reader = resp.body!.getReader();
     const dec = new TextDecoder();
     let buf = '';
@@ -173,7 +181,7 @@ describe('Independent audit — lifecycle / realtime / restart / production boot
       console.log(JSON.stringify({ props: db.listProperties().length, admin123: !!u && auth.verifyPassword('admin123', u.passwordHash) }));
     `;
     const r = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], {
-      env: { ...process.env, NODE_ENV: 'production', DEFAULT_ADMIN_PASSWORD: '', JWT_SECRET: 'x'.repeat(32) },
+      env: { ...process.env, NODE_ENV: 'production', DEFAULT_ADMIN_PASSWORD: '', JWT_SECRET: '3f9a1c7e5b2d8f604a1e9c3b7d5f2a8e6c4b0d9f1e3a5c7b' },
       encoding: 'utf-8',
       cwd: process.cwd(),
     });
@@ -182,6 +190,35 @@ describe('Independent audit — lifecycle / realtime / restart / production boot
     const out = JSON.parse(line);
     assert.equal(out.props, 0, 'production boot seeded properties');
     assert.equal(out.admin123, false, 'Production boot created super admin admin@smarthoteltv.com / admin123 (also pre-filled on the login page)');
+  });
+
+  it('AUD-023b: production refuses a published default admin password and a placeholder JWT secret', () => {
+    const run = (env: Record<string, string>) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hotel-tv-prod-'));
+      const script = `
+        process.env.DB_PATH=${JSON.stringify(path.join(dir, 'p.db'))};
+        process.env.UPLOADS_DIR=${JSON.stringify(path.join(dir, 'u'))};
+        const db = await import(${JSON.stringify(path.resolve('server/db.ts'))});
+        db.getDb();
+        console.log('BOOTED');
+      `;
+      const r = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], {
+        env: { ...process.env, NODE_ENV: 'production', ...env },
+        encoding: 'utf-8',
+        cwd: process.cwd(),
+      });
+      fs.rmSync(dir, { recursive: true, force: true });
+      return r;
+    };
+    const strongJwt = '3f9a1c7e5b2d8f604a1e9c3b7d5f2a8e6c4b0d9f1e3a5c7b';
+    const weakAdmin = run({ JWT_SECRET: strongJwt, DEFAULT_ADMIN_PASSWORD: 'ChangeMeNow123!' });
+    assert.notEqual(weakAdmin.status, 0, 'booted with the password committed in render.yaml');
+    assert.ok(!weakAdmin.stdout.includes('BOOTED'));
+    const placeholderJwt = run({ JWT_SECRET: 'change-me-to-a-32-char-production-secret', DEFAULT_ADMIN_PASSWORD: 'a-strong-unique-passphrase' });
+    assert.notEqual(placeholderJwt.status, 0, 'booted with the docker-compose placeholder JWT secret');
+    const ok = run({ JWT_SECRET: strongJwt, DEFAULT_ADMIN_PASSWORD: 'a-strong-unique-passphrase' });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.ok(ok.stdout.includes('BOOTED'));
   });
 });
 

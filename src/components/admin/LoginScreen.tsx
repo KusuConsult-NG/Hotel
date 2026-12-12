@@ -7,15 +7,19 @@ interface LoginScreenProps {
   onSuccess: (user: User) => void;
 }
 
-const DEMO_ACCOUNTS = [
-  { label: 'Super Admin (Bootstrap)', email: 'admin@smarthoteltv.com', pass: 'admin123' },
-  { label: 'Dev Short-let Front Desk', email: 'frontdesk@demoapartments.local', pass: 'desk123' },
-  { label: 'Dev Hotel Manager', email: 'manager@grandhorizon.local', pass: 'manager123' },
-];
+// Development-only quick-fill accounts created by `npm run seed:dev`. The whole array is a
+// compile-time constant: production builds (import.meta.env.DEV === false) contain none of it.
+const DEMO_ACCOUNTS: Array<{ label: string; email: string; pass: string }> = import.meta.env.DEV
+  ? [
+      { label: 'Dev Super Admin', email: 'dev-admin@demo.local', pass: 'dev-admin-pass-123' },
+      { label: 'Dev Short-let Front Desk', email: 'frontdesk@demoapartments.local', pass: 'desk123' },
+      { label: 'Dev Hotel Manager', email: 'manager@grandhorizon.local', pass: 'manager123' },
+    ]
+  : [];
 
 export function LoginScreen({ onSuccess }: LoginScreenProps) {
-  const [email, setEmail] = useState('admin@smarthoteltv.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,10 +92,11 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
           </button>
         </form>
 
+        {DEMO_ACCOUNTS.length > 0 && (
         <div className="mt-6 border-t border-white/10 pt-5">
           <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/50">
             <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
-            Quick-Fill Demo Roles (RBAC)
+            Development accounts (npm run seed:dev)
           </p>
           <div className="mt-2.5 grid gap-2">
             {DEMO_ACCOUNTS.map((acc) => (
@@ -110,6 +115,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
             ))}
           </div>
         </div>
+        )}
       </div>
     </div>
   );
