@@ -1,0 +1,16 @@
+services:
+  smart-hotel-tv:
+    build: .
+    container_name: smart-hotel-tv
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-32-char-production-secret}
+      PMS_WEBHOOK_SECRET: ${PMS_WEBHOOK_SECRET:-change-me-pms-webhook-secret}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-admin123}
+      REQUIRE_DEVICE_TOKEN: ${REQUIRE_DEVICE_TOKEN:-false}
+    volumes:
+      - ./data:/app/data

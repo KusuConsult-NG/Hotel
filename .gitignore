@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Local runtime data, SQLite database & secrets
+data/
+.env
+.env.local
+
+# Android build artifacts
+android-tv-app/.gradle/
+android-tv-app/build/
+android-tv-app/app/build/
+android-tv-app/local.properties
+
+# OS / IDE
+.DS_Store
+*.log

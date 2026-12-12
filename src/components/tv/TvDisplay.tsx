@@ -1,0 +1,490 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import {
+  Ban,
+  Calendar,
+  Car,
+  ChevronDown,
+  CigaretteOff,
+  ConciergeBell,
+  Dumbbell,
+  Info,
+  MessageSquare,
+  Moon,
+  PawPrint,
+  Sparkles,
+  Tv,
+  Utensils,
+  VolumeX,
+  Waves,
+  Wifi,
+} from 'lucide-react';
+import type { AmenityItem, HouseRuleItem, TvPayload } from '../../../server/types';
+import {
+  fetchTvPayload,
+  getCachedTvPayload,
+  getDeviceToken,
+  sendTvEventApi,
+  setCachedTvPayload,
+} from '../../lib/api';
+import { GuestGuideModal } from './GuestGuideModal';
+import { WeatherCard } from './WeatherCard';
+import { WifiQrCard } from './WifiQrCard';
+
+function AmenityIcon({ icon }: { icon: AmenityItem['icon'] }) {
+  const cls = 'h-6 w-6 text-white/95';
+  switch (icon) {
+    case 'wifi':
+      return <Wifi className={cls} />;
+    case 'tv':
+      return <Tv className={cls} />;
+    case 'gym':
+      return <Dumbbell className={cls} />;
+    case 'pool':
+      return <Waves className={cls} />;
+    case 'kitchen':
+      return <Utensils className={cls} />;
+    case 'spa':
+      return <Sparkles className={cls} />;
+    case 'parking':
+      return <Car className={cls} />;
+    case 'concierge':
+      return <ConciergeBell className={cls} />;
+  }
+}
+
+function RuleIcon({ icon }: { icon: HouseRuleItem['icon'] }) {
+  const cls = 'h-3.5 w-3.5 text-rose-300';
+  switch (icon) {
+    case 'no-smoking':
+      return <CigaretteOff className={cls} />;
+    case 'no-visitors':
+      return <Ban className={cls} />;
+    case 'no-pets':
+      return <PawPrint className={cls} />;
+    case 'quiet':
+      return <VolumeX className={cls} />;
+    case 'moon':
+      return <Moon className="h-3.5 w-3.5 text-amber-200" />;
+    default:
+      return <Info className="h-3.5 w-3.5 text-white/80" />;
+  }
+}
+
+function formatShortDate(isoDate: string): string {
+  if (!isoDate) return '';
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(d);
+}
+
+function calcNights(checkIn: string, checkOut: string): number {
+  const a = new Date(`${checkIn}T00:00:00Z`).getTime();
+  const b = new Date(`${checkOut}T00:00:00Z`).getTime();
+  const diff = Math.round((b - a) / (1000 * 60 * 60 * 24));
+  return Math.max(1, diff || 1);
+}
+
+export function TvDisplay() {
+  const { roomId = 'mini-duplex-1' } = useParams();
+  const [searchParams] = useSearchParams();
+  const platform = searchParams.get('platform') || 'smart-tv';
+
+  const [payload, setPayload] = useState<TvPayload | null>(() => getCachedTvPayload(roomId));
+  const [error, setError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(true);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  const [hdmiOverlayKey, setHdmiOverlayKey] = useState<number>(
+    searchParams.get('wake') === '1' ? 1 : 0
+  );
+
+  // Live clock tick every second
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Load initial data + subscribe to realtime SSE updates
+  useEffect(() => {
+    let active = true;
+    const cached = getCachedTvPayload(roomId);
+    if (cached) setPayload(cached);
+
+    fetchTvPayload(roomId)
+      .then((data) => {
+        if (!active) return;
+        setPayload(data);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (!cached) setError(err.message || 'Unable to load room display');
+      });
+
+    const devToken = getDeviceToken(roomId);
+    const tokenParam = devToken ? `&token=${encodeURIComponent(devToken)}` : '';
+    const es = new EventSource(
+      `/api/tv/${encodeURIComponent(roomId)}/stream?platform=${encodeURIComponent(platform)}${tokenParam}`
+    );
+
+    es.onopen = () => setIsOnline(true);
+    es.onerror = () => setIsOnline(false);
+
+    es.addEventListener('update', (event) => {
+      try {
+        const next = JSON.parse((event as MessageEvent).data) as TvPayload;
+        setPayload(next);
+        setCachedTvPayload(roomId, next);
+        setIsOnline(true);
+        setError(null);
+      } catch {
+        // ignore parse errors
+      }
+    });
+
+    es.addEventListener('wake', () => {
+      setGuideOpen(false);
+      setHdmiOverlayKey((k) => k + 1);
+      sendTvEventApi(roomId, 'tv_wake');
+    });
+
+    es.addEventListener('reload', () => {
+      window.location.reload();
+    });
+
+    return () => {
+      active = false;
+      es.close();
+    };
+  }, [roomId, platform]);
+
+  // TV Remote D-Pad handler: ▼ opens Guest Guide, K simulates key-card wake
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown' && !guideOpen) {
+        e.preventDefault();
+        setGuideOpen(true);
+        sendTvEventApi(roomId, 'guide_open');
+      } else if (e.key.toLowerCase() === 'k' && !guideOpen) {
+        setHdmiOverlayKey((k) => k + 1);
+        sendTvEventApi(roomId, 'tv_wake');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [guideOpen]);
+
+  const timeFormatted = useMemo(() => {
+    const tz = payload?.property.timezone || 'Africa/Lagos';
+    try {
+      const timeStr = new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+        timeZone: tz,
+      }).format(now);
+      const dateStr = new Intl.DateTimeFormat('en-GB', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        timeZone: tz,
+      })
+        .format(now)
+        .replace(',', '')
+        .toUpperCase();
+      return { timeStr, dateStr };
+    } catch {
+      return { timeStr: now.toLocaleTimeString(), dateStr: now.toDateString().toUpperCase() };
+    }
+  }, [now, payload?.property.timezone]);
+
+  if (error && !payload) {
+    return (
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-neutral-950 p-8 text-center">
+        <p className="text-xl font-semibold text-white">{error}</p>
+        <Link
+          to="/admin"
+          className="mt-4 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-neutral-950"
+        >
+          Open Front-Desk Admin
+        </Link>
+      </div>
+    );
+  }
+
+  if (!payload) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-neutral-950">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white" />
+      </div>
+    );
+  }
+
+  const { property, room, resolvedMode, effectiveWifi, weather } = payload;
+  const stay = room.stay;
+
+  // Choose left hero image based on resolvedMode
+  const heroImage =
+    resolvedMode === 'occasion' && stay?.occasion?.imageUrl
+      ? stay.occasion.imageUrl
+      : resolvedMode === 'checkout'
+        ? property.defaultCheckoutImage
+        : property.defaultWelcomeImage;
+
+  const isPortraitHero = resolvedMode === 'occasion' && Boolean(stay?.occasion?.imageUrl);
+  const accent = property.accentColor || '#9f1239';
+
+  return (
+    <div
+      className="relative h-screen w-screen overflow-hidden select-none text-white"
+      style={{
+        background: `radial-gradient(circle at 65% 25%, ${accent}cc 0%, #1c0c13 55%, #0b080c 100%)`,
+      }}
+    >
+      {/* Left Full-Bleed Atmospheric Image */}
+      <div className="pointer-events-none absolute inset-y-0 left-0 w-[44%] overflow-hidden">
+        <img
+          key={heroImage}
+          src={heroImage}
+          alt={property.name}
+          className={`h-full w-full object-cover animate-tv-fade ${
+            isPortraitHero ? 'object-top' : 'object-center'
+          }`}
+        />
+        {/* Smooth horizontal feather into main backdrop */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(90deg, rgba(10,6,10,0.08) 0%, rgba(16,8,14,0.22) 55%, ${accent}aa 84%, ${accent}00 100%)`,
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(90deg, transparent 58%, rgba(28, 12, 19, 0.94) 94%, rgba(28, 12, 19, 1) 100%)',
+          }}
+        />
+        {/* Bottom legibility vignette for clock */}
+        <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+      </div>
+
+      {/* Subtle ambient glow overlay */}
+      <div
+        className="pointer-events-none absolute -top-24 right-1/4 h-96 w-96 rounded-full blur-[130px] opacity-35"
+        style={{ backgroundColor: accent }}
+      />
+
+      {/* Simulated HDMI-CEC Key Card Wake Banner (matches video's HDMI3 1080p@60Hz OSD) */}
+      {hdmiOverlayKey > 0 && (
+        <div
+          key={hdmiOverlayKey}
+          className="pointer-events-none absolute left-8 top-8 z-40 rounded-xl border border-white/25 bg-black/75 px-5 py-3 backdrop-blur-md animate-hdmi-banner"
+        >
+          <p className="text-lg font-semibold tracking-wide text-white">HDMI3</p>
+          <p className="text-xs font-mono text-white/75">1920*1080P @ 60Hz · Key Card Wake</p>
+        </div>
+      )}
+
+      {/* Main 16:9 TV Content Layer */}
+      <div className="relative z-10 flex h-full flex-col justify-between px-10 py-8 lg:px-14 lg:py-10">
+        {/* Top + Middle 3-Column Layout */}
+        <div className="grid flex-1 grid-cols-12 items-center gap-8">
+          {/* Left Column Spacer (Clock sits at bottom-left over the hero photo) */}
+          <div className="col-span-4 flex h-full flex-col justify-end pb-4">
+            <div>
+              <div className="text-5xl font-light tracking-tight text-white drop-shadow-md lg:text-6xl">
+                {timeFormatted.timeStr}
+              </div>
+              <div className="mt-1 text-sm font-semibold tracking-[0.2em] text-white/80">
+                {timeFormatted.dateStr}
+              </div>
+            </div>
+          </div>
+
+          {/* Center Column: Brand, Greeting, Stay Dates or Checkout Checklist, Amenities */}
+          <div className="col-span-5 flex flex-col justify-center pr-2">
+            {/* Property Header */}
+            <div className="mb-5">
+              <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-lg font-bold tracking-tight text-white backdrop-blur-md">
+                {property.logoUrl ? (
+                  <img
+                    src={property.logoUrl}
+                    alt={property.name}
+                    className="h-8 w-8 rounded object-contain"
+                  />
+                ) : (
+                  property.logoText
+                )}
+              </div>
+              <h2 className="text-xl font-semibold tracking-tight text-white/95">
+                {property.name}
+              </h2>
+              <p className="mt-0.5 text-xs font-semibold uppercase tracking-[0.22em] text-white/65">
+                {property.subtitle} · {property.locationLabel}
+              </p>
+            </div>
+
+            {/* Dynamic Mode Content */}
+            {resolvedMode === 'checkout' && stay ? (
+              <div key="checkout" className="animate-tv-fade">
+                <h1 className="text-4xl font-bold tracking-tight text-white lg:text-5xl">
+                  Checkout today by{' '}
+                  <span className="text-amber-200">{stay.checkoutTime || property.defaultCheckoutTime}</span>
+                </h1>
+                <p className="mt-3 text-base leading-relaxed text-white/85">
+                  Thank you for staying with us, <span className="font-semibold text-white">{stay.guestName}</span>!
+                  We hope you enjoyed your stay.
+                </p>
+
+                {/* Before You Leave Checklist Card */}
+                <div className="mt-6 rounded-2xl border border-white/20 bg-white/[0.08] p-5 backdrop-blur-xl">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-200/90">
+                    Before you leave
+                  </p>
+                  <ol className="mt-3.5 space-y-3">
+                    {property.checkoutChecklist.map((step, idx) => (
+                      <li key={idx} className="flex items-start gap-3 text-sm text-white/90">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-300/90 text-xs font-bold text-neutral-950">
+                          {idx + 1}
+                        </span>
+                        <span className="pt-0.5 leading-snug">{step}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </div>
+            ) : (
+              <div key={resolvedMode} className="animate-tv-fade">
+                <h1 className="text-4xl font-bold tracking-tight text-white lg:text-[3.1rem] lg:leading-[1.1]">
+                  {resolvedMode === 'occasion' && stay?.occasion?.headline
+                    ? stay.occasion.headline
+                    : resolvedMode === 'welcome' && stay?.guestName
+                      ? `Welcome, ${stay.guestName}`
+                      : `Welcome to ${property.name}`}
+                </h1>
+
+                <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/80 lg:text-base">
+                  {resolvedMode === 'occasion' && stay?.occasion?.message
+                    ? stay.occasion.message
+                    : stay?.customWelcomeNote || property.defaultWelcomeNote}
+                </p>
+
+                {/* Stay Dates Glass Pill */}
+                {stay && resolvedMode !== 'vacant' && (
+                  <div className="mt-6 grid grid-cols-12 items-center rounded-2xl border border-white/20 bg-white/[0.1] px-5 py-4 backdrop-blur-xl">
+                    <div className="col-span-7 flex items-center gap-3.5 border-r border-white/15 pr-4">
+                      <Calendar className="h-5 w-5 shrink-0 text-white/80" />
+                      <div>
+                        <p className="text-[11px] font-medium text-white/65">Your stay</p>
+                        <p className="text-sm font-semibold text-white lg:text-base">
+                          {formatShortDate(stay.checkIn)} → {formatShortDate(stay.checkOut)}
+                        </p>
+                        <p className="text-[11px] text-white/65">
+                          {calcNights(stay.checkIn, stay.checkOut)}{' '}
+                          {calcNights(stay.checkIn, stay.checkOut) === 1 ? 'night' : 'nights'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="col-span-5 flex items-center gap-3 pl-4">
+                      <Calendar className="h-5 w-5 shrink-0 text-white/80" />
+                      <div>
+                        <p className="text-[11px] font-medium text-white/65">Checkout</p>
+                        <p className="text-sm font-semibold text-white">
+                          {formatShortDate(stay.checkOut)}, {stay.checkoutTime || property.defaultCheckoutTime}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Amenities Row */}
+                <div className="mt-7 grid grid-cols-5 gap-3">
+                  {property.amenities.slice(0, 5).map((item) => (
+                    <div key={item.id} className="flex flex-col items-start">
+                      <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.08] border border-white/10">
+                        <AmenityIcon icon={item.icon} />
+                      </div>
+                      <span className="text-xs font-semibold text-white">{item.title}</span>
+                      <span className="text-[11px] leading-tight text-white/60">
+                        {item.subtitle}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right Column: Wi-Fi QR + MET Norway Weather */}
+          <div className="col-span-3 flex flex-col gap-4">
+            <WifiQrCard ssid={effectiveWifi.ssid} password={effectiveWifi.password} />
+            <WeatherCard weather={weather} />
+          </div>
+        </div>
+
+        {/* Bottom Status / Rules / Farewell Bar */}
+        <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-white/15 bg-black/45 px-5 py-3 backdrop-blur-xl">
+          {resolvedMode === 'checkout' ? (
+            <div className="flex flex-1 items-center gap-3">
+              <Sparkles className="h-4 w-4 shrink-0 text-amber-300" />
+              <p className="text-sm font-medium text-white/90">{property.farewellMessage}</p>
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-white/85">
+              {property.houseRules.map((rule) => (
+                <span key={rule.id} className="flex items-center gap-1.5">
+                  <RuleIcon icon={rule.icon} />
+                  <span>{rule.label}</span>
+                </span>
+              ))}
+              <span className="flex items-center gap-1.5 text-white/75">
+                <Moon className="h-3.5 w-3.5 text-amber-200" />
+                Quiet hours {property.quietHours}
+              </span>
+              <button
+                onClick={() => setGuideOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white transition hover:bg-white/20"
+              >
+                <Info className="h-3.5 w-3.5" />
+                <span>Press</span>
+                <ChevronDown className="h-3.5 w-3.5 text-amber-300" />
+                <span>for the guest guide</span>
+              </button>
+            </div>
+          )}
+
+          {/* Right Concierge / Offline indicator */}
+          <div className="flex shrink-0 items-center gap-4 border-l border-white/15 pl-4">
+            {property.whatsappContact && (
+              <div className="flex items-center gap-2 text-xs">
+                <MessageSquare className="h-4 w-4 text-emerald-300" />
+                <div className="leading-tight">
+                  <p className="font-semibold text-white">WhatsApp {property.whatsappContact}</p>
+                  <p className="text-[10px] text-white/60">Front Desk & Concierge</p>
+                </div>
+              </div>
+            )}
+            <span
+              title={isOnline ? 'Connected to Hotel Cloud' : 'Offline Cache Mode'}
+              className={`h-2 w-2 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-amber-400'}`}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Interactive Guest Guide Overlay (▼) */}
+      <GuestGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        property={property}
+        roomId={room.id}
+      />
+    </div>
+  );
+}

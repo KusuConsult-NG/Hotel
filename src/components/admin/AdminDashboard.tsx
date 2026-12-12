@@ -1,0 +1,849 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Activity,
+  BellRing,
+  Building2,
+  Cake,
+  CalendarSync,
+  CheckCircle2,
+  ExternalLink,
+  Home,
+  KeyRound,
+  Link2,
+  LogOut,
+  Monitor,
+  Plus,
+  RefreshCw,
+  RotateCw,
+  Settings,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Tv,
+  Users,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
+import type { AuditLogEntry, ServiceRequest, User } from '../../../server/types';
+import {
+  claimPairingApi,
+  clearAuthSession,
+  createPropertyApi,
+  createRoomApi,
+  fetchAdminState,
+  fetchAuditLogsApi,
+  fetchServiceRequestsApi,
+  fetchUsersApi,
+  getStoredUser,
+  remoteReloadRoomApi,
+  runMaintenanceApi,
+  triggerKeycardWake,
+  type AdminRoom,
+  type AdminState,
+} from '../../lib/api';
+import { ConciergeRequestsPanel } from './ConciergeRequestsPanel';
+import { IntegrationsModal } from './IntegrationsModal';
+import { LoginScreen } from './LoginScreen';
+import { PropertySettingsModal } from './PropertySettingsModal';
+import { RoomEditorModal } from './RoomEditorModal';
+import { StaffManagementPanel } from './StaffManagementPanel';
+
+function ModeBadge({ mode }: { mode: AdminRoom['resolvedMode'] }) {
+  switch (mode) {
+    case 'occasion':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-semibold text-amber-200">
+          <Cake className="h-3 w-3" /> Occasion Mode
+        </span>
+      );
+    case 'checkout':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-sky-400/20 px-2.5 py-0.5 text-xs font-semibold text-sky-200">
+          <CheckCircle2 className="h-3 w-3" /> Checkout Day
+        </span>
+      );
+    case 'welcome':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-200">
+          <Sparkles className="h-3 w-3" /> Welcome Active
+        </span>
+      );
+    default:
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium text-white/60">
+          Vacant
+        </span>
+      );
+  }
+}
+
+export function AdminDashboard() {
+  const [user, setUser] = useState<User | null>(() => getStoredUser());
+  const [state, setState] = useState<AdminState | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [requests, setRequests] = useState<ServiceRequest[]>([]);
+  const [staffUsers, setStaffUsers] = useState<User[]>([]);
+  const [activeTab, setActiveTab] = useState<'rooms' | 'requests' | 'fleet' | 'staff'>('rooms');
+
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string>('');
+  const [editingRoom, setEditingRoom] = useState<AdminRoom | null>(null);
+  const [integratingRoom, setIntegratingRoom] = useState<AdminRoom | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [pairCode, setPairCode] = useState('');
+  const [pairRoomId, setPairRoomId] = useState('');
+  const [pairStatus, setPairStatus] = useState<string | null>(null);
+
+  const [addingRoom, setAddingRoom] = useState(false);
+  const [newRoomName, setNewRoomName] = useState('');
+  const [newRoomNumber, setNewRoomNumber] = useState('');
+
+  const [addingProp, setAddingProp] = useState(false);
+  const [newPropName, setNewPropName] = useState('');
+  const [newPropType, setNewPropType] = useState<'hotel' | 'shortlet'>('hotel');
+  const [newPropCity, setNewPropCity] = useState('Lagos State');
+
+  const [runningMaint, setRunningMaint] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 4000);
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!user) return;
+    try {
+      const data = await fetchAdminState();
+      setState(data);
+      setSelectedPropertyId((prev) =>
+        prev && data.properties.some((p) => p.id === prev) ? prev : data.properties[0]?.id || ''
+      );
+      setPairRoomId((prev) => prev || data.rooms[0]?.id || '');
+
+      if (activeTab === 'fleet') {
+        const logs = await fetchAuditLogsApi();
+        setAuditLogs(logs);
+      } else if (activeTab === 'requests') {
+        const reqs = await fetchServiceRequestsApi();
+        setRequests(reqs);
+      } else if (activeTab === 'staff' && (user.role === 'super_admin' || user.role === 'manager')) {
+        const users = await fetchUsersApi();
+        setStaffUsers(users);
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === 'UNAUTHORIZED') {
+        setUser(null);
+      }
+    }
+  }, [user, activeTab]);
+
+  useEffect(() => {
+    if (!user) return;
+    load();
+    const timer = setInterval(load, 8000);
+    return () => clearInterval(timer);
+  }, [user, load]);
+
+  if (!user) {
+    return <LoginScreen onSuccess={(u) => setUser(u)} />;
+  }
+
+  const canManageProperty = user.role === 'super_admin' || user.role === 'manager';
+  const isSuperAdmin = user.role === 'super_admin';
+
+  function handleLogout() {
+    clearAuthSession();
+    setUser(null);
+    setState(null);
+  }
+
+  async function handleWake(room: AdminRoom) {
+    const res = await triggerKeycardWake(room.id);
+    showToast(
+      res.notifiedDisplays > 0
+        ? `Sent Key-Card Wake to ${res.notifiedDisplays} live display(s) in ${room.name}`
+        : `Wake queued — open the Live TV tab for ${room.name} to see it in action`
+    );
+  }
+
+  async function handleRemoteReload(room: AdminRoom) {
+    const res = await remoteReloadRoomApi(room.id);
+    showToast(`Sent remote reload to ${res.notifiedDisplays} display(s) in ${room.name}`);
+  }
+
+  async function handleMaintenance() {
+    setRunningMaint(true);
+    try {
+      const summary = await runMaintenanceApi();
+      await load();
+      showToast(
+        `Maintenance complete — Purged: ${summary.purgedRooms.length}, Checkout refreshes: ${summary.refreshedCheckoutRooms.length}, iCal synced: ${summary.syncedIcalRooms.length}`
+      );
+    } finally {
+      setRunningMaint(false);
+    }
+  }
+
+  async function handlePair(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pairCode.trim() || !pairRoomId) return;
+    try {
+      await claimPairingApi(pairCode.trim(), pairRoomId);
+      setPairCode('');
+      setPairStatus('Device paired with signed room token! TV is switching to room display...');
+      setTimeout(() => setPairStatus(null), 4000);
+    } catch (err) {
+      setPairStatus(err instanceof Error ? err.message : 'Pairing failed');
+    }
+  }
+
+  async function handleCreateRoom(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedPropertyId || !newRoomName.trim() || !newRoomNumber.trim()) return;
+    await createRoomApi({
+      propertyId: selectedPropertyId,
+      name: newRoomName.trim(),
+      roomNumber: newRoomNumber.trim(),
+    });
+    setNewRoomName('');
+    setNewRoomNumber('');
+    setAddingRoom(false);
+    await load();
+    showToast('Room added');
+  }
+
+  async function handleCreateProperty(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newPropName.trim()) return;
+    const created = await createPropertyApi({
+      name: newPropName.trim(),
+      subtitle: newPropType === 'hotel' ? 'BOUTIQUE HOTEL' : 'SERVICED APARTMENTS',
+      locationLabel: newPropCity.trim() || 'Lagos State',
+      type: newPropType,
+      wifiSsid: `${newPropName.trim().replace(/\s+/g, '_')}_Guest`,
+      wifiPassword: 'welcome2026',
+      whatsappContact: '+234 800 000 0000',
+    });
+    setNewPropName('');
+    setAddingProp(false);
+    await load();
+    setSelectedPropertyId(created.id);
+    showToast(`Created property "${created.name}"`);
+  }
+
+  if (!state) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-neutral-950 text-white">
+        <RefreshCw className="h-6 w-6 animate-spin text-amber-400" />
+      </div>
+    );
+  }
+
+  const activeProperty = state.properties.find((p) => p.id === selectedPropertyId);
+  const propertyRooms = state.rooms.filter((r) => r.propertyId === selectedPropertyId);
+  const onlineTotal = state.rooms.filter((r) => r.online).length;
+  const analytics = state.analytics;
+  const pendingReqs = analytics?.pendingRequests ?? 0;
+
+  return (
+    <div className="min-h-screen bg-neutral-950 text-white">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-neutral-950/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-rose-500 text-neutral-950 shadow-lg">
+              <Tv className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold tracking-tight">Smart Hotel TV Cloud</h1>
+              <p className="text-xs text-white/55">
+                Hotels & Short-lets · Smart TVs & Mini PCs · Concierge + PMS/iCal
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-white/80">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              {onlineTotal} / {state.rooms.length} TVs Live
+            </span>
+            <Link
+              to="/pair"
+              target="_blank"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3 py-2 text-xs font-medium text-white hover:bg-white/10"
+            >
+              <Monitor className="h-3.5 w-3.5 text-amber-300" />
+              TV Pairing Screen
+            </Link>
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs">
+              <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
+              <span className="font-medium text-white/90">{user.name}</span>
+              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase text-white/60">
+                {user.role.replace('_', ' ')}
+              </span>
+            </div>
+            <button
+              onClick={handleLogout}
+              title="Sign Out"
+              className="rounded-xl border border-white/15 p-2 text-white/70 hover:bg-white/10 hover:text-white"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-6 py-7">
+        {toast && (
+          <div className="mb-6 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
+            {toast}
+          </div>
+        )}
+
+        {/* Live Analytics KPI Strip */}
+        {analytics && (
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wider text-white/50">Active TVs</p>
+              <p className="mt-1 text-2xl font-bold text-white">
+                {onlineTotal}{' '}
+                <span className="text-sm font-normal text-white/45">/ {state.rooms.length}</span>
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wider text-white/50">Pending Requests</p>
+              <p className="mt-1 text-2xl font-bold text-amber-300">{analytics.pendingRequests}</p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wider text-white/50">Active Occasions</p>
+              <p className="mt-1 text-2xl font-bold text-rose-300">{analytics.activeOccasions}</p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wider text-white/50">TV Wakes / Guides</p>
+              <p className="mt-1 text-2xl font-bold text-sky-300">
+                {analytics.totalWakes + analytics.guideOpens}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wider text-white/50">Mobile QR Scans</p>
+              <p className="mt-1 text-2xl font-bold text-emerald-300">{analytics.conciergeScans}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Primary View Tabs */}
+        <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+          <button
+            onClick={() => setActiveTab('rooms')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'rooms'
+                ? 'bg-white text-neutral-950'
+                : 'text-white/65 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Tv className="h-4 w-4" />
+            Rooms & Stays
+          </button>
+          <button
+            onClick={() => setActiveTab('requests')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'requests'
+                ? 'bg-white text-neutral-950'
+                : 'text-white/65 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <BellRing className="h-4 w-4" />
+            Guest Requests
+            {pendingReqs > 0 && (
+              <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-neutral-950">
+                {pendingReqs}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setActiveTab('fleet')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'fleet'
+                ? 'bg-white text-neutral-950'
+                : 'text-white/65 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Activity className="h-4 w-4" />
+            Fleet & Activity Log
+          </button>
+          {canManageProperty && (
+            <button
+              onClick={() => setActiveTab('staff')}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                activeTab === 'staff'
+                  ? 'bg-white text-neutral-950'
+                  : 'text-white/65 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              Team & Staff
+            </button>
+          )}
+        </div>
+
+        {activeTab === 'requests' ? (
+          <ConciergeRequestsPanel
+            requests={requests}
+            rooms={state.rooms}
+            onUpdated={(msg) => {
+              load();
+              showToast(msg);
+            }}
+          />
+        ) : activeTab === 'staff' && canManageProperty ? (
+          <StaffManagementPanel
+            currentUser={user}
+            users={staffUsers}
+            properties={state.properties}
+            onUpdated={(msg) => {
+              load();
+              showToast(msg);
+            }}
+          />
+        ) : activeTab === 'fleet' ? (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold">Smart TV & Mini PC Fleet</h2>
+                <p className="text-xs text-white/60">
+                  Real-time device heartbeats, remote reload, and scheduled guest PII purge
+                </p>
+              </div>
+              {canManageProperty && (
+                <button
+                  onClick={handleMaintenance}
+                  disabled={runningMaint}
+                  className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-semibold text-neutral-950 hover:bg-amber-300 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${runningMaint ? 'animate-spin' : ''}`} />
+                  {runningMaint ? 'Running...' : 'Run Auto-Purge & iCal Sync Now'}
+                </button>
+              )}
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03]">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-white/10 bg-white/[0.03] text-xs uppercase text-white/55">
+                  <tr>
+                    <th className="px-4 py-3">Room</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Platform</th>
+                    <th className="px-4 py-3">Last Seen</th>
+                    <th className="px-4 py-3 text-right">Remote Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/8">
+                  {state.rooms.map((r) => (
+                    <tr key={r.id} className="hover:bg-white/[0.02]">
+                      <td className="px-4 py-3 font-medium">
+                        {r.name}{' '}
+                        <span className="text-xs text-white/45">(Room {r.roomNumber})</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {r.online ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                            <Wifi className="h-3.5 w-3.5" /> Online ({r.connectedDisplays})
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-white/45">
+                            <WifiOff className="h-3.5 w-3.5" /> Standby
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs uppercase text-white/70">
+                        {r.deviceInfo?.platform || 'unpaired'}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-white/55">
+                        {r.deviceInfo?.lastSeenAt
+                          ? new Date(r.deviceInfo.lastSeenAt).toLocaleString()
+                          : 'Never'}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex gap-2">
+                          <button
+                            onClick={() => handleWake(r)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs hover:bg-white/15"
+                          >
+                            <KeyRound className="h-3 w-3 text-amber-300" /> Wake
+                          </button>
+                          <button
+                            onClick={() => handleRemoteReload(r)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs hover:bg-white/15"
+                          >
+                            <RotateCw className="h-3 w-3 text-sky-300" /> Reload
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <h3 className="mb-3 text-base font-bold">Recent Audit & Sync Log</h3>
+              <div className="overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03]">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-white/10 bg-white/[0.03] uppercase text-white/50">
+                    <tr>
+                      <th className="px-4 py-2.5">Time</th>
+                      <th className="px-4 py-2.5">Actor</th>
+                      <th className="px-4 py-2.5">Action</th>
+                      <th className="px-4 py-2.5">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/8">
+                    {auditLogs.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-4 py-6 text-center text-white/45">
+                          No activity recorded yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      auditLogs.map((log) => (
+                        <tr key={log.id}>
+                          <td className="px-4 py-2.5 text-white/55">
+                            {new Date(log.timestamp).toLocaleTimeString()}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-white/80">{log.actor}</td>
+                          <td className="px-4 py-2.5 font-semibold text-amber-300">{log.action}</td>
+                          <td className="px-4 py-2.5 text-white/75">{log.details || '—'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Property Tabs */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                {state.properties.map((prop) => {
+                  const selected = prop.id === selectedPropertyId;
+                  return (
+                    <button
+                      key={prop.id}
+                      onClick={() => setSelectedPropertyId(prop.id)}
+                      className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition ${
+                        selected
+                          ? 'border-amber-400/60 bg-amber-400/15 text-white'
+                          : 'border-white/10 bg-white/[0.03] text-white/70 hover:bg-white/[0.08]'
+                      }`}
+                    >
+                      {prop.type === 'hotel' ? (
+                        <Building2 className="h-4 w-4 text-sky-300" />
+                      ) : (
+                        <Home className="h-4 w-4 text-rose-300" />
+                      )}
+                      <span>{prop.name}</span>
+                      <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-white/70">
+                        {prop.type}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {isSuperAdmin && (
+                  <button
+                    onClick={() => setAddingProp((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-white/20 px-3.5 py-2.5 text-xs font-medium text-white/70 hover:border-white/40 hover:text-white"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Property
+                  </button>
+                )}
+              </div>
+
+              {activeProperty && canManageProperty && (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setAddingRoom((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/10"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Room
+                  </button>
+                  <button
+                    onClick={() => setSettingsOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/10"
+                  >
+                    <Settings className="h-3.5 w-3.5 text-amber-300" /> Property Settings
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {addingProp && (
+              <form
+                onSubmit={handleCreateProperty}
+                className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-white/15 bg-white/[0.04] p-4"
+              >
+                <div>
+                  <label className="block text-xs text-white/60">Property Name</label>
+                  <input
+                    value={newPropName}
+                    onChange={(e) => setNewPropName(e.target.value)}
+                    placeholder="e.g., Eko Luxury Suites"
+                    className="mt-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-white/60">Type</label>
+                  <select
+                    value={newPropType}
+                    onChange={(e) => setNewPropType(e.target.value as 'hotel' | 'shortlet')}
+                    className="mt-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-sm"
+                  >
+                    <option value="hotel">Hotel</option>
+                    <option value="shortlet">Short-let Apartment</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-white/60">Location</label>
+                  <input
+                    value={newPropCity}
+                    onChange={(e) => setNewPropCity(e.target.value)}
+                    className="mt-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-amber-400 px-4 py-2 text-sm font-semibold text-neutral-950"
+                >
+                  Create
+                </button>
+              </form>
+            )}
+
+            {addingRoom && (
+              <form
+                onSubmit={handleCreateRoom}
+                className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-white/15 bg-white/[0.04] p-4"
+              >
+                <div>
+                  <label className="block text-xs text-white/60">Room / Unit Name</label>
+                  <input
+                    value={newRoomName}
+                    onChange={(e) => setNewRoomName(e.target.value)}
+                    placeholder="e.g., Presidential Suite 501"
+                    className="mt-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-white/60">Room Number</label>
+                  <input
+                    value={newRoomNumber}
+                    onChange={(e) => setNewRoomNumber(e.target.value)}
+                    placeholder="501"
+                    className="mt-1 w-28 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-amber-400 px-4 py-2 text-sm font-semibold text-neutral-950"
+                >
+                  Add Room
+                </button>
+              </form>
+            )}
+
+            {/* Rooms Grid */}
+            <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {propertyRooms.map((room) => (
+                <div
+                  key={room.id}
+                  className="flex flex-col justify-between rounded-2xl border border-white/12 bg-white/[0.03] p-5 transition hover:border-white/25"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-white/50">
+                            Room {room.roomNumber}
+                          </span>
+                          {room.online ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                              <Wifi className="h-3 w-3" /> Live ({room.connectedDisplays})
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-white/40">
+                              <WifiOff className="h-3 w-3" /> Standby
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="mt-1 text-lg font-bold text-white">{room.name}</h3>
+                      </div>
+                      <ModeBadge mode={room.resolvedMode} />
+                    </div>
+
+                    <div className="mt-4 rounded-xl border border-white/10 bg-black/30 p-3.5 text-sm">
+                      {room.stay ? (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-semibold text-white">
+                              Guest: <span className="text-amber-200">{room.stay.guestName}</span>
+                            </p>
+                            {room.stay.source && (
+                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase text-white/60">
+                                {room.stay.source}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-white/65">
+                            {room.stay.checkIn} → {room.stay.checkOut} · Checkout{' '}
+                            {room.stay.checkoutTime}
+                          </p>
+                          {room.stay.occasion?.enabled && (
+                            <p className="pt-1 text-xs font-medium text-amber-300">
+                              🎉 {room.stay.occasion.headline}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-white/50">
+                          Room is currently vacant. Click Stay / Occasion or sync iCal/PMS.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => setEditingRoom(room)}
+                      className="flex-1 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-amber-200"
+                    >
+                      Stay / Occasion
+                    </button>
+                    <button
+                      onClick={() => setIntegratingRoom(room)}
+                      title="Airbnb iCal & Hotel PMS Sync"
+                      className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-2 text-xs font-medium text-white hover:bg-white/15"
+                    >
+                      <CalendarSync className="h-3.5 w-3.5 text-sky-300" />
+                    </button>
+                    <Link
+                      to={`/guest/${room.id}`}
+                      target="_blank"
+                      title="Open Mobile Guest Concierge Portal"
+                      className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-2 text-xs font-medium text-white hover:bg-white/15"
+                    >
+                      <Smartphone className="h-3.5 w-3.5 text-emerald-300" />
+                    </Link>
+                    <button
+                      onClick={() => handleWake(room)}
+                      title="Simulate Key Card Inserted (HDMI-CEC Wake)"
+                      className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-2 text-xs font-medium text-white hover:bg-white/15"
+                    >
+                      <KeyRound className="h-3.5 w-3.5 text-amber-300" />
+                    </button>
+                    <Link
+                      to={`/tv/${room.id}?wake=1`}
+                      target="_blank"
+                      className="inline-flex items-center gap-1 rounded-xl border border-amber-400/35 bg-amber-400/15 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/25"
+                    >
+                      <span>TV</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Pair New Smart TV / Mini PC Bar */}
+            <section className="mt-10 rounded-2xl border border-white/12 bg-gradient-to-r from-white/[0.04] to-amber-500/[0.05] p-6">
+              <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+                <div>
+                  <div className="flex items-center gap-2 text-amber-300">
+                    <Link2 className="h-4 w-4" />
+                    <span className="text-xs font-semibold uppercase tracking-wider">
+                      Zero-Touch Provisioning
+                    </span>
+                  </div>
+                  <h2 className="mt-1 text-lg font-bold">Pair a Smart TV or Mini PC</h2>
+                  <p className="mt-1 text-xs text-white/65">
+                    Point any Smart TV app or Mini PC kiosk to{' '}
+                    <code className="text-amber-200">/pair</code>, then enter the 6-character code
+                    below to issue a signed room token.
+                  </p>
+                </div>
+
+                <form onSubmit={handlePair} className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    value={pairCode}
+                    onChange={(e) => setPairCode(e.target.value.toUpperCase())}
+                    placeholder="A7K-92P"
+                    className="w-36 rounded-xl border border-white/20 bg-black/50 px-3.5 py-2.5 font-mono text-sm uppercase tracking-widest text-amber-200 outline-none focus:border-amber-400"
+                  />
+                  <select
+                    value={pairRoomId}
+                    onChange={(e) => setPairRoomId(e.target.value)}
+                    className="rounded-xl border border-white/20 bg-black/50 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400"
+                  >
+                    {state.rooms.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name} (Room {r.roomNumber})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-semibold text-neutral-950 hover:bg-amber-300"
+                  >
+                    Pair Device
+                  </button>
+                </form>
+              </div>
+              {pairStatus && (
+                <p className="mt-3 text-xs font-medium text-amber-200">{pairStatus}</p>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+
+      {editingRoom && activeProperty && (
+        <RoomEditorModal
+          room={editingRoom}
+          defaultCheckoutTime={activeProperty.defaultCheckoutTime}
+          onClose={() => setEditingRoom(null)}
+          onSaved={() => {
+            load();
+            showToast(`Updated ${editingRoom.name} and pushed live to TV`);
+          }}
+        />
+      )}
+
+      {integratingRoom && (
+        <IntegrationsModal
+          room={integratingRoom}
+          pmsWebhookSecret={state.pmsWebhookSecret}
+          canEdit={canManageProperty}
+          onClose={() => setIntegratingRoom(null)}
+          onUpdated={(msg) => {
+            load();
+            showToast(msg);
+          }}
+        />
+      )}
+
+      {settingsOpen && activeProperty && (
+        <PropertySettingsModal
+          property={activeProperty}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={() => {
+            load();
+            showToast(`Updated branding & TV content for ${activeProperty.name}`);
+          }}
+        />
+      )}
+    </div>
+  );
+}

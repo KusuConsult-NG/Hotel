@@ -1,0 +1,391 @@
+import type {
+  AnalyticsSummary,
+  AuditLogEntry,
+  PairingSession,
+  Property,
+  ResolvedScreenMode,
+  Room,
+  ServiceRequest,
+  ServiceRequestStatus,
+  Stay,
+  TvPayload,
+  User,
+  UserRole,
+} from '../../server/types';
+
+export interface AdminRoom extends Room {
+  online: boolean;
+  connectedDisplays: number;
+  resolvedMode: ResolvedScreenMode;
+}
+
+export interface AdminState {
+  properties: Property[];
+  rooms: AdminRoom[];
+  analytics?: AnalyticsSummary;
+  pmsWebhookSecret?: string;
+}
+
+const AUTH_TOKEN_KEY = 'smart_hotel_tv_auth_token';
+const AUTH_USER_KEY = 'smart_hotel_tv_auth_user';
+const DEVICE_TOKEN_PREFIX = 'smart_hotel_tv_device_token_';
+const TV_CACHE_PREFIX = 'smart_hotel_tv_cache_v1_';
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredUser(): User | null {
+  try {
+    const raw = localStorage.getItem(AUTH_USER_KEY);
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthSession(token: string, user: User): void {
+  localStorage.setItem(AUTH_TOKEN_KEY, token);
+  localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+}
+
+export function clearAuthSession(): void {
+  localStorage.removeItem(AUTH_TOKEN_KEY);
+  localStorage.removeItem(AUTH_USER_KEY);
+}
+
+export function saveDeviceToken(roomId: string, token: string): void {
+  try {
+    localStorage.setItem(`${DEVICE_TOKEN_PREFIX}${roomId}`, token);
+  } catch {
+    // ignore
+  }
+}
+
+export function getDeviceToken(roomId: string): string | null {
+  try {
+    return localStorage.getItem(`${DEVICE_TOKEN_PREFIX}${roomId}`);
+  } catch {
+    return null;
+  }
+}
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = getAuthToken();
+  return {
+    ...(extra || {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function authedFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(url, {
+    ...init,
+    headers: authHeaders(init.headers as Record<string, string> | undefined),
+  });
+  if (res.status === 401) {
+    clearAuthSession();
+  }
+  return res;
+}
+
+export function formatWifiQrString(ssid: string, password: string): string {
+  const esc = (v: string) => v.replace(/([\\;,:"])/g, '\\$1');
+  if (!password) {
+    return `WIFI:T:nopass;S:${esc(ssid)};;`;
+  }
+  return `WIFI:T:WPA;S:${esc(ssid)};P:${esc(password)};;`;
+}
+
+export function getCachedTvPayload(roomId: string): TvPayload | null {
+  try {
+    const raw = localStorage.getItem(`${TV_CACHE_PREFIX}${roomId}`);
+    return raw ? (JSON.parse(raw) as TvPayload) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedTvPayload(roomId: string, payload: TvPayload): void {
+  try {
+    localStorage.setItem(`${TV_CACHE_PREFIX}${roomId}`, JSON.stringify(payload));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+// ---------- AUTH ----------
+
+export async function loginApi(email: string, password: string): Promise<{ token: string; user: User }> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Login failed');
+  }
+  const data = (await res.json()) as { token: string; user: User };
+  setAuthSession(data.token, data.user);
+  return data;
+}
+
+// ---------- TV CLIENT ----------
+
+export async function fetchTvPayload(roomId: string): Promise<TvPayload> {
+  const devToken = getDeviceToken(roomId);
+  const qs = devToken ? `?token=${encodeURIComponent(devToken)}` : '';
+  const res = await fetch(`/api/tv/${encodeURIComponent(roomId)}${qs}`);
+  if (!res.ok) throw new Error('Room not found');
+  const data = (await res.json()) as TvPayload;
+  setCachedTvPayload(roomId, data);
+  return data;
+}
+
+// ---------- ADMIN ----------
+
+export async function fetchAdminState(): Promise<AdminState> {
+  const res = await authedFetch('/api/state');
+  if (!res.ok) throw new Error(res.status === 401 ? 'UNAUTHORIZED' : 'Failed to load admin state');
+  return (await res.json()) as AdminState;
+}
+
+export async function fetchAuditLogsApi(): Promise<AuditLogEntry[]> {
+  const res = await authedFetch('/api/admin/audit');
+  if (!res.ok) throw new Error('Failed to load audit logs');
+  const data = (await res.json()) as { logs: AuditLogEntry[] };
+  return data.logs;
+}
+
+export async function saveRoomStay(roomId: string, stay: Stay | null): Promise<Room> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}/stay`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(stay),
+  });
+  if (!res.ok) throw new Error('Failed to update stay');
+  return (await res.json()) as Room;
+}
+
+export async function saveRoomIntegrationsApi(
+  roomId: string,
+  patch: { icalUrl?: string; pmsRoomId?: string; wifiSsidOverride?: string; wifiPasswordOverride?: string }
+): Promise<Room> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}/integrations`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to update integrations');
+  }
+  return (await res.json()) as Room;
+}
+
+export async function syncRoomIcalApi(
+  roomId: string,
+  sampleIcs?: string
+): Promise<{ updated: boolean; totalEvents: number; statusMessage: string }> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}/sync-ical`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(sampleIcs ? { sampleIcs } : {}),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'iCal sync failed');
+  }
+  return (await res.json()) as { updated: boolean; totalEvents: number; statusMessage: string };
+}
+
+export async function checkoutRoom(roomId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}/checkout`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error('Failed to checkout room');
+}
+
+export async function triggerKeycardWake(roomId: string): Promise<{ notifiedDisplays: number }> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}/wake`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error('Failed to send wake signal');
+  return (await res.json()) as { notifiedDisplays: number };
+}
+
+export async function remoteReloadRoomApi(roomId: string): Promise<{ notifiedDisplays: number }> {
+  const res = await authedFetch(`/api/admin/rooms/${encodeURIComponent(roomId)}/reload`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error('Failed to reload TV');
+  return (await res.json()) as { notifiedDisplays: number };
+}
+
+export async function runMaintenanceApi(): Promise<{
+  purgedRooms: string[];
+  refreshedCheckoutRooms: string[];
+  syncedIcalRooms: string[];
+  errors: string[];
+}> {
+  const res = await authedFetch('/api/admin/maintenance/run', { method: 'POST' });
+  if (!res.ok) throw new Error('Maintenance run failed');
+  return res.json();
+}
+
+export async function uploadImage(file: File): Promise<{ url: string }> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await authedFetch('/api/admin/upload', {
+    method: 'POST',
+    body: form,
+  });
+  if (!res.ok) throw new Error('Failed to upload image');
+  return (await res.json()) as { url: string };
+}
+
+export async function updatePropertyApi(propertyId: string, patch: Partial<Property>): Promise<Property> {
+  const res = await authedFetch(`/api/admin/properties/${encodeURIComponent(propertyId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to update property');
+  }
+  return (await res.json()) as Property;
+}
+
+export async function createPropertyApi(input: {
+  name: string;
+  subtitle: string;
+  locationLabel: string;
+  type: 'hotel' | 'shortlet';
+  wifiSsid: string;
+  wifiPassword: string;
+  whatsappContact: string;
+}): Promise<Property> {
+  const res = await authedFetch('/api/admin/properties', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to create property');
+  }
+  return (await res.json()) as Property;
+}
+
+export async function createRoomApi(input: {
+  propertyId: string;
+  name: string;
+  roomNumber: string;
+}): Promise<Room> {
+  const res = await authedFetch('/api/admin/rooms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to create room');
+  }
+  return (await res.json()) as Room;
+}
+
+export async function initPairingApi(): Promise<PairingSession> {
+  const res = await fetch('/api/pairing/init', { method: 'POST' });
+  if (!res.ok) throw new Error('Failed to initialize pairing');
+  return (await res.json()) as PairingSession;
+}
+
+export async function checkPairingApi(code: string): Promise<PairingSession> {
+  const res = await fetch(`/api/pairing/${encodeURIComponent(code)}`);
+  if (!res.ok) throw new Error('Pairing code not found');
+  return (await res.json()) as PairingSession;
+}
+
+export async function claimPairingApi(code: string, roomId: string): Promise<void> {
+  const res = await authedFetch('/api/admin/pairing/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, roomId }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to pair device');
+  }
+}
+
+export function sendTvEventApi(roomId: string, eventType: 'tv_wake' | 'guide_open'): void {
+  fetch(`/api/tv/${encodeURIComponent(roomId)}/event`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventType }),
+  }).catch(() => {
+    // non-critical telemetry
+  });
+}
+
+export async function fetchServiceRequestsApi(): Promise<ServiceRequest[]> {
+  const res = await authedFetch('/api/admin/requests');
+  if (!res.ok) throw new Error('Failed to load guest requests');
+  const data = (await res.json()) as { requests: ServiceRequest[] };
+  return data.requests;
+}
+
+export async function updateServiceRequestStatusApi(
+  requestId: string,
+  status: ServiceRequestStatus
+): Promise<ServiceRequest> {
+  const res = await authedFetch(`/api/admin/requests/${encodeURIComponent(requestId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) throw new Error('Failed to update request status');
+  return (await res.json()) as ServiceRequest;
+}
+
+export async function fetchUsersApi(): Promise<User[]> {
+  const res = await authedFetch('/api/admin/users');
+  if (!res.ok) throw new Error('Failed to load staff users');
+  const data = (await res.json()) as { users: User[] };
+  return data.users;
+}
+
+export async function createUserApi(input: {
+  name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  propertyId: string | null;
+}): Promise<User> {
+  const res = await authedFetch('/api/admin/users', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to create user');
+  }
+  return (await res.json()) as User;
+}
+
+export async function deleteUserApi(userId: string): Promise<void> {
+  const res = await authedFetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to delete user');
+  }
+}
