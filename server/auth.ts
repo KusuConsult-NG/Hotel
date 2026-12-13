@@ -163,10 +163,31 @@ export function verifyPreviewToken(token: string, expectedRoomId: string): Previ
   return parsed;
 }
 
+/** Current state of an account, used to honour deactivation before a token expires. */
+export interface LiveUserState {
+  role: UserRole;
+  propertyId: string | null;
+  isActive: boolean;
+}
+let liveUserResolver: ((userId: string) => LiveUserState | null) | null = null;
+
+/** Registered by the database layer so every token check sees the account as it is now. */
+export function setLiveUserResolver(fn: ((userId: string) => LiveUserState | null) | null): void {
+  liveUserResolver = fn;
+}
+
+/**
+ * A signed, unexpired user token whose account still exists and is active. Role and
+ * property come from the account, not the token, so a deactivation, role change or
+ * property move takes effect on the next request rather than when the token expires.
+ */
 export function verifyUserToken(token: string): AuthTokenPayload | null {
   const parsed = verifyJwt<AuthTokenPayload>(token);
   if (!parsed || parsed.type !== 'user') return null;
-  return parsed;
+  if (!liveUserResolver) return parsed;
+  const live = liveUserResolver(parsed.sub);
+  if (!live || !live.isActive) return null;
+  return { ...parsed, role: live.role, propertyId: live.role === 'super_admin' ? null : live.propertyId };
 }
 
 export function verifyDeviceToken(token: string, expectedRoomId?: string): DeviceTokenPayload | null {

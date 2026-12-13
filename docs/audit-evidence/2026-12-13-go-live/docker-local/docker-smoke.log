@@ -1,0 +1,49 @@
+== build
+SKIP build (SKIP_BUILD=1, using prebuilt smart-hotel-tv:smoke)
+size=482389165 user= cmd=[tsx server/index.ts]
+== weak JWT_SECRET is refused
+PASS weak JWT_SECRET refused (exit 1)
+== production container
+PASS container healthy
+{"id":"setup:health","pass":true,"detail":{"status":200}}
+{"id":"setup:admin-login","pass":true,"detail":{"status":200}}
+{"id":"setup:no-dev-seed-account","pass":true,"detail":{"status":401}}
+{"id":"setup:no-seed-data","pass":true,"detail":{"status":200,"leaked":[]}}
+{"id":"setup:spa /","pass":true,"detail":{"status":200}}
+{"id":"setup:spa /admin","pass":true,"detail":{"status":200}}
+{"id":"setup:spa /tv/some-room","pass":true,"detail":{"status":200}}
+{"id":"setup:spa /pair","pass":true,"detail":{"status":200}}
+{"id":"setup:self-hosted-fonts","pass":true,"detail":{"cssHref":"/assets/index-Cj1c4SlB.css","fontHref":"/assets/inter-cyrillic-ext-300-normal-CgCALhwJ.woff2","fontStatus":200}}
+{"id":"setup:create-data","pass":true,"detail":{"property":201,"room":201,"guest":201,"reservation":201,"checkIn":200}}
+{"id":"setup:paired-tv-shows-guest","pass":true,"detail":{"claim":200,"tv":200}}
+{"id":"setup:tv-requires-device-token","pass":true,"detail":{"status":401}}
+{"id":"setup:upload-reencode-serve","pass":true,"detail":{"upload":200,"media":200}}
+setup: 13/13 passed
+PASS setup checks
+== restart persistence
+PASS healthy after restart
+{"id":"verify:health","pass":true,"detail":{"status":200}}
+{"id":"verify:admin-login","pass":true,"detail":{"status":200}}
+{"id":"verify:data-persisted","pass":true,"detail":{"status":200}}
+{"id":"verify:device-token-survives-restart","pass":true,"detail":{"status":200}}
+{"id":"verify:media-persisted","pass":true,"detail":{"status":200}}
+verify: 5/5 passed
+PASS persistence checks
+== backup and restore onto a fresh volume
+PASS backup taken in the running container (backup-20261213T083024Z)
+PASS backup verified and restored onto an empty volume
+{"id":"verify:health","pass":true,"detail":{"status":200}}
+{"id":"verify:admin-login","pass":true,"detail":{"status":200}}
+{"id":"verify:data-persisted","pass":true,"detail":{"status":200}}
+{"id":"verify:device-token-survives-restart","pass":true,"detail":{"status":200}}
+{"id":"verify:media-persisted","pass":true,"detail":{"status":200}}
+verify: 5/5 passed
+PASS restored container passes the persistence checks
+PASS new JWT_SECRET: staff sign in again (200), paired TVs must re-pair (401)
+== one-time bootstrap password
+PASS one-time password printed and accepted
+PASS one-time password printed only once
+== docker compose
+PASS compose renders with JWT_SECRET
+PASS compose refuses without JWT_SECRET
+== result: PASS

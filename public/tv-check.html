@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV browser check</title>
+<!-- Plain CSS and ES5 on purpose: this page must work on the oldest TV browser it is opened on. -->
+<style>
+  html, body { margin: 0; background: #111827; color: #f9fafb; font-family: Arial, Helvetica, sans-serif; }
+  body { padding: 3vh 4vw; font-size: 20px; line-height: 1.4; }
+  h1 { font-size: 34px; margin: 0 0 8px 0; }
+  p { margin: 6px 0; }
+  #verdict { font-size: 26px; font-weight: bold; padding: 16px 20px; margin: 16px 0; border-radius: 8px; background: #374151; }
+  #verdict.ok { background: #065f46; }
+  #verdict.warn { background: #92400e; }
+  #verdict.bad { background: #991b1b; }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+  td { padding: 4px 10px; border-bottom: 1px solid #374151; vertical-align: top; }
+  td.name { width: 38%; color: #d1d5db; }
+  .yes { color: #6ee7b7; font-weight: bold; }
+  .no { color: #fca5a5; font-weight: bold; }
+  #code { font-family: "Courier New", monospace; font-size: 22px; word-break: break-all; background: #1f2937; padding: 4px 10px; border-radius: 6px; }
+  #keys { font-family: "Courier New", monospace; }
+  .cols { overflow: hidden; }
+  .col { float: left; width: 48%; margin-right: 2%; }
+</style>
+</head>
+<body>
+  <h1>TV browser check</h1>
+  <p>Open this page in the TV's own web browser. Press arrow keys, OK and Back on the remote, then send a photo of this screen, or the summary code, to your installer.</p>
+  <div id="verdict">Checking...</div>
+  <p>Summary code: <span id="code">-</span></p>
+  <p>Last remote keys: <span id="keys">none yet</span></p>
+  <div class="cols">
+    <div class="col"><table id="browser"></table></div>
+    <div class="col"><table id="features"></table></div>
+  </div>
+  <script src="/tv-check.js"></script>
+</body>
+</html>

@@ -129,17 +129,25 @@ describe('Phase 2 & 3 — Lifecycle Replacement, Restart Recovery, Maintenance &
     }
   });
 
-  it('DEF-007 & REQ-030: Android TV MainActivity persists paired URL, handles OK/Enter & auto-retries', () => {
-    const ktPath = path.resolve(
-      process.cwd(),
-      'android-tv-app/app/src/main/java/com/smarthoteltv/kiosk/MainActivity.kt'
-    );
-    const src = fs.readFileSync(ktPath, 'utf-8');
-    assert.ok(src.includes('keyPairedUrl'), 'Must persist paired room URL in SharedPreferences');
-    assert.ok(src.includes('onPageFinished'), 'Must capture /tv/:roomId after pairing');
-    assert.ok(src.includes('onReceivedError'), 'Must auto-retry on boot Wi-Fi delay');
-    assert.ok(src.includes('KEYCODE_DPAD_CENTER'), 'Must forward TV remote OK button');
-    assert.ok(src.includes('fun launchApp('), 'Must expose native Android TV app launcher');
-    assert.ok(src.includes('fun clearPairedRoom('), 'Must clear paired URL on revocation');
+  it('DEF-007 / REQ-030 / AUD-041: Android kiosk wiring (static check; behaviour is unit-tested in Kotlin)', () => {
+    // The rules themselves (trusted origin, reboot URL, remote-key mapping, package names) live in
+    // KioskPolicy.kt and are exercised by JUnit (android-tv-app/app/src/test, run in CI). This test
+    // only checks that MainActivity and the manifest use them; it cannot run the APK.
+    const root = path.resolve(process.cwd(), 'android-tv-app/app');
+    const activity = fs.readFileSync(path.join(root, 'src/main/java/com/smarthoteltv/kiosk/MainActivity.kt'), 'utf-8');
+    const manifest = fs.readFileSync(path.join(root, 'src/main/AndroidManifest.xml'), 'utf-8');
+    const releaseNet = fs.readFileSync(path.join(root, 'src/main/res/xml/network_security_config.xml'), 'utf-8');
+    assert.ok(fs.existsSync(path.join(root, 'src/test/java/com/smarthoteltv/kiosk/KioskPolicyTest.kt')), 'JUnit tests present');
+    assert.match(activity, /KioskPolicy\.jsKeyFor\(event\.keyCode\)/, 'remote keys go through the tested mapping');
+    assert.match(activity, /KioskPolicy\.startUrl\(/, 'start URL from the tested rule');
+    assert.match(activity, /KioskPolicy\.isPairedTvPage\(/, 'only TV pages on the server are saved');
+    assert.match(activity, /shouldOverrideUrlLoading[\s\S]*?!isTrusted\(/, 'navigation off the server is blocked');
+    assert.match(activity, /fun launchApp\(packageName: String\) \{\s*if \(!isTrusted\(currentUrl\)\) return/, 'launchApp is origin-guarded');
+    assert.match(activity, /fun clearPairedRoom\(\) \{\s*if \(!isTrusted\(currentUrl\)\) return/, 'clearPairedRoom is origin-guarded');
+    assert.match(activity, /onReceivedError/, 'auto-retry on boot Wi-Fi delay');
+    assert.doesNotMatch(activity, /10\.0\.2\.2/, 'no hard-coded emulator URL');
+    assert.match(manifest, /usesCleartextTraffic="false"/);
+    assert.match(releaseNet, /cleartextTrafficPermitted="false"/);
+    assert.doesNotMatch(releaseNet, /cleartextTrafficPermitted="true"/, 'release config allows no plain HTTP');
   });
 });

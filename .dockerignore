@@ -1,0 +1,16 @@
+# Keep the build context small and free of local state and secrets.
+.git
+.github
+node_modules
+dist
+data
+*.db
+*.db-*
+.env
+.env.*
+uploads
+docs/audit-evidence
+android-tv-app
+tests
+*-shots
+coverage

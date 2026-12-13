@@ -250,3 +250,114 @@ New tests — all three **fail on the previous code** (run against the stashed c
 Browser (`VERIFY-CHECKOUT-PURGE-E2E`, now requiring erasure): the guest (with email, phone, photo, a birthday occasion and a concierge request "Extra towels for Ifeoma") is checked out from the dashboard. The TV dropped the name in ≈47 ms; portrait 404; concierge 401; the guest now reads "Erased guest" with no email/phone/photo; none of first name, surname, email or phone appears in the admin guests, reservations, requests or audit APIs, nor in the dashboard's audit log or guests view (screenshot verify-10 shows `Checked in guest gst-…` and `Extra towels for guest gst-…`).
 
 **REQ-020 → VERIFIED.** Matrix: 40/45 VERIFIED, 0 IMPLEMENTED — NOT VERIFIED, 0 FAILED, 5 BLOCKED.
+
+## Erasure for cancelled and past guests (2026-12-12)
+Owner decision DEC-032 ("Erase both too"). Evidence: `docs/audit-evidence/2026-12-12-erase-past-and-cancelled/`.
+
+| Gate | Result |
+| :--- | :--- |
+| `npm run typecheck` | exit 0 |
+| `npm test` | **72/72 pass** (70 + ERASE-d, ERASE-e) |
+| `npm run test:audit` | 31/31 pass |
+| `npm run build` | exit 0 |
+| `npm audit` | 0 vulnerabilities |
+| `erase-e2e.mjs` (new; owns its server) | **2/2 pass** |
+| `verify-e2e.mjs` and regression suites | verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass |
+
+- ERASE-d: cancelling a guest's only booking erases them ("after cancellation" in the audit entry); a guest with another booking keeps the profile. Fails on the previous code.
+- ERASE-e: `erasePastGuests` erases a checked-out and a cancelled-only guest left from before the change (profile, welcome note, audit lines), keeps a guest with an upcoming booking and a profile with no booking, and erases nothing on a second run. Fails on the previous code.
+- ERASE-a now also checks that an erased profile cannot be booked again (400).
+- `ERASE-STARTUP-CLEANUP`: legacy rows written into a seeded database before the server starts; on start the server logged "Erased personal data of 2 past guest(s)"; both legacy guests read "Erased guest" with no contact data; names, emails and phones appear nowhere in the audit, reservations or guests APIs; the upcoming and unbooked profiles are untouched.
+- `ERASE-CANCEL-UI`: a booking cancelled from the dashboard's Cancel button left the guest erased, the name absent from the page, and "Erased guest" not offered in the booking form (screenshots erase-01/02).
+- Test change: R23-b used to book the same guest again after cancelling their booking; it now registers a new guest, as staff must after erasure.
+
+## P3 pass (2026-12-12)
+Evidence: `docs/audit-evidence/2026-12-12-p3/` (`logs/`, `screenshots/p3-01…02`, `p3-e2e-results.json`).
+
+| Gate | Result |
+| :--- | :--- |
+| `npm run typecheck` | exit 0 |
+| `npm test` | **76/76 pass** (72 + 4 in `tests/p3_hardening.test.ts`) |
+| `npm run test:audit` | 31/31 pass |
+| `npm run build` | exit 0 (bundle contains no Google Fonts reference) |
+| `npm audit` | 0 vulnerabilities |
+| Android kiosk JUnit (`KioskPolicyTest`, compiled with kotlinc 2.0.21, JUnit 4.13.2) | **6/6 pass** (`logs/android-kiosk-junit.log`) |
+| `p3-e2e.mjs` (new) | **3/3 pass** |
+| Other browser suites | erase 2/2, verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, SSE reconnect pass |
+| GitHub Actions CI, run 49033790873 on `a37d4e3` | **success**: gates (npm test 76/76, audit 31/31, build, npm audit), browser E2E 57/57 checks, Android `testDebugUnitTest` + `assembleDebug` BUILD SUCCESSFUL (debug APK artifact 814 KB) — `logs/ci-*.log`, https://github.com/KusuConsult-NG/Hotel/actions/runs/49033790873 |
+| Android on-device / physical remote | **BLOCKED** (no hardware) |
+
+- P3-JWT-a/b/c (fail on the previous code, 0/3; pass now): a removed or deactivated receptionist/manager gets 401 on the next request; a manager demoted to receptionist gets 403 on manager routes; a receptionist moved to another property sees only the new one.
+- P3-TZ: date defaults follow the property calendar (23:30 UTC on 12 Dec is 13 Dec in Lagos, 12 Dec in Honolulu; month/year roll-over; invalid zone falls back).
+- `P3-TV-NO-THIRD-PARTY`: the TV page made requests only to its own server; bundled Plus Jakarta Sans faces loaded.
+- `P3-TV-WAKE-NOTICE`: the wake notice reads "Welcome / Display ready"; no "HDMI", "1080P" or "Key Card" text anywhere on the page (AUD-038).
+- `P3-REMOVED-STAFF-SESSION`: a receptionist removed while signed in is back at the login form on the next load.
+- Kotlin JUnit: only the configured origin is trusted (downgrade to http, look-alike hosts, `user@host` tricks, other ports, `javascript:`/`file:` refused); only `/tv/<room>` pages on that server are saved for reboot; an old saved URL to another server falls back to pairing; package names validated; remote keys map to ArrowUp/Down/Left/Right, Enter (OK and Enter), Escape (Back).
+- The string-grep Android test in `tests/phase2_3.test.ts` is now an explicitly labelled static wiring check; the behaviour lives in the JUnit tests.
+- First CI attempt (`aba8716`) was rejected by GitHub before any job ran: `runner.temp` is not allowed in job-level `env` (confirmed with actionlint 1.7.7); fixed in `a37d4e3`.
+
+
+## Unblocking checks — REQ-009, REQ-038, REQ-044, REQ-045 (2026-12-13)
+Evidence: `docs/audit-evidence/2026-12-13-unblock/`. CI: GitHub Actions run 49060141676 on `63de32b` — all six jobs **success** (run 49059582834 before it failed on two flakes, recorded in `ci-run.txt`) (`ci-run.txt`, https://github.com/KusuConsult-NG/Hotel/actions/runs/49060141676). This sandbox cannot reach api.met.no, calendar.google.com or an Android emulator, so the live and emulator checks ran on GitHub's runners; the Docker smoke also ran locally.
+
+| Check | Result |
+| :--- | :--- |
+| `npm run typecheck` / `npm run build` | exit 0 / exit 0 |
+| `npm test` | **83/83 pass** (76 + 5 in `tests/ical_guard.test.ts` + 2 in `tests/ical_url_api.test.ts`) |
+| `npm run test:audit` | 31/31 pass |
+| Browser suites (local + CI) | erase 2/2, verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, **P3 4/4** (new `P3-PAIR-RESTORE`), SSE reconnect pass |
+| `npm run test:live` (`LIVE_NETWORK=1`, CI) | **4/4 pass** — `ci-live-network.log`, `ci-live-network.json` |
+| `npm run test:docker` (CI and local) | **PASS** — build, weak secret refused, healthy, setup 13/13, persistence 5/5, one-time password, compose — `ci-docker-smoke.log`, `docker-local/` |
+| `npm run test:emulator` (CI, Android 14 TV x86, WebView Chrome 113, debug APK) | **11/11 pass** — `ci-android-emulator.log`, `ci-android-emulator.json` |
+| Physical TV, IR/Bluetooth remote, HDMI-CEC | **BLOCKED** (no hardware) |
+| Property's own Airbnb/Booking.com/PMS feeds | **BLOCKED** (URLs/credentials not supplied) |
+| Reference video comparison | **BLOCKED** (video not supplied) |
+
+- ICAL-GUARD-a…e (stubbed DNS and fetch; the guard is new code): (a) loopback, RFC 1918, link-local/metadata, CGNAT, unspecified, multicast, IPv6 loopback/ULA/link-local and IPv4-mapped private addresses classified non-public, public ones not; (b) `file:`/`ftp:` schemes, URLs with credentials, metadata and `[::1]` URLs, hosts resolving to a private address (also when only one of several answers is private) and unresolvable hosts refused; (c) a redirect to 169.254.169.254 refused without the internal address ever being requested; (d) feeds over 2 MiB refused whether declared in Content-Length or streamed; a normal feed returned; (e) private hosts allowed in development. ICAL-API-a/b (HTTP API): `file:`, `gopher:` and malformed iCal URLs are rejected with 400 when saved, an https URL is accepted; syncing a room whose feed is 169.254.169.254, 127.0.0.1 or [::1] returns 400 "…public…" and no outbound request is made. The live public feed sync is covered by LIVE-ICAL-FEED below.
+- LIVE-WEATHER (Plateau State, Africa/Lagos; Oslo): app weather `live`, provider MET Norway, updated within 60 s; current temperature within ±1 °C of MET's raw first entry (18 vs 18.1; −6 vs −6); three days, the first being today in the property timezone; tomorrow's high within ±1 °C of MET's; a second call is served from cache.
+- LIVE-ICAL-FEED: Google's public US-holiday calendar (120 663 bytes) fetched through the guard, 317 events parsed, synced into a room. LIVE-ICAL-SSRF: `localtest.me` (public DNS → 127.0.0.1) and `169.254.169.254` refused.
+- Docker smoke: weak `JWT_SECRET` → exit 1 "Refusing to start"; container healthy; `/`, `/admin`, `/tv/…`, `/pair` serve the SPA; bundled woff2 fonts served; dev-admin login 401; `/api/state` contains no seed words; property → room → guest → reservation → check-in → pairing → TV payload with the guest; TV without token 401; PNG upload re-encoded and served; after `docker restart`: healthy, login, data, media and device token intact; without `DEFAULT_ADMIN_PASSWORD` a one-time password is printed once, accepted, not printed again after restart; `docker compose config` fails without `JWT_SECRET`.
+- Docker defect found in CI (run 49055174784): the container never became healthy on the GitHub runner (HEALTHCHECK used `localhost` → `::1`); fixed, green since run 49055677830.
+- Emulator E2E (keys sent with `adb shell input keyevent`, page read over the debug-only WebView DevTools socket): EMU-WEBVIEW, EMU-KIOSK-IS-HOME (HOME role, stock launcher disabled), EMU-PAIR-SCREEN, EMU-CLAIM, EMU-PAIRED-TV-PAGE, EMU-DPAD-GUIDE (▼ opens the guide, ▼ focuses card 1, ► card 2, OK opens "Guide card 2", Back → grid with card 2 focused, Back → closed; first attempt, same process, kiosk in front), EMU-NAV-LOCK (`location.href = 'https://example.com/'` stays on the server), EMU-ONLINE (server counts 1 display), EMU-HOME-KEY, EMU-CRASH-RECOVERY (after `am crash` the kiosk is back on the paired room; root unavailable, so process replacement is not proven — see KNOWN_ISSUES), EMU-RELAUNCH-PERSISTS (force-stop + launch reopens the paired room).
+- Emulator defects found: (1) run 49055677830 — Android killed the kiosk when Play services restarted and the stock launcher stayed in front (deployment: kiosk as home app, DEC-037); (2) run 49057717691 — after force-stop + relaunch the kiosk opened `/pair` (TV lost its pairing on restart; fixed, DEC-038) — `ci-android-emulator-before-fix.log`.
+- `P3-PAIR-RESTORE` (browser): a paired screen opened on `/pair` returns to its room; after the device is revoked, `/pair` shows a new code and the token is removed. Fails on the previous code (pairing page never checked stored tokens).
+- CI flake: two Android build attempts failed on HTTP 429 from Maven Central; the build now tries Google's Maven Central mirror first.
+- CI flakes in run 49059582834: `audit-e2e` crashed in `page.screenshot` (Chromium "Unable to capture screenshot" on the admin login page; happened again in run 49060644518, so the suite now waits for the login form before that screenshot and retries a screenshot once on this error) and Android killed the kiosk during the pairing wait; the emulator harness now reattaches after a system kill and records it (none in the final run).
+
+### Owner feed check prepared (2026-12-13)
+- `LIVE-ICAL-OWNER` (in `npm run test:live`): fetches each URL in the `LIVE_ICAL_FEEDS` repository secret through the iCal guard, parses it and syncs it into a test room; fails on fetch errors, non-iCalendar content, invalid dates or a sync count mismatch. Skipped while the secret is not set. Evidence keeps only host, a 10-character SHA-256 of the URL, byte and event counts, first/last check-in date and whether a stay is active today — never the URL, summaries or descriptions.
+- Checked locally against an Airbnb-format sample feed on localhost (scratch copy of the test with private hosts allowed): pass; evidence contained no URL token, phone digits or event titles. A 404 feed failed with "iCal feed returned HTTP 404" and no URL. **Not yet run against a real owner feed** — REQ-038 stays BLOCKED until the secret is set and CI passes.
+
+## Go-live preparation — backups, proxy, Smart TVs (2026-12-13)
+Evidence: `docs/audit-evidence/2026-12-13-go-live/`. Run locally on the branch after `dce9858`; CI result recorded below once the push has run.
+
+| Check | Result |
+| :--- | :--- |
+| `npm run typecheck` / `npm run build` | exit 0 / exit 0 (`dist/tv-check.html`, `dist/tv-check.js` emitted) |
+| `npm test` | **94/94 pass** (83 + 4 `backup_restore` + 3 `config_check` + 4 `tv_keys`) |
+| `npm run test:audit` | 31/31 pass |
+| Browser suites (local) | erase 2/2, verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, P3 4/4, **TV compat 2/2 (new)**, SSE reconnect 1/1 — `browser/suite-summary.txt` |
+| `npm run test:docker` (local, image from the repo Dockerfile plus the sandbox proxy CA) | **PASS** — now includes backup in the running container, restore onto an empty volume, restored container 5/5, and the new-secret case — `docker-local/` |
+| Real Samsung / LG TV, physical remote | **BLOCKED** (no hardware; TV models not known) |
+| `TRUST_PROXY=1` on a live Render service | **BLOCKED** (not deployed; DEC-013) |
+
+- BACKUP-a: a backup taken while rows are being written has `integrity_check` ok, matching row counts and checksum, the uploaded file, folder `0700` and files `0600`, and no `.partial` left. BACKUP-b: restore refuses to replace an existing database without `--force`; with it the old database, `-wal`/`-shm` and uploads are kept as `.pre-restore-*`; after a restart the data is exactly the backup's (a room added after the backup is gone), the paired TV's device token is accepted and the private media is served. BACKUP-c: a database edited after the backup is refused with a checksum error and the live database is untouched; a folder without a manifest is refused. BACKUP-d: only the newest `BACKUP_KEEP` backups are kept.
+- Docker round trip: `npm run backup` inside the running production container (8 tables counted, integrity ok, 1 media file); the backup copied out, verified and restored with `--verify-only` then `restore` in a fresh container on an **empty volume**; the restored container with the same `JWT_SECRET` passed health, admin login, data, device token and media (5/5); with a **new** `JWT_SECRET` the admin can log in (200) but the paired TV's token is refused (401). **Found by this check:** the first version expected paired TVs to keep working under a new secret; they do not, because device tokens are signed with `JWT_SECRET`. The restore message and the deployment guide now say to restore with the same secret, and the smoke checks both cases (DEC-039).
+- CONFIG-a…c: `TRUST_PROXY` values (`true` refused); production warnings for missing `WEATHER_USER_AGENT` / `TRUST_PROXY` and for `ICAL_ALLOW_PRIVATE_HOSTS=1`, none outside production. Through the HTTP API with `X-Forwarded-For` as a proxy sends it: **without** `TRUST_PROXY`, 12 failed logins from visitor A make visitor B's first attempt return **429** (the defect); **with** `TRUST_PROXY=1`, A gets 429 and B gets 401.
+- TVKEYS-a…d: standard names, Tizen Back (`XF86Back`/10009, also unnamed), webOS Back (`GoBack`/461, also `Unidentified`), old WebKit names (`Up`, `Down`), key-code fallback; other keys ignored.
+- TVCOMPAT-REMOTE-KEYS (browser, paired TV page): ▼ (`ArrowDown`/40) opens the guide, Tizen Back (`XF86Back`/10009) closes it; `Down`/40 opens, webOS `GoBack`/461 closes; `Unidentified`/40 opens, `Unidentified`/461 closes; no page errors. Before the change the TV page ignored 10009 and 461.
+- TVCOMPAT-CHECK-PAGE: `/tv-check.html` served (200), no script errors, verdict **Supported** on this Chromium (158) with every check passing and a summary code; a remote key (10009) shows under "Last remote keys". With `oklch()`, `color-mix()` and `@layer` hidden from the page (simulating an older engine), the verdict is **Works, but looks wrong** listing exactly those three. Screenshots `browser/tvcompat-*.png`. This simulates an old browser in Chromium; no real TV browser was used.
+
+## Reference video comparison — REQ-043 (2026-12-13)
+Evidence: `docs/audit-evidence/2026-12-13-video/`. The video itself and its frames are not committed (real portrait, guest names, Wi-Fi password); SHA-256 in `docs/VIDEO_FEATURE_INVENTORY.md`.
+
+| Check | Result |
+| :--- | :--- |
+| Scene-by-scene comparison (welcome, birthday, checkout; TV page at 1920×1080 vs frames every 3 s) | Hierarchy and content match — table in `docs/VIDEO_FEATURE_INVENTORY.md` § Comparison |
+| `VIDEO-HERO-CLEAR-OF-TEXT` (new, in `tests/e2e/tv-compat-e2e.mjs`) | **Fails on the previous layout** (picture to 883 px, text from 672 px, all three screens — `video-hero-check-old-layout.json`); **passes** after the fix (653 ≤ 672 — `video-hero-check.json`) |
+| `npm run typecheck` / `npm test` / `npm run test:audit` / `npm run build` | exit 0 / **94/94** / **31/31** / exit 0 |
+| Browser suites after the change (local) | erase pass, verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, P3 4/4, **TV compat 3/3**, SSE reconnect 1/1 |
+
+- Defect found by the comparison: the left picture faded out at 46% of the screen width while the text column starts at 35%, so the placeholder drawings (balloons, window frame, bed) ran behind the headline, the stay card and the checkout thank-you line (`before-fix-*.png`). The video's photo has faded out before the text. The picture now ends at 34%.
+- The checkout screenshot uses a staff screen override on a room with a resident, so the check does not depend on the time of day; the override is removed afterwards.
+- Not covered: the owner's own room photos (uploaded per property), and the TV's power-on/HDMI behaviour (REQ-044, BLOCKED).

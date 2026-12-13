@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { tvKey } from '../../lib/tvKeys';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Ban,
@@ -242,14 +243,14 @@ export function TvDisplay() {
     return () => clearInterval(timer);
   }, [roomId, platform, previewToken]);
 
-  // TV Remote D-Pad handler: ▼ opens Guest Guide, K simulates key-card wake
+  // TV Remote D-Pad handler: ▼ opens Guest Guide; K (keyboard only, for testing) shows the wake notice
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowDown' && !guideOpen) {
+      if (tvKey(e) === 'down' && !guideOpen) {
         e.preventDefault();
         setGuideOpen(true);
         sendTvEventApi(roomId, 'guide_open', previewToken);
-      } else if (e.key.toLowerCase() === 'k' && !guideOpen) {
+      } else if ((e.key || '').toLowerCase() === 'k' && !guideOpen) {
         setHdmiOverlayKey((k) => k + 1);
         sendTvEventApi(roomId, 'tv_wake', previewToken);
       }
@@ -375,12 +376,15 @@ export function TvDisplay() {
         background: `radial-gradient(circle at 65% 25%, ${accent}cc 0%, #1c0c13 55%, #0b080c 100%)`,
       }}
     >
-      {/* Left Full-Bleed Atmospheric Image with seamless alpha mask (zero vertical seam) */}
+      {/* Left Full-Bleed Atmospheric Image with seamless alpha mask (zero vertical seam). As in the
+          reference video, it has faded out completely before the text column starts at ~35% of the
+          width, so nothing in the picture runs behind the headline or the cards. */}
       <div
-        className="pointer-events-none absolute inset-y-0 left-0 w-[46%] overflow-hidden"
+        data-testid="tv-hero"
+        className="pointer-events-none absolute inset-y-0 left-0 w-[34%] overflow-hidden"
         style={{
-          WebkitMaskImage: 'linear-gradient(90deg, black 0%, black 56%, transparent 100%)',
-          maskImage: 'linear-gradient(90deg, black 0%, black 56%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(90deg, black 0%, black 62%, transparent 100%)',
+          maskImage: 'linear-gradient(90deg, black 0%, black 62%, transparent 100%)',
         }}
       >
         {heroImage && !failedImages.has(heroImage) ? (
@@ -412,14 +416,16 @@ export function TvDisplay() {
         style={{ backgroundColor: accent }}
       />
 
-      {/* Simulated HDMI-CEC Key Card Wake Banner (matches video's HDMI3 1080p@60Hz OSD) */}
+      {/* Wake notice (AUD-038). The web page cannot know the TV's HDMI input or signal, so it
+          no longer imitates the TV's own on-screen display; it only acknowledges the wake. */}
       {hdmiOverlayKey > 0 && (
         <div
           key={hdmiOverlayKey}
+          data-testid="tv-wake-notice"
           className="pointer-events-none absolute left-8 top-8 z-40 rounded-xl border border-white/25 bg-black/75 px-5 py-3 backdrop-blur-md animate-hdmi-banner"
         >
-          <p className="text-lg font-semibold tracking-wide text-white">HDMI3</p>
-          <p className="text-xs font-mono text-white/75">1920*1080P @ 60Hz · Key Card Wake</p>
+          <p className="text-lg font-semibold tracking-wide text-white">Welcome</p>
+          <p className="text-xs text-white/75">Display ready</p>
         </div>
       )}
 

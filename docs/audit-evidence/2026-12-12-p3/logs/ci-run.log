@@ -1,0 +1,49 @@
+run 49033790873 https://github.com/KusuConsult-NG/Hotel/actions/runs/49033790873
+commit a37d4e388e93ce166f73648501bd239151349c0f
+status completed conclusion success
+started 2026-12-12T22:21:25Z updated 2026-12-12T22:26:18Z
+
+[Android kiosk (JVM unit tests + debug APK)] success 2026-12-12T22:21:28Z → 2026-12-12T22:23:13Z
+  1. Set up job: success
+  2. Run actions/checkout@v4: success
+  3. Run actions/setup-java@v4: success
+  4. Run gradle/actions/setup-gradle@v4: success
+  5. Unit tests and debug build: success
+  6. Run actions/upload-artifact@v4: success
+  10. Post Run gradle/actions/setup-gradle@v4: success
+  11. Post Run actions/setup-java@v4: success
+  12. Post Run actions/checkout@v4: success
+  13. Complete job: success
+
+[Gates (typecheck, tests, audit suite, build)] success 2026-12-12T22:21:28Z → 2026-12-12T22:21:59Z
+  1. Set up job: success
+  2. Run actions/checkout@v4: success
+  3. Run actions/setup-node@v4: success
+  4. Run npm ci: success
+  5. Run npm run typecheck: success
+  6. Run npm test: success
+  7. Run npm run test:audit: success
+  8. Run npm run build: success
+  9. Run npm audit --audit-level=high: success
+  17. Post Run actions/setup-node@v4: success
+  18. Post Run actions/checkout@v4: success
+  19. Complete job: success
+
+[Browser E2E suites] success 2026-12-12T22:22:01Z → 2026-12-12T22:26:17Z
+  1. Set up job: success
+  2. Run actions/checkout@v4: success
+  3. Run actions/setup-node@v4: success
+  4. Run npm ci: success
+  5. Run npm install --no-save playwright@1.63.0 jsqr pngjs: success
+  6. Run npx playwright install --with-deps chromium: success
+  7. Run npm run build: success
+  8. Seed a development database: success
+  9. Erasure checks (own server; must run before the shared server starts): success
+  10. Start the development server: success
+  11. Suites against the shared server: success
+  12. SSE reconnect after restart (own server): success
+  13. Run actions/upload-artifact@v4: success
+  14. Run tail -n 200 "$E2E_DIR/server.log" || true: skipped
+  27. Post Run actions/setup-node@v4: success
+  28. Post Run actions/checkout@v4: success
+  29. Complete job: success

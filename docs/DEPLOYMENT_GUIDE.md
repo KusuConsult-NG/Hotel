@@ -9,6 +9,10 @@ Copy `.env.example` to `.env`:
 - `DEFAULT_ADMIN_EMAIL` — initial super admin (created only when the users table is empty).
 - `DEFAULT_ADMIN_PASSWORD` — optional; at least 12 characters and not a published default (e.g. `admin123`, `ChangeMeNow123!` are rejected and the server refuses to start). If empty, a random one-time password is printed **once** in the server log.
 - `AUTO_CHECKOUT_GRACE_MINUTES` — optional, default `0`: minutes after the checkout deadline before a stay is purged automatically.
+- `TRUST_PROXY` — set to the number of proxies in front of the server (usually `1`) when it runs behind Render, nginx, Caddy or Cloudflare; or a comma list of proxy addresses (`loopback`, `10.0.0.0/8`). Without it every visitor appears to come from the proxy, and the login lockout (10 failures in 5 minutes) then locks out **all** staff at once. Leave it empty when browsers connect to the server directly: trusting `X-Forwarded-For` without a proxy lets anyone pick their own address. `true` is refused for that reason. `render.yaml` sets `1`.
+- `WEATHER_USER_AGENT` — your app name and contact for MET Norway, e.g. `YourHotelTV/1.0 ops@your-domain.example`. MET's terms ask each site to identify itself; without it requests use the project default.
+- `BACKUP_DIR` (default `data/backups`) and `BACKUP_KEEP` (default 14) — see §6.
+- At start-up in production the server prints a `[config]` warning for each of `TRUST_PROXY` / `WEATHER_USER_AGENT` that is missing, and for `ICAL_ALLOW_PRIVATE_HOSTS=1`. It also warns once if requests carry `X-Forwarded-For` while `TRUST_PROXY` is unset.
 - Removed: `REQUIRE_DEVICE_TOKEN` (device tokens are always enforced) and `PMS_WEBHOOK_SECRET` (secrets are per property, generated in the dashboard: Room → Integrations → *Generate secret*; shown once, stored hashed).
 
 ### Account safety at boot
@@ -30,6 +34,9 @@ docker compose up -d --build
 - Exposes HTTP API + built SPA on port `3001` (terminate TLS via Nginx / Caddy / Cloudflare Tunnel).
 - Persists SQLite database and media uploads in `./data` (must be a persistent volume).
 - `docker compose` refuses to start unless `JWT_SECRET` is set (no default value).
+- The image's HEALTHCHECK probes `http://127.0.0.1:3001/api/health` (not `localhost`, which can resolve to IPv6 `::1` while the server listens on IPv4).
+- The container runs as root so that a bind-mounted `./data` stays writable; run it with `--user` and a matching directory owner if your policy requires a non-root process.
+- Verify an image with `npm run test:docker` (`tests/deploy/docker-smoke.sh`, needs Docker and Node 22): weak-secret refusal, health, SPA/API, no seed data, setup flow, restart persistence, backup in the running container and restore onto an empty volume, one-time admin password, compose check. CI runs it on every push.
 
 ## 2b. Render Deployment
 `render.yaml` declares a persistent disk mounted at `/app/data` (SQLite DB + uploads). Render disks are only available on paid instance types, so the blueprint uses `plan: starter`. On the free plan the filesystem is wiped on every deploy/restart, which loses all guests, pairings and uploads. `DEFAULT_ADMIN_EMAIL` / `DEFAULT_ADMIN_PASSWORD` are `sync: false`: set them in the Render dashboard, never in git.
@@ -39,4 +46,53 @@ docker compose up -d --build
 Follow `kiosk/SETUP_GUIDE.md` using `kiosk/mini-pc-kiosk.sh` and `kiosk/smart-hotel-tv.service` (Ubuntu/Debian) or Edge/Chrome `--kiosk` (Windows). Keep Mini PC on unswitched power behind the TV for 2–4 second wake latency when key card powers the TV.
 
 ## 4. Android TV / Google TV Deployment
-Build `android-tv-app/` in Android Studio after updating `defaultStartUrl` to your HTTPS domain (`https://tv.yourhotel.com/pair?platform=smart-tv`), and deploy via ADB or Android MDM (Headwind MDM / Esper).
+Build the kiosk for your server: `gradle :app:assembleRelease -PkioskServerUrl=https://tv.yourhotel.com` (release builds refuse a non-HTTPS URL; debug builds default to `http://10.0.2.2:3001`, the emulator's host). Install with ADB or an MDM (Headwind MDM / Esper) and make the kiosk the home screen, as the emulator test does:
+
+```bash
+adb install -r app-release.apk
+adb shell cmd role add-role-holder android.app.role.HOME com.smarthoteltv.kiosk
+adb shell pm disable-user --user 0 com.google.android.tvlauncher
+```
+
+With the stock launcher still enabled, Android TV sends Home (and the screen shown after the kiosk is killed) to the stock launcher. Google TV devices may not allow a third-party home app at all without device-owner/MDM provisioning — check on the target model. After pairing, the kiosk reopens its room on restart; `npm run test:emulator` (`tests/android/emulator-e2e.mjs`) runs this flow on an Android TV emulator and CI runs it on every push. Physical remote and HDMI-CEC behaviour still need a pilot on the real TV model.
+
+## 5. Verifying the property's own booking calendars (REQ-038)
+Calendar export links contain an access token: anyone with the link can read the bookings. Keep them out of chat, tickets and git.
+1. Airbnb: Calendar → Availability → Connect calendars → Export calendar → copy the link. Booking.com extranet: Rates & Availability → Sync calendars → Export calendar → copy the link. Other OTAs: their "export iCal" link.
+2. GitHub → repository → Settings → Secrets and variables → Actions → New repository secret, name `LIVE_ICAL_FEEDS`, value: the links, one per line.
+3. Run the CI workflow (push or "Run workflow"). The `Live MET Norway weather and public iCal feed` job runs `LIVE-ICAL-OWNER` and prints only host, a short hash and counts.
+4. To use a feed in production, paste the same link into the room's iCal field in the admin dashboard.
+
+## 6. Backups and restore
+Everything lives in `data/`: the SQLite database (`hotel-tv.db`) and `uploads/`. A backup is a consistent copy of both, taken while the server runs.
+
+```bash
+npm run backup
+```
+(in Docker: `docker compose exec smart-hotel-tv npm run backup`). It writes `data/backups/backup-<UTC time>/` with `hotel-tv.db` (an SQLite `VACUUM INTO` snapshot, safe during writes), `uploads/` and `manifest.json` (SHA-256 of the database, row counts, file counts, integrity check result). Folders are `0700` and files `0600`; the newest `BACKUP_KEEP` (14) are kept.
+
+- **Run it on a schedule**, e.g. hourly or nightly cron on the host: `docker compose exec -T smart-hotel-tv npm run --silent backup`.
+- **Copy backups off the server.** A backup on the same disk is lost with the disk. On Render, also check the service's disk snapshot settings.
+- **Backups hold guest personal data and password hashes.** Store them encrypted, restrict who can read them, and delete old ones: guests erased at checkout are still in backups taken before their checkout.
+- **Keep `JWT_SECRET` with the backups** (in your password manager, not next to the files). Paired TVs' device tokens are signed with it.
+
+Restore (stop the server first):
+```bash
+npm run restore -- data/backups/backup-20261213T083024Z --verify-only
+npm run restore -- data/backups/backup-20261213T083024Z            # refuses if a database exists
+npm run restore -- data/backups/backup-20261213T083024Z --force    # replaces it
+```
+The backup is verified first (manifest, checksum, `PRAGMA integrity_check`, row counts); a damaged or edited backup is refused and nothing is changed. With `--force`, the current database (and its `-wal`/`-shm` files) and `uploads/` are moved aside to `*.pre-restore-<time>`, not deleted. Start the server with the **same `JWT_SECRET`** as when the backup was taken: TVs and staff carry on. With a different secret the data comes back, but staff sign in again and **every TV must be paired again**. `npm run test:docker` checks both cases.
+
+## 7. Smart TVs (Samsung Tizen, LG webOS, Hisense VIDAA and others)
+In the owner's reference video the TV shows "HDMI3 1920*1080P @ 60Hz" as it wakes: the screen comes from a device on HDMI 3 (Mini PC or Android TV box, §3–4), and the TV only has to switch on to that input when the key card powers the room. That set-up does not depend on the TV's own browser. The rest of this section applies only if the TV's built-in browser is used instead.
+
+If the room screens are not Android TV, the TV page runs in the TV's own web browser (or a packaged web app). Before buying or installing, open **`https://<your server>/tv-check.html`** in that browser on one TV of each model. The page uses plain old JavaScript and CSS so it opens on old browsers, and shows:
+- **Supported** (green), **Works, but looks wrong** (amber: the TV page runs but without its styling) or **Not supported** (red: missing features the TV page cannot do without);
+- the browser engine and version, screen size, each feature checked, and a one-line summary code;
+- the keys the remote sends (press the arrows, OK and Back). The TV page understands the standard keys plus Samsung's Back (`10009`) and LG's Back (`461`).
+
+Send a photo of the screen (or the summary code) to whoever maintains the system. The TV page's styling needs Chromium 111 or newer (Tailwind CSS 4: `@layer`, `oklch()`, `color-mix()`). Many TVs sold before 2025 ship an older engine, so expect amber on older models; the fix is a compatibility build of the CSS, decided once a real TV model has been checked.
+
+Also check on the real TV, because the page cannot: whether the browser can be made to open the TV page at power-on and stay in full screen (often needs the maker's hotel/"Pro" mode or a packaged app), whether Back leaves the browser instead of reaching the page, and screen sleep settings. A Mini PC on HDMI (§3) avoids all of this.
+

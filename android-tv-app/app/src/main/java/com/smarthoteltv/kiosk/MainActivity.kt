@@ -19,8 +19,12 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    // Replace with your production HTTPS server URL before building release APK
-    private val defaultStartUrl = "http://10.0.2.2:3001/pair?platform=smart-tv"
+    // The one server this kiosk talks to, fixed at build time (AUD-041; see build.gradle.kts).
+    private val serverUrl = BuildConfig.KIOSK_SERVER_URL.trimEnd('/')
+
+    /** URL of the page currently loaded; read by the JS bridge on its own thread. */
+    @Volatile
+    private var currentUrl: String = ""
     private val prefsName = "smart_hotel_tv"
     private val keyPairedUrl = "paired_room_url"
 
@@ -31,6 +35,10 @@ class MainActivity : Activity() {
         // Keep screen awake and immersive fullscreen
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUi()
+
+        // Debug builds only: lets the emulator E2E test read the page over DevTools.
+        // Release builds never expose the WebView to a debugger.
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
 
         webView = WebView(this)
         setContentView(webView)
@@ -49,15 +57,35 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(prefsName, MODE_PRIVATE)
 
         webView.webViewClient = object : WebViewClient() {
+            // Stay on the configured server: other sites never load inside the kiosk.
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
-            ): Boolean = false
+            ): Boolean = !isTrusted(request?.url?.toString())
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                currentUrl = url ?: ""
+            }
 
             // DEF-007 Fix: Persist paired /tv/:roomId URL automatically across reboots
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                if (url != null && url.contains("/tv/")) {
+                currentUrl = url ?: ""
+                savePairedUrl(url)
+            }
+
+            // Pairing moves /pair -> /tv/<room> with history.replaceState, which fires no
+            // onPageFinished; without this the kiosk reopened the pairing page after a restart
+            // (found by the emulator E2E).
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                currentUrl = url ?: currentUrl
+                savePairedUrl(url)
+            }
+
+            private fun savePairedUrl(url: String?) {
+                if (KioskPolicy.isPairedTvPage(url, serverUrl)) {
                     prefs.edit().putString(keyPairedUrl, url).apply()
                 }
             }
@@ -75,13 +103,22 @@ class MainActivity : Activity() {
             }
         }
 
-        val savedUrl = prefs.getString(keyPairedUrl, defaultStartUrl) ?: defaultStartUrl
-        webView.loadUrl(savedUrl)
+        // A saved URL from another server (e.g. an older build) is ignored.
+        webView.loadUrl(KioskPolicy.startUrl(prefs.getString(keyPairedUrl, null), serverUrl))
     }
 
+    private fun isTrusted(url: String?): Boolean = KioskPolicy.isTrusted(url, serverUrl)
+
+    /**
+     * Exposed to JavaScript. Every call is refused unless the page currently loaded comes
+     * from the configured server, so a page reached by any other means cannot launch apps
+     * or clear the pairing (AUD-041).
+     */
     inner class AndroidBridge {
         @JavascriptInterface
         fun launchApp(packageName: String) {
+            if (!isTrusted(currentUrl)) return
+            if (!KioskPolicy.isValidPackageName(packageName)) return
             mainHandler.post {
                 val intent = packageManager.getLaunchIntentForPackage(packageName)
                 if (intent != null) {
@@ -92,6 +129,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun clearPairedRoom() {
+            if (!isTrusted(currentUrl)) return
             val prefs = getSharedPreferences(prefsName, MODE_PRIVATE)
             prefs.edit().remove(keyPairedUrl).apply()
         }
@@ -117,15 +155,7 @@ class MainActivity : Activity() {
     // Forward TV remote D-pad keys + OK/Enter + Back directly into the React TV Display
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
-            val jsKey = when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
-                KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"
-                KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"
-                KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> "Enter"
-                KeyEvent.KEYCODE_BACK -> "Escape"
-                else -> null
-            }
+            val jsKey = KioskPolicy.jsKeyFor(event.keyCode)
             if (jsKey != null) {
                 webView.evaluateJavascript(
                     "window.dispatchEvent(new KeyboardEvent('keydown', { key: '$jsKey', bubbles: true }));",

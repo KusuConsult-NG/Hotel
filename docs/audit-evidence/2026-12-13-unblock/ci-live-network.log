@@ -1,0 +1,9 @@
+# GitHub Actions run 49060141676, job "Live MET Norway weather and public iCal feed" (commit 63de32b); full JSON in ci-live-network.json
+  ✔ LIVE-WEATHER-Plateau State: live MET Norway data matching MET's raw response (688.281643ms)
+  ✔ LIVE-WEATHER-Oslo: live MET Norway data matching MET's raw response (212.316544ms)
+  ✔ LIVE-ICAL-FEED: a real public iCal feed is fetched through the guard, parsed and synced into a room (371.408675ms)
+  ✔ LIVE-ICAL-SSRF: a real public DNS name that resolves to loopback is refused (148.128827ms)
+✔ Live network (REQ-009 / REQ-038) (1421.439553ms)
+ℹ tests 4
+ℹ pass 4
+ℹ fail 0

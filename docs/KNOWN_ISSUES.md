@@ -2,6 +2,12 @@
 
 > **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
 
+> **Unblocking checks — 2026-12-13.** REQ-009 (live MET Norway weather) and REQ-045 (Docker production smoke) VERIFIED in GitHub Actions; live public iCal feed verified and an iCal SSRF hole fixed; Android TV emulator E2E 11/11, which found and fixed a TV losing its pairing on restart. Matrix: **42/45 VERIFIED (93.3 %)**, 0 FAILED, 3 BLOCKED (REQ-038 own OTA/PMS feeds, REQ-043 reference video, REQ-044 hardware). See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §15. **Not complete.**
+
+> **P3 pass — 2026-12-12.** AUD-036/038/040/041 fixed, staff tokens follow the live account, fonts bundled, Android kiosk rules unit-tested, CI workflow added. Matrix unchanged at **40/45 VERIFIED**, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §14.
+
+> **Erasure extended — 2026-12-12.** Cancelled-only guests and guests whose stays ended before erase-at-checkout are now erased too (DEC-032). Matrix unchanged at **40/45 VERIFIED**, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §13.
+
 > **Erase at checkout — 2026-12-12.** The owner chose to erase guest personal data at checkout (DEC-031); implemented and verified, so REQ-020 is VERIFIED. Matrix: **40/45 VERIFIED (88.9 %)**, 0 implemented-not-verified, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §12. **Not complete** (blocked items).
 
 > **Verification pass — 2026-12-12.** REQ-002, REQ-022 and REQ-031 VERIFIED in the browser; REQ-020 purge verified end to end but held at IMPLEMENTED — NOT VERIFIED pending the AUD-042 retention decision. New S1 defect AUD-043 (staff without a property had access to every property) fixed. Matrix: **39/45 VERIFIED (86.7 %)**, 1 implemented-not-verified, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §11. **Not complete.**
@@ -69,7 +75,35 @@ Closed: REQ-023 (property archive/restore/delete), REQ-015 / AUD-037 (guide card
 
 ## Open after the verification pass (2026-12-12)
 Closed: REQ-002, REQ-020, REQ-022, REQ-031 verified; AUD-043 (unscoped staff had access to every property) fixed with migration 006.
-- **REQ-020 / AUD-042 — closed (erase at checkout, DEC-031).** Remaining gaps: (1) a guest whose booking is only *cancelled* (never checked out) keeps their profile until staff delete it; (2) guests checked out before this change are not erased retroactively — use Delete on the guest, or run a one-off clean-up; (3) free text staff typed elsewhere (e.g. template text) is not scanned.
+- **REQ-020 / AUD-042 — closed (DEC-031, DEC-032).** Guests are erased at checkout, when their only booking is cancelled, and — for stays that ended before the change — once at server start. Remaining limits: a profile that never had a booking is kept until staff delete it; greeting names that differed from the guest's first name were already cleared from reservations before the change, so an old audit line using such a name cannot be matched; free text staff typed elsewhere (e.g. template text) is not scanned. A returning guest whose profile was erased must be registered again.
 - **Migration 006:** on an existing deployment, any manager/receptionist account without a valid property is deactivated at startup; recreate it with a property.
 - **Blocked:** live MET Norway, live iCal/PMS, Docker/Render, hardware (remote, HDMI-CEC, app launch), reference video.
-- Still open from earlier: deactivated staff JWTs stay valid until expiry, web fonts from the Google CDN, preview token in the preview iframe URL, concierge QR capability link, AUD-036/038/040/041, operational secret rotation on the earlier Render deployment.
+- **Closed by the P3 pass (2026-12-12):** removed/deactivated staff tokens now stop working at once (and role/property changes apply immediately); web fonts are bundled (no Google Fonts CDN); AUD-036 date defaults use the property calendar; AUD-038 the TV no longer imitates the TV's HDMI OSD; AUD-040 last fixture default removed (concierge route); AUD-041 Android kiosk: HTTPS-only release builds, server fixed at build time, JS bridge and navigation limited to that server; string-grep Android test replaced by JVM unit tests; CI workflow added.
+- **Still open:** the Android APK builds in CI (run 49033790873) but has not run on a TV (no hardware); the dashboard preview iframe carries a 15-minute preview token in its URL and the concierge QR is a capability link by design (accepted, documented in DEC-033); operational secret rotation on the earlier Render deployment; plan items 21–22 (reference video, hardware pilot, Docker/Render) remain blocked.
+
+## Open after unblocking checks (2026-12-13)
+Closed: REQ-009 (live MET Norway in CI) and REQ-045 (Docker production smoke in CI) are VERIFIED.
+- **Fixed — SSRF in iCal sync (S2):** a manager could set a room's iCal URL to an internal address and the server fetched it. Feeds must now resolve to public addresses (DEC-036).
+- **Fixed — TV forgot its pairing after a restart (S2):** after pairing, a restart or power cut brought back the pairing screen and staff had to pair the TV again (DEC-038). Found by the Android TV emulator E2E.
+- **Fixed — Docker HEALTHCHECK never healthy on IPv6 hosts:** probed `localhost`, which resolved to `::1`; now `127.0.0.1`.
+- **Deployment requirement:** the kiosk must be the TV's home app with the stock launcher disabled (DEC-037, deployment guide §4). Google TV models may need MDM/device-owner provisioning for this; not checked on hardware.
+- **Compatibility:** the UI uses Tailwind CSS v4, which needs Chrome/WebView 111 or newer. The emulator's WebView was Chrome 113. TVs with an older system WebView may render incorrectly; check the WebView version during the hardware pilot.
+- **Container user:** the image runs as root (keeps a bind-mounted `./data` writable); see the deployment guide for running with `--user`.
+- **CI flakiness seen:** Maven Central returned HTTP 429 to GitHub runners; the Android build now tries Google's Maven Central mirror first.
+- **Crash-recovery evidence is partial:** without root on the emulator, the crash was triggered with `am crash`; the kiosk was back in front on the paired room, but the process list was ambiguous right after the crash. The force-stop/relaunch check (`EMU-RELAUNCH-PERSISTS`) is the firm evidence for restart persistence.
+- **Still blocked:** REQ-038 (the property's own Airbnb/Booking.com export URLs and PMS credentials), REQ-043 (reference video not supplied), REQ-044 (physical TV, IR/Bluetooth remote, HDMI-CEC). Render hosting not deployed (paid plan, DEC-013 needs owner approval).
+
+## Open after go-live preparation (2026-12-13)
+- **Fixed — login lockout shared by all staff behind a proxy (S2):** failed logins were counted per `req.ip`, which behind Render/nginx is the proxy. Ten wrong passwords from anyone locked every staff member out for 5 minutes. Now `TRUST_PROXY` (DEC-040); `render.yaml` sets `1`. **Not checked on a live Render service** (not deployed): confirm after the first deploy that two people's failed logins are counted separately.
+- **Fixed — Back did nothing on Samsung and LG remotes:** the TV page only knew `Escape`/`Backspace`. It now also handles Tizen `10009`, webOS `461` and old key names (DEC-041). Checked with key events in Chromium; **not on a real Samsung or LG TV**, whose browser may handle Back itself before the page sees it.
+- **Open — Smart TV browser styling (risk, not yet a defect):** the TV page's CSS needs Chromium 111+ (`@layer`, `oklch()`, `color-mix()`). If the owner's TVs show amber on `/tv-check.html`, the CSS needs a compatibility build (colour fallbacks without `oklch`/`color-mix`, un-layered output) before those TVs are used. Which TV models are used is not known yet.
+- **Operational — restore needs the same `JWT_SECRET`:** device tokens are signed with it, so a restore under a new secret means re-pairing every TV (found by the Docker restore check; documented in the deployment guide §6).
+- **Operational — backups contain guest data:** a guest erased at checkout stays in backups taken before checkout until those backups are deleted (`BACKUP_KEEP`, default 14). The retention period for off-server copies is the owner's decision.
+- **Still blocked:** REQ-038, REQ-043, REQ-044 (unchanged). Hosting not deployed (DEC-013).
+
+## Open after the reference video comparison (2026-12-13)
+- **Closed — REQ-043:** the owner supplied the video; the TV screens match its layout and content (`docs/VIDEO_FEATURE_INVENTORY.md` § Comparison).
+- **Fixed — picture behind the text (S3, visual):** the left picture ran behind the headline and cards; it now fades out before the text column, as in the video.
+- **Minor difference, kept:** the bottom bar spans the full width; in the video it starts at the text column. Say if it should match exactly.
+- **Owner action:** upload the property logo and real welcome/checkout room photos (Property Settings); until then the TV shows drawn placeholders.
+- **Still blocked:** REQ-038 (own booking feeds / PMS credentials), REQ-044 (physical TV, remote, HDMI-CEC).

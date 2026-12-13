@@ -1,0 +1,9 @@
+# GitHub Actions run 49060141676 on commit 63de32b7e70735e656b21043f885e95ea990cddb (branch kusu/focused-bell-p63sdr)
+Android kiosk (JVM unit tests + debug APK): success (2026-12-13T03:10:27Z → 2026-12-13T03:12:02Z)
+Docker production image smoke: success (2026-12-13T03:10:32Z → 2026-12-13T03:11:30Z)
+Gates (typecheck, tests, audit suite, build): success (2026-12-13T03:10:27Z → 2026-12-13T03:11:02Z)
+Live MET Norway weather and public iCal feed: success (2026-12-13T03:10:27Z → 2026-12-13T03:10:41Z)
+Browser E2E suites: success (2026-12-13T03:11:04Z → 2026-12-13T03:15:00Z)
+Android TV emulator E2E (kiosk APK, adb remote keys): success (2026-12-13T03:12:04Z → 2026-12-13T03:15:18Z)
+
+# Previous run 49059582834 (commit 5a14477) failed on two flakes, no code change involved: Browser E2E — audit-e2e crashed in page.screenshot ("Protocol error (Page.captureScreenshot): Unable to capture screenshot"); emulator — Android killed the kiosk during the pairing wait (Play services restart), before the harness could reattach. The emulator harness now reattaches after a system kill (63de32b); the screenshot flake recurred in run 49060644518 (docs-only commit) and is fixed in the suite: it waits for the login form and retries once on this Chromium error.

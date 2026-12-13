@@ -56,7 +56,8 @@ const QUICK_ACTIONS: Array<{
 ];
 
 export function GuestConciergePage() {
-  const { roomId = 'mini-duplex-1' } = useParams();
+  // No fixture fallback (AUD-040): the route always carries the room id.
+  const { roomId = '' } = useParams();
   const [searchParams] = useSearchParams();
   // The QR link carries the stay token once; it is kept in sessionStorage, removed from the
   // address bar (history, Referer) and sent to the API as a header (AUD-033).

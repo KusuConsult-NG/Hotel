@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hashPassword, verifyPassword } from './auth.js';
+import { hashPassword, setLiveUserResolver, verifyPassword } from './auth.js';
 import {
   autoCheckoutGraceMs,
   computeCheckoutDeadline,
@@ -359,6 +359,14 @@ export function findUserByEmail(email: string): (User & { passwordHash: string }
     createdAt: row.created_at,
   };
 }
+
+// Token checks consult the live account (deactivated staff lose access immediately).
+setLiveUserResolver((userId) => {
+  const row = getDb().prepare('SELECT role, property_id, is_active FROM users WHERE id = ?').get(userId) as
+    | { role: UserRole; property_id: string | null; is_active: number }
+    | undefined;
+  return row ? { role: row.role, propertyId: row.property_id, isActive: Number(row.is_active) === 1 } : null;
+});
 
 export function getUserById(userId: string): User | null {
   const db = getDb();
@@ -1701,6 +1709,8 @@ export function cancelReservation(reservationId: string, actor = 'system'): Rese
     propertyId: current.propertyId,
     details: `Cancelled reservation ${reservationId} (${current.checkInDate} → ${current.checkOutDate})`,
   });
+  // A guest whose only booking is cancelled is erased too (DEC-031).
+  eraseGuestAfterStay(current.guestId, actor, [], 'cancellation');
   return getReservationDetails(reservationId)!;
 }
 
@@ -1748,7 +1758,12 @@ function escapeRegExp(v: string): string {
  * they stayed in. Reservation dates, rooms and the audit trail of actions are kept,
  * pointing at the guest id only.
  */
-export function eraseGuestAfterStay(guestId: string | undefined, actor = 'system', extraNames: string[] = []): boolean {
+export function eraseGuestAfterStay(
+  guestId: string | undefined,
+  actor = 'system',
+  extraNames: string[] = [],
+  reason: 'checkout' | 'cancellation' | 'clean-up' = 'checkout'
+): boolean {
   if (!guestId) return false;
   const guest = getGuestById(guestId);
   if (!guest) return false;
@@ -1823,9 +1838,30 @@ export function eraseGuestAfterStay(guestId: string | undefined, actor = 'system
     actor,
     action: 'ERASE_GUEST_DATA',
     propertyId: guest.propertyId,
-    details: `Erased personal data of guest ${guestId} after checkout`,
+    details: `Erased personal data of guest ${guestId} (${reason === 'clean-up' ? 'clean-up of past guests' : `after ${reason}`})`,
   });
   return true;
+}
+
+/**
+ * One-off clean-up for guests whose stays ended before erase-at-checkout existed
+ * (DEC-031): every guest with at least one reservation, none of them open, and personal
+ * data still on file is erased. Idempotent; runs at server start. Profiles without any
+ * reservation (created ahead of a booking) are left alone.
+ */
+export function erasePastGuests(actor = 'system:retention-cleanup'): number {
+  const rows = getDb()
+    .prepare(
+      `SELECT g.id FROM guests g
+        WHERE (g.first_name != 'Erased guest' OR g.last_name != '' OR g.email IS NOT NULL
+               OR g.phone IS NOT NULL OR g.photo_asset_id IS NOT NULL)
+          AND EXISTS (SELECT 1 FROM reservations r WHERE r.guest_id = g.id)
+          AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.guest_id = g.id AND r.status IN ('created', 'checked_in'))`
+    )
+    .all() as Array<{ id: string }>;
+  let erased = 0;
+  for (const r of rows) if (eraseGuestAfterStay(r.id, actor, [], 'clean-up')) erased++;
+  return erased;
 }
 
 /** Minimal lookup used for authorization BEFORE any mutation (AUD-001). */
@@ -2920,7 +2956,22 @@ export function updateRoomIntegrations(
   if (patch.wifiHiddenOverride !== undefined) {
     room.wifiHiddenOverride = patch.wifiHiddenOverride === null ? undefined : Boolean(patch.wifiHiddenOverride);
   }
-  if (patch.icalUrl !== undefined) room.icalUrl = patch.icalUrl.trim() || undefined;
+  if (patch.icalUrl !== undefined) {
+    const url = String(patch.icalUrl ?? '').trim();
+    if (url) {
+      // Scheme checked here for immediate feedback; the address is checked at fetch time.
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        throw new ValidationError('iCal URL is not a valid URL');
+      }
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        throw new ValidationError('iCal URL must start with https:// (or http://)');
+      }
+    }
+    room.icalUrl = url || undefined;
+  }
   if (patch.pmsRoomId !== undefined) room.pmsRoomId = patch.pmsRoomId.trim() || undefined;
   if (patch.wifiSsidOverride !== undefined)
     room.wifiSsidOverride = patch.wifiSsidOverride.trim() || undefined;

@@ -337,3 +337,36 @@ Gates: typecheck exit 0, `npm test` 67/67, `npm run test:audit` 31/31, build exi
 The owner decided AUD-042 / DEC-014: **erase guest personal data at checkout** (DEC-031). `eraseGuestAfterStay` runs on every checkout path once the guest has no other open booking and erases the profile name, email, phone and photo, welcome notes, greeting names, and the guest's name/contact in service requests and in audit details for their rooms (replaced by `guest <id>`); stay dates and the action trail remain. Unit ERASE-a/b/c (fail on the previous code) and the stricter browser check `VERIFY-CHECKOUT-PURGE-E2E` pass; all gates and regression suites are green (`docs/TEST_RESULTS.md`).
 
 REQ-020 → **VERIFIED**. Matrix: **40/45 VERIFIED (88.9 %)**, 0 implemented-not-verified, 0 FAILED, 5 BLOCKED (live weather, live iCal/PMS, reference video, hardware, Docker/Render). Remaining gaps are listed in `docs/KNOWN_ISSUES.md` (cancelled-only guests, guests checked out before this change). **The application is not complete** while the blocked items stand.
+
+## 13. Erasure for cancelled and past guests (2026-12-12)
+
+DEC-032 closes the two gaps left by §12: a guest whose only booking is cancelled is erased at cancellation, and guests whose stays ended before erase-at-checkout are erased once when the server starts (idempotent). Erased profiles cannot be booked again and are hidden from the booking form. Unit ERASE-d/e fail on the previous code and pass; browser checks `ERASE-STARTUP-CLEANUP` and `ERASE-CANCEL-UI` pass; all gates and regression suites are green. **Deployment note:** the first start of this version on an existing database permanently erases those past guests. Matrix unchanged: 40/45 VERIFIED, 0 FAILED, 5 BLOCKED. **Not complete** while the blocked items stand.
+
+## 14. P3 pass (2026-12-12)
+
+| Item | Result |
+| :--- | :--- |
+| AUD-036 | Occasion windows already used the property timezone; the remaining UTC "today" defaults in the room editor and reservation form now use the property calendar (P3-TZ) |
+| AUD-038 | The TV no longer renders a fake "HDMI3 1920*1080P @ 60Hz · Key Card Wake" OSD; it shows "Welcome / Display ready" (`P3-TV-WAKE-NOTICE`) |
+| AUD-040 | Analytics already required a device token and the PMS secret compare was constant-time; the last fixture default (`mini-duplex-1` in the concierge route) is removed |
+| AUD-041 | Kiosk server fixed at build time, HTTPS required for release, cleartext only in debug to the emulator host, JS bridge and navigation limited to the server, package names validated; rules unit-tested on the JVM (6/6). debug APK built in CI; not run on a TV |
+| Known issue: JWT after deactivation | Fixed: tokens follow the live account (P3-JWT-a/b/c, fail on the previous code) |
+| Known issue: Google Fonts CDN | Fixed: fonts bundled; TV makes no third-party requests |
+| Plan item 20 | `.github/workflows/ci.yml`: gates, all browser suites, Android JUnit + debug APK — all three jobs green in GitHub Actions run 49033790873 (https://github.com/KusuConsult-NG/Hotel/actions/runs/49033790873) |
+| Plan items 21–22 | Still BLOCKED (reference video, hardware pilot, Docker/Render) |
+
+Matrix unchanged: **40/45 VERIFIED**, 0 FAILED, 5 BLOCKED. **The application is not complete** while the blocked items stand.
+
+
+## 15. Unblocking checks (2026-12-13)
+
+| Item | Result |
+| :--- | :--- |
+| REQ-009 live weather | **VERIFIED** — live MET Norway data in CI matches MET's raw response for two locations and timezones (`tests/live/live_network.test.ts`) |
+| REQ-045 Docker deployment | **VERIFIED** — production image smoke in CI and locally (`tests/deploy/docker-smoke.sh`); HEALTHCHECK defect on IPv6 hosts fixed. Render hosting not deployed (DEC-013, owner approval) |
+| REQ-038 iCal / PMS | Still **BLOCKED** for the property's own Airbnb/Booking.com/PMS feeds; a real public iCal feed is now verified end to end. **New S2 defect found and fixed:** SSRF through the room iCal URL (DEC-036) |
+| REQ-044 TV hardware | Still **BLOCKED** for the physical remote and HDMI-CEC; Android TV emulator E2E 11/11 with the real APK and Android key events. **New S2 defect found and fixed:** a TV reopened the pairing page after a restart (DEC-038). Deployment rule added: kiosk as home app (DEC-037) |
+| REQ-043 reference video | Still **BLOCKED** — the video is not in the repository or this environment |
+| CI | Three new jobs (live-network, docker, android-emulator); all six jobs green in run 49060141676 |
+
+Matrix: **42/45 VERIFIED (93.3 %)**, 0 FAILED, 3 BLOCKED. **The application is not complete** while REQ-038, REQ-043 and REQ-044 are blocked.

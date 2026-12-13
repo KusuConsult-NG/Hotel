@@ -13,9 +13,16 @@
     "test:audit": "tsx --test --test-reporter=spec tests/audit/*.test.ts",
     "build": "vite build",
     "start": "NODE_ENV=production tsx server/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:live": "tsx --test --test-reporter=spec tests/live/*.test.ts",
+    "test:docker": "bash tests/deploy/docker-smoke.sh",
+    "test:emulator": "node tests/android/emulator-e2e.mjs",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "lucide-react": "^0.469.0",

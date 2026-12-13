@@ -1,0 +1,728 @@
+﻿2026-12-12T22:22:02.0380693Z Current runner version: '2.338.2'
+2026-12-12T22:22:02.0398188Z ##[group]Runner Image Provisioner
+2026-12-12T22:22:02.0398918Z Hosted Compute Agent
+2026-12-12T22:22:02.0399320Z Version: 20261111.635
+2026-12-12T22:22:02.0399917Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-12T22:22:02.0400468Z Build Date: 2026-11-11T01:49:01Z
+2026-12-12T22:22:02.0400959Z Worker ID: {4838228b-1004-4d6a-bc64-0d0e07ff2e4d}
+2026-12-12T22:22:02.0401519Z Region: us-east-1
+2026-12-12T22:22:02.0401939Z Cloud: AWS
+2026-12-12T22:22:02.0402289Z ##[endgroup]
+2026-12-12T22:22:02.0403350Z ##[group]Operating System
+2026-12-12T22:22:02.0403782Z Ubuntu
+2026-12-12T22:22:02.0404374Z 24.04.5
+2026-12-12T22:22:02.0404736Z LTS
+2026-12-12T22:22:02.0405089Z ##[endgroup]
+2026-12-12T22:22:02.0405475Z ##[group]Runner Image
+2026-12-12T22:22:02.0405888Z Image: ubuntu-24.04
+2026-12-12T22:22:02.0406351Z Version: 20261129.29.1
+2026-12-12T22:22:02.0407275Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-12T22:22:02.0408545Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-12T22:22:02.0409234Z ##[endgroup]
+2026-12-12T22:22:02.0410026Z ##[group]GITHUB_TOKEN Permissions
+2026-12-12T22:22:02.0411893Z Contents: read
+2026-12-12T22:22:02.0412292Z Metadata: read
+2026-12-12T22:22:02.0412687Z ##[endgroup]
+2026-12-12T22:22:02.0414583Z Secret source: Actions
+2026-12-12T22:22:02.0415249Z Cache mode: write
+2026-12-12T22:22:02.0415922Z Prepare workflow directory
+2026-12-12T22:22:02.0681157Z Prepare all required actions
+2026-12-12T22:22:02.0733405Z Getting action download info
+2026-12-12T22:22:02.3680802Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-12T22:22:03.8041358Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-12-12T22:22:03.9403771Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-12T22:22:04.1958791Z Complete job name: Browser E2E suites
+2026-12-12T22:22:04.2611742Z ##[group]Run actions/checkout@v4
+2026-12-12T22:22:04.2612458Z with:
+2026-12-12T22:22:04.2612886Z   repository: KusuConsult-NG/Hotel
+2026-12-12T22:22:04.2616237Z   token: ***
+2026-12-12T22:22:04.2616702Z   ssh-strict: true
+2026-12-12T22:22:04.2617124Z   ssh-user: git
+2026-12-12T22:22:04.2617750Z   persist-credentials: true
+2026-12-12T22:22:04.2618241Z   clean: true
+2026-12-12T22:22:04.2618656Z   sparse-checkout-cone-mode: true
+2026-12-12T22:22:04.2619144Z   fetch-depth: 1
+2026-12-12T22:22:04.2619552Z   fetch-tags: false
+2026-12-12T22:22:04.2619966Z   show-progress: true
+2026-12-12T22:22:04.2620440Z   lfs: false
+2026-12-12T22:22:04.2620823Z   submodules: false
+2026-12-12T22:22:04.2621249Z   set-safe-directory: true
+2026-12-12T22:22:04.2621708Z   allow-unsafe-pr-checkout: false
+2026-12-12T22:22:04.2622346Z env:
+2026-12-12T22:22:04.2622744Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:22:04.2623152Z   OUT: /tmp/e2e/shots
+2026-12-12T22:22:04.2623587Z ##[endgroup]
+2026-12-12T22:22:07.8465122Z Syncing repository: KusuConsult-NG/Hotel
+2026-12-12T22:22:07.8466458Z ##[group]Getting Git version info
+2026-12-12T22:22:07.8466827Z Working directory is '/home/runner/work/Hotel/Hotel'
+2026-12-12T22:22:07.8467436Z [command]/usr/bin/git version
+2026-12-12T22:22:08.1812198Z git version 2.56.1
+2026-12-12T22:22:08.1825869Z ##[endgroup]
+2026-12-12T22:22:08.1837290Z Temporarily overriding HOME='/home/runner/work/_temp/5e63de71-1fb8-4869-ac1f-b5c8126d4e23' before making global git config changes
+2026-12-12T22:22:08.1838659Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-12T22:22:08.1841304Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Hotel/Hotel
+2026-12-12T22:22:08.2207988Z Deleting the contents of '/home/runner/work/Hotel/Hotel'
+2026-12-12T22:22:08.2211784Z ##[group]Initializing the repository
+2026-12-12T22:22:08.2215272Z [command]/usr/bin/git init /home/runner/work/Hotel/Hotel
+2026-12-12T22:22:08.2727347Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-12T22:22:08.2728158Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-12T22:22:08.2728704Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-12T22:22:08.2729123Z hint: call:
+2026-12-12T22:22:08.2729410Z hint:
+2026-12-12T22:22:08.2729726Z hint: 	git config --global init.defaultBranch <name>
+2026-12-12T22:22:08.2730032Z hint:
+2026-12-12T22:22:08.2730340Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-12T22:22:08.2730823Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-12T22:22:08.2731198Z hint:
+2026-12-12T22:22:08.2731461Z hint: 	git branch -m <name>
+2026-12-12T22:22:08.2731728Z hint:
+2026-12-12T22:22:08.2732038Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-12T22:22:08.2741777Z Initialized empty Git repository in /home/runner/work/Hotel/Hotel/.git/
+2026-12-12T22:22:08.2755030Z [command]/usr/bin/git remote add origin https://github.com/KusuConsult-NG/Hotel
+2026-12-12T22:22:08.2801230Z ##[endgroup]
+2026-12-12T22:22:08.2801899Z ##[group]Disabling automatic garbage collection
+2026-12-12T22:22:08.2804342Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-12T22:22:08.2827000Z ##[endgroup]
+2026-12-12T22:22:08.2827920Z ##[group]Setting up auth
+2026-12-12T22:22:08.2832231Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-12T22:22:08.2857882Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-12T22:22:08.6798299Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-12T22:22:08.6821243Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-12T22:22:08.6967278Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-12T22:22:08.6991546Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-12T22:22:08.7136874Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-12T22:22:08.7160824Z ##[endgroup]
+2026-12-12T22:22:08.7161477Z ##[group]Fetching the repository
+2026-12-12T22:22:08.7173002Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +a37d4e388e93ce166f73648501bd239151349c0f:refs/remotes/origin/kusu/focused-bell-p63sdr
+2026-12-12T22:22:10.1421976Z From https://github.com/KusuConsult-NG/Hotel
+2026-12-12T22:22:10.1422802Z  * [new ref]         a37d4e388e93ce166f73648501bd239151349c0f -> origin/kusu/focused-bell-p63sdr
+2026-12-12T22:22:10.1426249Z ##[endgroup]
+2026-12-12T22:22:10.1426835Z ##[group]Determining the checkout info
+2026-12-12T22:22:10.1428965Z ##[endgroup]
+2026-12-12T22:22:10.1433914Z [command]/usr/bin/git sparse-checkout disable
+2026-12-12T22:22:10.1516255Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-12T22:22:10.1537929Z ##[group]Checking out the ref
+2026-12-12T22:22:10.1541947Z [command]/usr/bin/git checkout --progress --force -B kusu/focused-bell-p63sdr refs/remotes/origin/kusu/focused-bell-p63sdr
+2026-12-12T22:22:10.2927073Z Switched to a new branch 'kusu/focused-bell-p63sdr'
+2026-12-12T22:22:10.2936823Z branch 'kusu/focused-bell-p63sdr' set up to track 'origin/kusu/focused-bell-p63sdr'.
+2026-12-12T22:22:10.2943200Z ##[endgroup]
+2026-12-12T22:22:10.2976038Z [command]/usr/bin/git log -1 --format=%H
+2026-12-12T22:22:10.2992998Z a37d4e388e93ce166f73648501bd239151349c0f
+2026-12-12T22:22:10.3190086Z ##[group]Run actions/setup-node@v4
+2026-12-12T22:22:10.3190516Z with:
+2026-12-12T22:22:10.3190725Z   node-version: 22
+2026-12-12T22:22:10.3190936Z   cache: npm
+2026-12-12T22:22:10.3191160Z   always-auth: false
+2026-12-12T22:22:10.3191401Z   check-latest: false
+2026-12-12T22:22:10.3193134Z   token: ***
+2026-12-12T22:22:10.3193347Z env:
+2026-12-12T22:22:10.3193601Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:22:10.3193827Z   OUT: /tmp/e2e/shots
+2026-12-12T22:22:10.3194055Z ##[endgroup]
+2026-12-12T22:22:10.6565090Z Found in cache @ /opt/hostedtoolcache/node/22.23.5/x64
+2026-12-12T22:22:10.6566542Z (node:2138) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-12T22:22:10.6567229Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-12T22:22:10.6568654Z ##[group]Environment details
+2026-12-12T22:22:14.8370266Z node: v22.23.5
+2026-12-12T22:22:14.8370553Z npm: 10.9.9
+2026-12-12T22:22:14.8371065Z yarn: 1.22.22
+2026-12-12T22:22:14.8371721Z ##[endgroup]
+2026-12-12T22:22:14.8385920Z [command]/opt/hostedtoolcache/node/22.23.5/x64/bin/npm config get cache
+2026-12-12T22:22:15.2233299Z /home/runner/.npm
+2026-12-12T22:22:15.3864018Z Cache hit for: node-cache-Linux-x64-npm-5deb3a1e9e1753474d377047b0f504842dc101f8599773be77c7c4a29aad180d
+2026-12-12T22:22:15.3941910Z (node:2138) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-12T22:22:15.8946736Z Received 65874292 of 65874292 (100.0%), 133.1 MBs/sec
+2026-12-12T22:22:15.8947160Z Cache Size: ~63 MB (65874292 B)
+2026-12-12T22:22:15.8976949Z [command]/usr/bin/tar -xf /home/runner/work/_temp/47ab7d18-4a61-4ac0-8a50-1e8b14357d66/cache.tzst -P -C /home/runner/work/Hotel/Hotel --use-compress-program unzstd
+2026-12-12T22:22:15.9693474Z Cache restored successfully
+2026-12-12T22:22:15.9716002Z Cache restored from key: node-cache-Linux-x64-npm-5deb3a1e9e1753474d377047b0f504842dc101f8599773be77c7c4a29aad180d
+2026-12-12T22:22:15.9858854Z ##[group]Run npm ci
+2026-12-12T22:22:15.9859188Z [36;1mnpm ci[0m
+2026-12-12T22:22:16.7854698Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:22:16.7855122Z env:
+2026-12-12T22:22:16.7855353Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:22:16.7855628Z   OUT: /tmp/e2e/shots
+2026-12-12T22:22:16.7855857Z ##[endgroup]
+2026-12-12T22:22:20.0150437Z 
+2026-12-12T22:22:20.0156945Z added 221 packages, and audited 228 packages in 3s
+2026-12-12T22:22:20.0157743Z 
+2026-12-12T22:22:20.0158387Z 48 packages are looking for funding
+2026-12-12T22:22:20.0159042Z   run `npm fund` for details
+2026-12-12T22:22:20.0159300Z 
+2026-12-12T22:22:20.0159515Z found 0 vulnerabilities
+2026-12-12T22:22:20.0426035Z ##[group]Run npm install --no-save playwright@1.63.0 jsqr pngjs
+2026-12-12T22:22:20.0426466Z [36;1mnpm install --no-save playwright@1.63.0 jsqr pngjs[0m
+2026-12-12T22:22:20.0455120Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:22:20.0455397Z env:
+2026-12-12T22:22:20.0455619Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:22:20.0455915Z   OUT: /tmp/e2e/shots
+2026-12-12T22:22:20.0456140Z ##[endgroup]
+2026-12-12T22:22:21.1275883Z 
+2026-12-12T22:22:21.1276787Z added 4 packages, and audited 232 packages in 1s
+2026-12-12T22:22:21.1277034Z 
+2026-12-12T22:22:21.1277344Z 48 packages are looking for funding
+2026-12-12T22:22:21.1277967Z   run `npm fund` for details
+2026-12-12T22:22:21.1284900Z 
+2026-12-12T22:22:21.1387438Z found 0 vulnerabilities
+2026-12-12T22:22:21.1413493Z ##[group]Run npx playwright install --with-deps chromium
+2026-12-12T22:22:21.1413897Z [36;1mnpx playwright install --with-deps chromium[0m
+2026-12-12T22:22:21.1441555Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:22:21.1441909Z env:
+2026-12-12T22:22:21.1442136Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:22:21.1442362Z   OUT: /tmp/e2e/shots
+2026-12-12T22:22:21.1442613Z ##[endgroup]
+2026-12-12T22:22:21.7195810Z Installing dependencies...
+2026-12-12T22:22:21.7253985Z Switching to root user to install dependencies...
+2026-12-12T22:22:21.8237463Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [152 B]
+2026-12-12T22:22:21.8480483Z Hit:2 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble InRelease
+2026-12-12T22:22:21.8516672Z Get:3 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates InRelease [126 kB]
+2026-12-12T22:22:21.8563882Z Get:4 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-backports InRelease [126 kB]
+2026-12-12T22:22:21.8598647Z Get:6 https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease [3600 B]
+2026-12-12T22:22:21.8998872Z Get:5 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security InRelease [126 kB]
+2026-12-12T22:22:22.0476617Z Get:7 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 Packages [1550 kB]
+2026-12-12T22:22:22.0764835Z Get:8 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main Translation-en [329 kB]
+2026-12-12T22:22:22.0816728Z Get:9 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/universe amd64 Packages [1757 kB]
+2026-12-12T22:22:22.0826950Z Get:15 https://packages.microsoft.com/ubuntu/24.04/prod noble/main arm64 Packages [865 kB]
+2026-12-12T22:22:22.0968455Z Get:10 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/universe Translation-en [363 kB]
+2026-12-12T22:22:22.1017890Z Get:11 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/restricted amd64 Packages [2082 kB]
+2026-12-12T22:22:22.1079153Z Get:16 https://packages.microsoft.com/ubuntu/24.04/prod noble/main amd64 Packages [942 kB]
+2026-12-12T22:22:22.1178200Z Get:18 https://packages.microsoft.com/ubuntu/24.04/prod noble/main armhf Packages [12.7 kB]
+2026-12-12T22:22:22.1184547Z Get:12 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/restricted Translation-en [471 kB]
+2026-12-12T22:22:22.1236480Z Get:13 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/multiverse amd64 Packages [50.7 kB]
+2026-12-12T22:22:22.1269276Z Get:14 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/multiverse Translation-en [14.9 kB]
+2026-12-12T22:22:22.1304328Z Get:17 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-backports/universe amd64 Packages [31.2 kB]
+2026-12-12T22:22:22.1496969Z Get:19 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security/main amd64 Packages [1312 kB]
+2026-12-12T22:22:22.1599131Z Get:20 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security/main Translation-en [259 kB]
+2026-12-12T22:22:22.1639178Z Get:21 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security/universe amd64 Packages [1297 kB]
+2026-12-12T22:22:22.1727197Z Get:22 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security/universe Translation-en [273 kB]
+2026-12-12T22:22:22.1759583Z Get:23 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security/restricted amd64 Packages [1979 kB]
+2026-12-12T22:22:22.1875494Z Get:24 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security/restricted Translation-en [451 kB]
+2026-12-12T22:22:22.1922646Z Get:25 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security/multiverse amd64 Packages [54.3 kB]
+2026-12-12T22:22:22.1953519Z Get:26 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security/multiverse Translation-en [13.5 kB]
+2026-12-12T22:22:35.6722892Z Fetched 14.5 MB in 1s (11.2 MB/s)
+2026-12-12T22:22:36.7636626Z Reading package lists...
+2026-12-12T22:22:36.7880742Z Reading package lists...
+2026-12-12T22:22:37.0011562Z Building dependency tree...
+2026-12-12T22:22:37.0016008Z Reading state information...
+2026-12-12T22:22:37.1348725Z libatk-bridge2.0-0t64 is already the newest version (2.52.0-1build1).
+2026-12-12T22:22:37.1350047Z libatk-bridge2.0-0t64 set to manually installed.
+2026-12-12T22:22:37.1350739Z libatk1.0-0t64 is already the newest version (2.52.0-1build1).
+2026-12-12T22:22:37.1351423Z libatk1.0-0t64 set to manually installed.
+2026-12-12T22:22:37.1351971Z libatspi2.0-0t64 is already the newest version (2.52.0-1build1).
+2026-12-12T22:22:37.1352586Z libatspi2.0-0t64 set to manually installed.
+2026-12-12T22:22:37.1353136Z libcairo2 is already the newest version (1.18.0-3build1).
+2026-12-12T22:22:37.1353938Z libcairo2 set to manually installed.
+2026-12-12T22:22:37.1354475Z libdrm2 is already the newest version (2.4.125-1ubuntu0.1~24.04.2).
+2026-12-12T22:22:37.1355109Z libdrm2 set to manually installed.
+2026-12-12T22:22:37.1355638Z libgbm1 is already the newest version (25.2.8-0ubuntu0.24.04.5).
+2026-12-12T22:22:37.1356144Z libgbm1 set to manually installed.
+2026-12-12T22:22:37.1356818Z libglib2.0-0t64 is already the newest version (2.80.0-6ubuntu3.10).
+2026-12-12T22:22:37.1357378Z libglib2.0-0t64 set to manually installed.
+2026-12-12T22:22:37.1358311Z libnspr4 is already the newest version (2:4.35-1.1build1).
+2026-12-12T22:22:37.1358983Z libnspr4 set to manually installed.
+2026-12-12T22:22:37.1359532Z libnss3 is already the newest version (2:3.98-1ubuntu0.3).
+2026-12-12T22:22:37.1360155Z libnss3 set to manually installed.
+2026-12-12T22:22:37.1360748Z libpango-1.0-0 is already the newest version (1.52.1+ds-1build1).
+2026-12-12T22:22:37.1361369Z libpango-1.0-0 set to manually installed.
+2026-12-12T22:22:37.1361944Z libx11-6 is already the newest version (2:1.8.7-1ubuntu0.1).
+2026-12-12T22:22:37.1362479Z libx11-6 set to manually installed.
+2026-12-12T22:22:37.1362974Z libxcb1 is already the newest version (1.15-1ubuntu2).
+2026-12-12T22:22:37.1363308Z libxcb1 set to manually installed.
+2026-12-12T22:22:37.1363706Z libxcomposite1 is already the newest version (1:0.4.5-1build3).
+2026-12-12T22:22:37.1364068Z libxcomposite1 set to manually installed.
+2026-12-12T22:22:37.1364446Z libxdamage1 is already the newest version (1:1.1.6-1build1).
+2026-12-12T22:22:37.1364822Z libxdamage1 set to manually installed.
+2026-12-12T22:22:37.1365157Z libxext6 is already the newest version (2:1.3.4-1build2).
+2026-12-12T22:22:37.1365508Z libxext6 set to manually installed.
+2026-12-12T22:22:37.1365887Z libxfixes3 is already the newest version (1:6.0.0-2build1).
+2026-12-12T22:22:37.1366230Z libxfixes3 set to manually installed.
+2026-12-12T22:22:37.1366574Z libxkbcommon0 is already the newest version (1.6.0-1build1).
+2026-12-12T22:22:37.1367084Z libxkbcommon0 set to manually installed.
+2026-12-12T22:22:37.1367479Z libxrandr2 is already the newest version (2:1.5.2-2build1).
+2026-12-12T22:22:37.1368060Z libxrandr2 set to manually installed.
+2026-12-12T22:22:37.1368674Z xvfb is already the newest version (2:21.1.12-1ubuntu1.9).
+2026-12-12T22:22:37.1369120Z fonts-noto-color-emoji is already the newest version (2.047-0ubuntu0.24.04.1).
+2026-12-12T22:22:37.1369576Z libfontconfig1 is already the newest version (2.15.0-1.1ubuntu2).
+2026-12-12T22:22:37.1369982Z libfontconfig1 set to manually installed.
+2026-12-12T22:22:37.1370348Z libfreetype6 is already the newest version (2.13.2+dfsg-1ubuntu0.2).
+2026-12-12T22:22:37.1370732Z libfreetype6 set to manually installed.
+2026-12-12T22:22:37.1371114Z fonts-liberation is already the newest version (1:2.1.5-3).
+2026-12-12T22:22:37.1371475Z fonts-liberation set to manually installed.
+2026-12-12T22:22:37.1371841Z The following additional packages will be installed:
+2026-12-12T22:22:37.1372275Z   dbus dbus-bin dbus-daemon dbus-session-bus-common dbus-system-bus-common
+2026-12-12T22:22:37.1372734Z   dbus-user-session libasound2-data xfonts-encodings xfonts-utils
+2026-12-12T22:22:37.1373147Z Suggested packages:
+2026-12-12T22:22:37.1373613Z   alsa-utils libasound2-plugins cups-common
+2026-12-12T22:22:37.1373939Z Recommended packages:
+2026-12-12T22:22:37.1374304Z   fonts-ipafont-mincho fonts-tlwg-loma alsa-ucm-conf alsa-topology-conf
+2026-12-12T22:22:37.1881023Z The following NEW packages will be installed:
+2026-12-12T22:22:37.1881691Z   fonts-freefont-ttf fonts-ipafont-gothic fonts-tlwg-loma-otf fonts-unifont
+2026-12-12T22:22:37.1887755Z   fonts-wqy-zenhei xfonts-cyrillic xfonts-encodings xfonts-scalable
+2026-12-12T22:22:37.1888370Z   xfonts-utils
+2026-12-12T22:22:37.1891443Z The following packages will be upgraded:
+2026-12-12T22:22:37.1892058Z   dbus dbus-bin dbus-daemon dbus-session-bus-common dbus-system-bus-common
+2026-12-12T22:22:37.1898745Z   dbus-user-session libasound2-data libasound2t64 libcups2t64 libdbus-1-3
+2026-12-12T22:22:37.2046061Z 10 upgraded, 9 newly installed, 0 to remove and 155 not upgraded.
+2026-12-12T22:22:37.2046584Z Need to get 22.3 MB of archives.
+2026-12-12T22:22:37.2047182Z After this operation, 79.6 MB of additional disk space will be used.
+2026-12-12T22:22:37.2047879Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [152 B]
+2026-12-12T22:22:37.2163292Z Get:2 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble/universe amd64 fonts-ipafont-gothic all 00303-21ubuntu1 [3513 kB]
+2026-12-12T22:22:37.2504417Z Get:3 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 dbus-system-bus-common all 1.14.10-4ubuntu4.2 [82.4 kB]
+2026-12-12T22:22:37.2527475Z Get:4 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 dbus-session-bus-common all 1.14.10-4ubuntu4.2 [81.2 kB]
+2026-12-12T22:22:37.2563248Z Get:5 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 dbus-user-session amd64 1.14.10-4ubuntu4.2 [9968 B]
+2026-12-12T22:22:37.2591219Z Get:6 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 dbus-daemon amd64 1.14.10-4ubuntu4.2 [118 kB]
+2026-12-12T22:22:37.2625057Z Get:7 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 dbus-bin amd64 1.14.10-4ubuntu4.2 [39.3 kB]
+2026-12-12T22:22:37.2648191Z Get:8 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 dbus amd64 1.14.10-4ubuntu4.2 [24.3 kB]
+2026-12-12T22:22:37.2678783Z Get:9 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 libdbus-1-3 amd64 1.14.10-4ubuntu4.2 [211 kB]
+2026-12-12T22:22:37.2721909Z Get:10 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble/main amd64 fonts-freefont-ttf all 20211204+svn4273-2 [5641 kB]
+2026-12-12T22:22:37.3049424Z Get:11 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble/universe amd64 fonts-tlwg-loma-otf all 1:0.7.3-1 [107 kB]
+2026-12-12T22:22:37.3075503Z Get:12 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble/universe amd64 fonts-unifont all 1:15.1.01-1build1 [2993 kB]
+2026-12-12T22:22:37.3237022Z Get:13 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble/universe amd64 fonts-wqy-zenhei all 0.9.45-8 [7472 kB]
+2026-12-12T22:22:37.3604462Z Get:14 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 libasound2t64 amd64 1.2.11-1ubuntu0.6 [397 kB]
+2026-12-12T22:22:37.3660775Z Get:15 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 libasound2-data all 1.2.11-1ubuntu0.6 [21.8 kB]
+2026-12-12T22:22:37.3679185Z Get:16 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security/main amd64 libcups2t64 amd64 2.4.7-1.2ubuntu7.17 [275 kB]
+2026-12-12T22:22:37.3715949Z Get:17 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble/main amd64 xfonts-encodings all 1:1.0.5-0ubuntu2 [578 kB]
+2026-12-12T22:22:37.3775293Z Get:18 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble/main amd64 xfonts-utils amd64 1:7.7+6build3 [94.4 kB]
+2026-12-12T22:22:37.3809146Z Get:19 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble/universe amd64 xfonts-cyrillic all 1:1.0.5+nmu1 [384 kB]
+2026-12-12T22:22:37.3864518Z Get:20 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble/main amd64 xfonts-scalable all 1:1.0.3-1.3 [304 kB]
+2026-12-12T22:22:38.4794693Z Fetched 22.3 MB in 0s (115 MB/s)
+2026-12-12T22:22:38.5013843Z Selecting previously unselected package fonts-ipafont-gothic.
+2026-12-12T22:22:38.8710439Z (Reading database ... 
+2026-12-12T22:22:38.8710935Z (Reading database ... 5%
+2026-12-12T22:22:38.8711429Z (Reading database ... 10%
+2026-12-12T22:22:38.8711730Z (Reading database ... 15%
+2026-12-12T22:22:38.8711966Z (Reading database ... 20%
+2026-12-12T22:22:38.8712234Z (Reading database ... 25%
+2026-12-12T22:22:38.8712484Z (Reading database ... 30%
+2026-12-12T22:22:38.8712727Z (Reading database ... 35%
+2026-12-12T22:22:38.8713019Z (Reading database ... 40%
+2026-12-12T22:22:38.8713256Z (Reading database ... 45%
+2026-12-12T22:22:38.8713493Z (Reading database ... 50%
+2026-12-12T22:22:38.9382957Z (Reading database ... 55%
+2026-12-12T22:22:39.3411517Z (Reading database ... 60%
+2026-12-12T22:22:39.4856217Z (Reading database ... 65%
+2026-12-12T22:22:39.6267865Z (Reading database ... 70%
+2026-12-12T22:22:39.6982032Z (Reading database ... 75%
+2026-12-12T22:22:40.5035965Z (Reading database ... 80%
+2026-12-12T22:22:41.3559713Z (Reading database ... 85%
+2026-12-12T22:22:42.6821748Z (Reading database ... 90%
+2026-12-12T22:22:43.9101705Z (Reading database ... 95%
+2026-12-12T22:22:43.9102397Z (Reading database ... 100%
+2026-12-12T22:22:43.9102893Z (Reading database ... 216822 files and directories currently installed.)
+2026-12-12T22:22:43.9145066Z Preparing to unpack .../00-fonts-ipafont-gothic_00303-21ubuntu1_all.deb ...
+2026-12-12T22:22:43.9227843Z Unpacking fonts-ipafont-gothic (00303-21ubuntu1) ...
+2026-12-12T22:22:44.1262742Z Preparing to unpack .../01-dbus-system-bus-common_1.14.10-4ubuntu4.2_all.deb ...
+2026-12-12T22:22:44.1273996Z Unpacking dbus-system-bus-common (1.14.10-4ubuntu4.2) over (1.14.10-4ubuntu4.1) ...
+2026-12-12T22:22:44.1840105Z Preparing to unpack .../02-dbus-session-bus-common_1.14.10-4ubuntu4.2_all.deb ...
+2026-12-12T22:22:44.1850886Z Unpacking dbus-session-bus-common (1.14.10-4ubuntu4.2) over (1.14.10-4ubuntu4.1) ...
+2026-12-12T22:22:44.2100218Z Preparing to unpack .../03-dbus-user-session_1.14.10-4ubuntu4.2_amd64.deb ...
+2026-12-12T22:22:44.2110256Z Unpacking dbus-user-session (1.14.10-4ubuntu4.2) over (1.14.10-4ubuntu4.1) ...
+2026-12-12T22:22:44.2373711Z Preparing to unpack .../04-dbus-daemon_1.14.10-4ubuntu4.2_amd64.deb ...
+2026-12-12T22:22:44.2383895Z Unpacking dbus-daemon (1.14.10-4ubuntu4.2) over (1.14.10-4ubuntu4.1) ...
+2026-12-12T22:22:44.2691885Z Preparing to unpack .../05-dbus-bin_1.14.10-4ubuntu4.2_amd64.deb ...
+2026-12-12T22:22:44.2702413Z Unpacking dbus-bin (1.14.10-4ubuntu4.2) over (1.14.10-4ubuntu4.1) ...
+2026-12-12T22:22:44.3389992Z Preparing to unpack .../06-dbus_1.14.10-4ubuntu4.2_amd64.deb ...
+2026-12-12T22:22:44.3448799Z Unpacking dbus (1.14.10-4ubuntu4.2) over (1.14.10-4ubuntu4.1) ...
+2026-12-12T22:22:44.3731838Z Preparing to unpack .../07-libdbus-1-3_1.14.10-4ubuntu4.2_amd64.deb ...
+2026-12-12T22:22:44.4113306Z Unpacking libdbus-1-3:amd64 (1.14.10-4ubuntu4.2) over (1.14.10-4ubuntu4.1) ...
+2026-12-12T22:22:44.4257200Z Selecting previously unselected package fonts-freefont-ttf.
+2026-12-12T22:22:44.4344154Z Preparing to unpack .../08-fonts-freefont-ttf_20211204+svn4273-2_all.deb ...
+2026-12-12T22:22:44.4349482Z Unpacking fonts-freefont-ttf (20211204+svn4273-2) ...
+2026-12-12T22:22:44.5013846Z Selecting previously unselected package fonts-tlwg-loma-otf.
+2026-12-12T22:22:44.5100504Z Preparing to unpack .../09-fonts-tlwg-loma-otf_1%3a0.7.3-1_all.deb ...
+2026-12-12T22:22:44.5103946Z Unpacking fonts-tlwg-loma-otf (1:0.7.3-1) ...
+2026-12-12T22:22:44.5243248Z Selecting previously unselected package fonts-unifont.
+2026-12-12T22:22:44.5329208Z Preparing to unpack .../10-fonts-unifont_1%3a15.1.01-1build1_all.deb ...
+2026-12-12T22:22:44.5332632Z Unpacking fonts-unifont (1:15.1.01-1build1) ...
+2026-12-12T22:22:44.6262542Z Selecting previously unselected package fonts-wqy-zenhei.
+2026-12-12T22:22:44.6351968Z Preparing to unpack .../11-fonts-wqy-zenhei_0.9.45-8_all.deb ...
+2026-12-12T22:22:44.6427694Z Unpacking fonts-wqy-zenhei (0.9.45-8) ...
+2026-12-12T22:22:45.0541755Z Preparing to unpack .../12-libasound2t64_1.2.11-1ubuntu0.6_amd64.deb ...
+2026-12-12T22:22:45.0563434Z Unpacking libasound2t64:amd64 (1.2.11-1ubuntu0.6) over (1.2.11-1ubuntu0.5) ...
+2026-12-12T22:22:45.1218085Z Preparing to unpack .../13-libasound2-data_1.2.11-1ubuntu0.6_all.deb ...
+2026-12-12T22:22:45.1228568Z Unpacking libasound2-data (1.2.11-1ubuntu0.6) over (1.2.11-1ubuntu0.5) ...
+2026-12-12T22:22:45.2515688Z Preparing to unpack .../14-libcups2t64_2.4.7-1.2ubuntu7.17_amd64.deb ...
+2026-12-12T22:22:45.2532463Z Unpacking libcups2t64:amd64 (2.4.7-1.2ubuntu7.17) over (2.4.7-1.2ubuntu7.14) ...
+2026-12-12T22:22:45.3045491Z Selecting previously unselected package xfonts-encodings.
+2026-12-12T22:22:45.3146673Z Preparing to unpack .../15-xfonts-encodings_1%3a1.0.5-0ubuntu2_all.deb ...
+2026-12-12T22:22:45.3149787Z Unpacking xfonts-encodings (1:1.0.5-0ubuntu2) ...
+2026-12-12T22:22:45.3332296Z Selecting previously unselected package xfonts-utils.
+2026-12-12T22:22:45.3430830Z Preparing to unpack .../16-xfonts-utils_1%3a7.7+6build3_amd64.deb ...
+2026-12-12T22:22:45.3435313Z Unpacking xfonts-utils (1:7.7+6build3) ...
+2026-12-12T22:22:45.3691535Z Selecting previously unselected package xfonts-cyrillic.
+2026-12-12T22:22:45.3789050Z Preparing to unpack .../17-xfonts-cyrillic_1%3a1.0.5+nmu1_all.deb ...
+2026-12-12T22:22:45.3792509Z Unpacking xfonts-cyrillic (1:1.0.5+nmu1) ...
+2026-12-12T22:22:45.3982823Z Selecting previously unselected package xfonts-scalable.
+2026-12-12T22:22:45.4080611Z Preparing to unpack .../18-xfonts-scalable_1%3a1.0.3-1.3_all.deb ...
+2026-12-12T22:22:45.4084744Z Unpacking xfonts-scalable (1:1.0.3-1.3) ...
+2026-12-12T22:22:45.4369930Z Setting up fonts-wqy-zenhei (0.9.45-8) ...
+2026-12-12T22:22:45.4446365Z Setting up fonts-freefont-ttf (20211204+svn4273-2) ...
+2026-12-12T22:22:45.4455977Z Setting up libasound2-data (1.2.11-1ubuntu0.6) ...
+2026-12-12T22:22:45.4465703Z Setting up libasound2t64:amd64 (1.2.11-1ubuntu0.6) ...
+2026-12-12T22:22:45.4475450Z Setting up fonts-tlwg-loma-otf (1:0.7.3-1) ...
+2026-12-12T22:22:45.4484876Z Setting up libdbus-1-3:amd64 (1.14.10-4ubuntu4.2) ...
+2026-12-12T22:22:45.4494673Z Setting up xfonts-encodings (1:1.0.5-0ubuntu2) ...
+2026-12-12T22:22:45.4506503Z Setting up fonts-ipafont-gothic (00303-21ubuntu1) ...
+2026-12-12T22:22:45.4548239Z update-alternatives: using /usr/share/fonts/opentype/ipafont-gothic/ipag.ttf to provide /usr/share/fonts/truetype/fonts-japanese-gothic.ttf (fonts-japanese-gothic.ttf) in auto mode
+2026-12-12T22:22:45.4557687Z Setting up dbus-session-bus-common (1.14.10-4ubuntu4.2) ...
+2026-12-12T22:22:45.4567795Z Setting up dbus-system-bus-common (1.14.10-4ubuntu4.2) ...
+2026-12-12T22:22:45.4912242Z Setting up libcups2t64:amd64 (2.4.7-1.2ubuntu7.17) ...
+2026-12-12T22:22:45.4922390Z Setting up dbus-bin (1.14.10-4ubuntu4.2) ...
+2026-12-12T22:22:45.4930843Z Setting up fonts-unifont (1:15.1.01-1build1) ...
+2026-12-12T22:22:45.4941164Z Setting up dbus-daemon (1.14.10-4ubuntu4.2) ...
+2026-12-12T22:22:45.4998746Z Setting up xfonts-utils (1:7.7+6build3) ...
+2026-12-12T22:22:45.5026522Z Setting up dbus-user-session (1.14.10-4ubuntu4.2) ...
+2026-12-12T22:22:45.5047193Z Setting up dbus (1.14.10-4ubuntu4.2) ...
+2026-12-12T22:22:45.5133451Z A reboot is required to replace the running dbus-daemon.
+2026-12-12T22:22:45.5133944Z Please reboot the system when convenient.
+2026-12-12T22:22:45.7011030Z Setting up xfonts-cyrillic (1:1.0.5+nmu1) ...
+2026-12-12T22:22:45.7265311Z Setting up xfonts-scalable (1:1.0.3-1.3) ...
+2026-12-12T22:22:45.7461710Z Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+2026-12-12T22:22:51.1246053Z Processing triggers for man-db (2.12.0-4build2) ...
+2026-12-12T22:22:51.1271722Z Not building database; man-db/auto-update is not 'true'.
+2026-12-12T22:22:51.1280778Z Processing triggers for fontconfig (2.15.0-1.1ubuntu2) ...
+2026-12-12T22:22:51.6743314Z 
+2026-12-12T22:22:51.6744542Z Running kernel seems to be up-to-date.
+2026-12-12T22:22:51.6744921Z 
+2026-12-12T22:22:51.6745201Z Restarting services...
+2026-12-12T22:22:51.6855358Z 
+2026-12-12T22:22:51.6856048Z Service restarts being deferred:
+2026-12-12T22:22:51.6861431Z  /etc/needrestart/restart.d/dbus.service
+2026-12-12T22:22:51.6861951Z  systemctl restart networkd-dispatcher.service
+2026-12-12T22:22:51.6862247Z 
+2026-12-12T22:22:51.6862672Z No containers need to be restarted.
+2026-12-12T22:22:51.6862857Z 
+2026-12-12T22:22:51.6863013Z No user sessions are running outdated binaries.
+2026-12-12T22:22:51.6863201Z 
+2026-12-12T22:22:51.6863440Z No VM guests are running outdated hypervisor (qemu) binaries on this host.
+2026-12-12T22:22:52.5495002Z Downloading Chrome for Testing 153.0.8010.12 (playwright chromium v1243) from https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-linux64.zip
+2026-12-12T22:22:52.8698492Z |                                                                                |   0% of 186.8 MiB
+2026-12-12T22:22:52.9781556Z |■■■■■■■■                                                                        |  10% of 186.8 MiB
+2026-12-12T22:22:53.0476615Z |■■■■■■■■■■■■■■■■                                                                |  20% of 186.8 MiB
+2026-12-12T22:22:53.1041608Z |■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 186.8 MiB
+2026-12-12T22:22:53.1648526Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 186.8 MiB
+2026-12-12T22:22:53.2281724Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 186.8 MiB
+2026-12-12T22:22:53.2859353Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 186.8 MiB
+2026-12-12T22:22:53.3488604Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 186.8 MiB
+2026-12-12T22:22:53.4086908Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 186.8 MiB
+2026-12-12T22:22:53.4726148Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 186.8 MiB
+2026-12-12T22:22:53.5381380Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 186.8 MiB
+2026-12-12T22:22:55.7473788Z Chrome for Testing 153.0.8010.12 (playwright chromium v1243) downloaded to /home/runner/.cache/ms-playwright/chromium-1243
+2026-12-12T22:22:55.7475325Z Downloading FFmpeg (playwright ffmpeg v1011) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1011/ffmpeg-linux.zip
+2026-12-12T22:22:56.0211945Z |                                                                                |   0% of 2.3 MiB
+2026-12-12T22:22:56.0244892Z |■■■■■■■■                                                                        |  10% of 2.3 MiB
+2026-12-12T22:22:56.0261459Z |■■■■■■■■■■■■■■■■                                                                |  20% of 2.3 MiB
+2026-12-12T22:22:56.0287446Z |■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 2.3 MiB
+2026-12-12T22:22:56.0293864Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 2.3 MiB
+2026-12-12T22:22:56.0303141Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 2.3 MiB
+2026-12-12T22:22:56.0309288Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 2.3 MiB
+2026-12-12T22:22:56.0323661Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 2.3 MiB
+2026-12-12T22:22:56.0334929Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 2.3 MiB
+2026-12-12T22:22:56.0338430Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 2.3 MiB
+2026-12-12T22:22:56.0353355Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 2.3 MiB
+2026-12-12T22:22:56.0773245Z FFmpeg (playwright ffmpeg v1011) downloaded to /home/runner/.cache/ms-playwright/ffmpeg-1011
+2026-12-12T22:22:56.0775416Z Downloading Chrome Headless Shell 153.0.8010.12 (playwright chromium-headless-shell v1243) from https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-headless-shell-linux64.zip
+2026-12-12T22:22:56.3558814Z |                                                                                |   0% of 114.3 MiB
+2026-12-12T22:22:56.4388174Z |■■■■■■■■                                                                        |  10% of 114.3 MiB
+2026-12-12T22:22:56.4899669Z |■■■■■■■■■■■■■■■■                                                                |  20% of 114.3 MiB
+2026-12-12T22:22:56.5331442Z |■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 114.3 MiB
+2026-12-12T22:22:56.5669224Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 114.3 MiB
+2026-12-12T22:22:56.5970938Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 114.3 MiB
+2026-12-12T22:22:56.6223707Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 114.3 MiB
+2026-12-12T22:22:56.6459493Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 114.3 MiB
+2026-12-12T22:22:56.6680290Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 114.3 MiB
+2026-12-12T22:22:56.6932474Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 114.3 MiB
+2026-12-12T22:22:56.7160697Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 114.3 MiB
+2026-12-12T22:22:58.2493326Z Chrome Headless Shell 153.0.8010.12 (playwright chromium-headless-shell v1243) downloaded to /home/runner/.cache/ms-playwright/chromium_headless_shell-1243
+2026-12-12T22:22:58.2665655Z ##[group]Run npm run build
+2026-12-12T22:22:58.2665946Z [36;1mnpm run build[0m
+2026-12-12T22:22:58.2695346Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:22:58.2695656Z env:
+2026-12-12T22:22:58.2695916Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:22:58.2696248Z   OUT: /tmp/e2e/shots
+2026-12-12T22:22:58.2696472Z ##[endgroup]
+2026-12-12T22:22:58.3384923Z 
+2026-12-12T22:22:58.3385269Z > smart-hotel-tv@1.0.0 build
+2026-12-12T22:22:58.3385820Z > vite build
+2026-12-12T22:22:58.3386014Z 
+2026-12-12T22:22:58.9233952Z [36mvite v6.4.6 [32mbuilding for production...[36m[39m
+2026-12-12T22:22:58.9705278Z transforming...
+2026-12-12T22:23:00.3998454Z [32m✓[39m 1623 modules transformed.
+2026-12-12T22:23:00.5737085Z rendering chunks...
+2026-12-12T22:23:00.5848401Z computing gzip size...
+2026-12-12T22:23:00.7075635Z [2mdist/[22m[32mindex.html                                                     [39m[1m[2m  0.54 kB[22m[1m[22m[2m │ gzip:   0.36 kB[22m
+2026-12-12T22:23:00.7077674Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-400-normal-Cg2kxhWu.woff2  [39m[1m[2m  4.10 kB[22m[1m[22m
+2026-12-12T22:23:00.7079286Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-800-normal-CxbopLd3.woff2  [39m[1m[2m  4.14 kB[22m[1m[22m
+2026-12-12T22:23:00.7080558Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-600-normal-Y4VTTRme.woff2  [39m[1m[2m  4.20 kB[22m[1m[22m
+2026-12-12T22:23:00.7081862Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-700-normal-CV6qDkkj.woff2  [39m[1m[2m  4.27 kB[22m[1m[22m
+2026-12-12T22:23:00.7083211Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-500-normal-DiU8zqi-.woff2  [39m[1m[2m  4.28 kB[22m[1m[22m
+2026-12-12T22:23:00.7084383Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-400-normal-DMkecbls.woff2              [39m[1m[2m  4.97 kB[22m[1m[22m
+2026-12-12T22:23:00.7085544Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-300-normal-Bdr24Bqb.woff2              [39m[1m[2m  5.06 kB[22m[1m[22m
+2026-12-12T22:23:00.7086540Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-600-normal-Cc8MFFhd.woff2              [39m[1m[2m  5.10 kB[22m[1m[22m
+2026-12-12T22:23:00.7087888Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-700-normal-DlLaEgI2.woff2              [39m[1m[2m  5.10 kB[22m[1m[22m
+2026-12-12T22:23:00.7088902Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-500-normal-DOriooB6.woff2              [39m[1m[2m  5.11 kB[22m[1m[22m
+2026-12-12T22:23:00.7089943Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-400-normal-DGGRlc-M.woff2               [39m[1m[2m  5.26 kB[22m[1m[22m
+2026-12-12T22:23:00.7090966Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-300-normal-l2DDyC6M.woff2               [39m[1m[2m  5.35 kB[22m[1m[22m
+2026-12-12T22:23:00.7092012Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-500-normal-C4iEst2y.woff2               [39m[1m[2m  5.43 kB[22m[1m[22m
+2026-12-12T22:23:00.7093117Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-600-normal-DRtmH8MT.woff2               [39m[1m[2m  5.43 kB[22m[1m[22m
+2026-12-12T22:23:00.7094138Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-700-normal-qfdV9bQt.woff2               [39m[1m[2m  5.44 kB[22m[1m[22m
+2026-12-12T22:23:00.7095222Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-400-normal-B8TCSmUq.woff   [39m[1m[2m  5.60 kB[22m[1m[22m
+2026-12-12T22:23:00.7096394Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-800-normal-BkoGl_sr.woff   [39m[1m[2m  5.69 kB[22m[1m[22m
+2026-12-12T22:23:00.7097694Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-600-normal-5YsyKbU1.woff   [39m[1m[2m  5.74 kB[22m[1m[22m
+2026-12-12T22:23:00.7098838Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-700-normal-BCh_uG_5.woff   [39m[1m[2m  5.78 kB[22m[1m[22m
+2026-12-12T22:23:00.7100188Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-vietnamese-500-normal-CvE5C8T-.woff   [39m[1m[2m  5.79 kB[22m[1m[22m
+2026-12-12T22:23:00.7101346Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-400-normal-Bbgyi5SW.woff               [39m[1m[2m  6.50 kB[22m[1m[22m
+2026-12-12T22:23:00.7102703Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-300-normal-DDGmYYdT.woff               [39m[1m[2m  6.59 kB[22m[1m[22m
+2026-12-12T22:23:00.7103704Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-500-normal-mJboJaSs.woff               [39m[1m[2m  6.60 kB[22m[1m[22m
+2026-12-12T22:23:00.7104683Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-700-normal-BZaoP0fm.woff               [39m[1m[2m  6.63 kB[22m[1m[22m
+2026-12-12T22:23:00.7105659Z [2mdist/[22m[2massets/[22m[32minter-vietnamese-600-normal-BuLX-rYi.woff               [39m[1m[2m  6.64 kB[22m[1m[22m
+2026-12-12T22:23:00.7106601Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-400-normal-KugGGMne.woff                [39m[1m[2m  7.06 kB[22m[1m[22m
+2026-12-12T22:23:00.7107952Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-300-normal-DLbbeei1.woff                [39m[1m[2m  7.13 kB[22m[1m[22m
+2026-12-12T22:23:00.7108920Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-500-normal-2j5mBUwD.woff                [39m[1m[2m  7.19 kB[22m[1m[22m
+2026-12-12T22:23:00.7110135Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-600-normal-B8X0CLgF.woff                [39m[1m[2m  7.21 kB[22m[1m[22m
+2026-12-12T22:23:00.7111297Z [2mdist/[22m[2massets/[22m[32minter-greek-ext-700-normal-BoQ6DsYi.woff                [39m[1m[2m  7.22 kB[22m[1m[22m
+2026-12-12T22:23:00.7112418Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-400-normal-obahsSVq.woff2                [39m[1m[2m  7.71 kB[22m[1m[22m
+2026-12-12T22:23:00.7113511Z [2mdist/[22m[2massets/[22m[32minter-greek-400-normal-B4URO6DV.woff2                   [39m[1m[2m  7.78 kB[22m[1m[22m
+2026-12-12T22:23:00.7114601Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-300-normal-BnqRxXuy.woff2                [39m[1m[2m  7.81 kB[22m[1m[22m
+2026-12-12T22:23:00.7115722Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-500-normal-BasfLYem.woff2                [39m[1m[2m  7.90 kB[22m[1m[22m
+2026-12-12T22:23:00.7116883Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-700-normal-CjBOestx.woff2                [39m[1m[2m  7.90 kB[22m[1m[22m
+2026-12-12T22:23:00.7118217Z [2mdist/[22m[2massets/[22m[32minter-greek-500-normal-BIZE56-Y.woff2                   [39m[1m[2m  7.92 kB[22m[1m[22m
+2026-12-12T22:23:00.7119382Z [2mdist/[22m[2massets/[22m[32minter-greek-700-normal-C3JjAnD8.woff2                   [39m[1m[2m  7.92 kB[22m[1m[22m
+2026-12-12T22:23:00.7120494Z [2mdist/[22m[2massets/[22m[32minter-greek-600-normal-plRanbMR.woff2                   [39m[1m[2m  7.94 kB[22m[1m[22m
+2026-12-12T22:23:00.7121643Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-600-normal-CWCymEST.woff2                [39m[1m[2m  7.97 kB[22m[1m[22m
+2026-12-12T22:23:00.7122775Z [2mdist/[22m[2massets/[22m[32minter-greek-300-normal-DmGD3g_f.woff2                   [39m[1m[2m  8.00 kB[22m[1m[22m
+2026-12-12T22:23:00.7123847Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-400-normal-HOLc17fK.woff                 [39m[1m[2m  9.78 kB[22m[1m[22m
+2026-12-12T22:23:00.7124975Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-300-normal-LR1W_oT8.woff                 [39m[1m[2m  9.82 kB[22m[1m[22m
+2026-12-12T22:23:00.7126037Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-700-normal-DrXBdSj3.woff                 [39m[1m[2m  9.91 kB[22m[1m[22m
+2026-12-12T22:23:00.7127164Z [2mdist/[22m[2massets/[22m[32minter-greek-400-normal-q2sYcFCs.woff                    [39m[1m[2m  9.92 kB[22m[1m[22m
+2026-12-12T22:23:00.7128545Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-600-normal-4D_pXhcN.woff                 [39m[1m[2m  9.94 kB[22m[1m[22m
+2026-12-12T22:23:00.7129764Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-500-normal-CxZf_p3X.woff                 [39m[1m[2m  9.94 kB[22m[1m[22m
+2026-12-12T22:23:00.7130846Z [2mdist/[22m[2massets/[22m[32minter-greek-500-normal-Xzm54t5V.woff                    [39m[1m[2m  9.98 kB[22m[1m[22m
+2026-12-12T22:23:00.7131953Z [2mdist/[22m[2massets/[22m[32minter-greek-700-normal-BUv2fZ6O.woff                    [39m[1m[2m  9.98 kB[22m[1m[22m
+2026-12-12T22:23:00.7133074Z [2mdist/[22m[2massets/[22m[32minter-greek-300-normal-BrhSP0vQ.woff                    [39m[1m[2m 10.00 kB[22m[1m[22m
+2026-12-12T22:23:00.7134271Z [2mdist/[22m[2massets/[22m[32minter-greek-600-normal-BZpKdvQh.woff                    [39m[1m[2m 10.03 kB[22m[1m[22m
+2026-12-12T22:23:00.7135428Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-400-normal-BQZuk6qB.woff2            [39m[1m[2m 10.23 kB[22m[1m[22m
+2026-12-12T22:23:00.7136658Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-300-normal-CgCALhwJ.woff2            [39m[1m[2m 10.36 kB[22m[1m[22m
+2026-12-12T22:23:00.7138101Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-500-normal-B0yAr1jD.woff2            [39m[1m[2m 10.43 kB[22m[1m[22m
+2026-12-12T22:23:00.7139282Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-600-normal-Dfes3d0z.woff2            [39m[1m[2m 10.48 kB[22m[1m[22m
+2026-12-12T22:23:00.7140573Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-700-normal-BjwYoWNd.woff2            [39m[1m[2m 10.50 kB[22m[1m[22m
+2026-12-12T22:23:00.7141725Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-400-normal-D127hM_v.woff2   [39m[1m[2m 10.59 kB[22m[1m[22m
+2026-12-12T22:23:00.7142881Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-800-normal-B6BjB2Ju.woff2   [39m[1m[2m 10.80 kB[22m[1m[22m
+2026-12-12T22:23:00.7144128Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-500-normal-9VZagAe1.woff2   [39m[1m[2m 10.86 kB[22m[1m[22m
+2026-12-12T22:23:00.7145327Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-600-normal-DQgPU_Cg.woff2   [39m[1m[2m 10.90 kB[22m[1m[22m
+2026-12-12T22:23:00.7146659Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-700-normal-BajbvANd.woff2   [39m[1m[2m 11.01 kB[22m[1m[22m
+2026-12-12T22:23:00.7148042Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-400-normal-Dhut76fR.woff2       [39m[1m[2m 11.82 kB[22m[1m[22m
+2026-12-12T22:23:00.7149219Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-800-normal-CusIZhrK.woff2       [39m[1m[2m 11.90 kB[22m[1m[22m
+2026-12-12T22:23:00.7150469Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-600-normal-DLTa1BUW.woff2       [39m[1m[2m 12.19 kB[22m[1m[22m
+2026-12-12T22:23:00.7151690Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-700-normal-CfpNZvy6.woff2       [39m[1m[2m 12.24 kB[22m[1m[22m
+2026-12-12T22:23:00.7152936Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-500-normal-Bf-nb4oT.woff2       [39m[1m[2m 12.31 kB[22m[1m[22m
+2026-12-12T22:23:00.7154116Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-400-normal-DQukG94-.woff             [39m[1m[2m 13.34 kB[22m[1m[22m
+2026-12-12T22:23:00.7155238Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-300-normal-RId2JxDB.woff             [39m[1m[2m 13.40 kB[22m[1m[22m
+2026-12-12T22:23:00.7156410Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-700-normal-LO58E6JB.woff             [39m[1m[2m 13.41 kB[22m[1m[22m
+2026-12-12T22:23:00.7157671Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-500-normal-BmqWE9Dz.woff             [39m[1m[2m 13.45 kB[22m[1m[22m
+2026-12-12T22:23:00.7158901Z [2mdist/[22m[2massets/[22m[32minter-cyrillic-ext-600-normal-Bcila6Z-.woff             [39m[1m[2m 13.46 kB[22m[1m[22m
+2026-12-12T22:23:00.7160059Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-400-normal-2ppkqaOR.woff    [39m[1m[2m 15.31 kB[22m[1m[22m
+2026-12-12T22:23:00.7161246Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-800-normal-BPkb-LBK.woff    [39m[1m[2m 15.41 kB[22m[1m[22m
+2026-12-12T22:23:00.7162553Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-600-normal-B0WRRYJ1.woff    [39m[1m[2m 15.61 kB[22m[1m[22m
+2026-12-12T22:23:00.7163728Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-700-normal-8-d-IyIQ.woff    [39m[1m[2m 15.62 kB[22m[1m[22m
+2026-12-12T22:23:00.7164912Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-ext-500-normal-CqEEAICU.woff    [39m[1m[2m 15.62 kB[22m[1m[22m
+2026-12-12T22:23:00.7166098Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-400-normal-BDKaGhyp.woff        [39m[1m[2m 15.73 kB[22m[1m[22m
+2026-12-12T22:23:00.7167285Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-800-normal-BRNHt2w0.woff        [39m[1m[2m 15.78 kB[22m[1m[22m
+2026-12-12T22:23:00.7168635Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-600-normal-BR_Ojra4.woff        [39m[1m[2m 16.08 kB[22m[1m[22m
+2026-12-12T22:23:00.7169798Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-500-normal-DYtqi0QS.woff        [39m[1m[2m 16.12 kB[22m[1m[22m
+2026-12-12T22:23:00.7170956Z [2mdist/[22m[2massets/[22m[32mplus-jakarta-sans-latin-700-normal-DqEcQeE5.woff        [39m[1m[2m 16.14 kB[22m[1m[22m
+2026-12-12T22:23:00.7172178Z [2mdist/[22m[2massets/[22m[32minter-latin-400-normal-C38fXH4l.woff2                   [39m[1m[2m 23.66 kB[22m[1m[22m
+2026-12-12T22:23:00.7173267Z [2mdist/[22m[2massets/[22m[32minter-latin-300-normal-BVlfKGgI.woff2                   [39m[1m[2m 23.92 kB[22m[1m[22m
+2026-12-12T22:23:00.7174366Z [2mdist/[22m[2massets/[22m[32minter-latin-500-normal-Cerq10X2.woff2                   [39m[1m[2m 24.27 kB[22m[1m[22m
+2026-12-12T22:23:00.7175467Z [2mdist/[22m[2massets/[22m[32minter-latin-700-normal-Yt3aPRUw.woff2                   [39m[1m[2m 24.36 kB[22m[1m[22m
+2026-12-12T22:23:00.7176666Z [2mdist/[22m[2massets/[22m[32minter-latin-600-normal-LgqL8muc.woff2                   [39m[1m[2m 24.45 kB[22m[1m[22m
+2026-12-12T22:23:00.7178193Z [2mdist/[22m[2massets/[22m[32minter-latin-400-normal-CyCys3Eg.woff                    [39m[1m[2m 30.70 kB[22m[1m[22m
+2026-12-12T22:23:00.7179413Z [2mdist/[22m[2massets/[22m[32minter-latin-300-normal-i8F0SvXL.woff                    [39m[1m[2m 31.01 kB[22m[1m[22m
+2026-12-12T22:23:00.7180375Z [2mdist/[22m[2massets/[22m[32minter-latin-600-normal-CiBQ2DWP.woff                    [39m[1m[2m 31.26 kB[22m[1m[22m
+2026-12-12T22:23:00.7181412Z [2mdist/[22m[2massets/[22m[32minter-latin-500-normal-BL9OpVg8.woff                    [39m[1m[2m 31.28 kB[22m[1m[22m
+2026-12-12T22:23:00.7182321Z [2mdist/[22m[2massets/[22m[32minter-latin-700-normal-BLAVimhd.woff                    [39m[1m[2m 31.32 kB[22m[1m[22m
+2026-12-12T22:23:00.7183458Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-400-normal-C1nco2VV.woff2               [39m[1m[2m 35.00 kB[22m[1m[22m
+2026-12-12T22:23:00.7184425Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-300-normal-CPgO9Ksf.woff2               [39m[1m[2m 35.88 kB[22m[1m[22m
+2026-12-12T22:23:00.7185383Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-500-normal-CV4jyFjo.woff2               [39m[1m[2m 36.02 kB[22m[1m[22m
+2026-12-12T22:23:00.7186496Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-700-normal-Ca8adRJv.woff2               [39m[1m[2m 36.24 kB[22m[1m[22m
+2026-12-12T22:23:00.7187465Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-600-normal-D2bJ5OIk.woff2               [39m[1m[2m 36.26 kB[22m[1m[22m
+2026-12-12T22:23:00.7188712Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-400-normal-77YHD8bZ.woff                [39m[1m[2m 47.56 kB[22m[1m[22m
+2026-12-12T22:23:00.7189752Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-500-normal-BxGbmqWO.woff                [39m[1m[2m 48.49 kB[22m[1m[22m
+2026-12-12T22:23:00.7190760Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-300-normal-Dp1L8vcn.woff                [39m[1m[2m 48.61 kB[22m[1m[22m
+2026-12-12T22:23:00.7191928Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-700-normal-TidjK2hL.woff                [39m[1m[2m 48.63 kB[22m[1m[22m
+2026-12-12T22:23:00.7192939Z [2mdist/[22m[2massets/[22m[32minter-latin-ext-600-normal-CIVaiw4L.woff                [39m[1m[2m 48.67 kB[22m[1m[22m
+2026-12-12T22:23:00.7194058Z [2mdist/[22m[2massets/[22m[35mindex-Ddnus1bf.css                                      [39m[1m[2m100.23 kB[22m[1m[22m[2m │ gzip:  22.73 kB[22m
+2026-12-12T22:23:00.7195276Z [2mdist/[22m[2massets/[22m[36mindex-DLut2TMi.js                                       [39m[1m[2m481.86 kB[22m[1m[22m[2m │ gzip: 133.72 kB[22m
+2026-12-12T22:23:00.7196027Z [32m✓ built in 1.76s[39m
+2026-12-12T22:23:00.7458648Z ##[group]Run mkdir -p "$E2E_DIR" "$OUT"
+2026-12-12T22:23:00.7459033Z [36;1mmkdir -p "$E2E_DIR" "$OUT"[0m
+2026-12-12T22:23:00.7459476Z [36;1mDB_PATH="$E2E_DIR/hotel.db" UPLOADS_DIR="$E2E_DIR/uploads" NODE_ENV=development npx tsx server/seed-dev.ts[0m
+2026-12-12T22:23:00.7487652Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:23:00.7488006Z env:
+2026-12-12T22:23:00.7488228Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:23:00.7488558Z   OUT: /tmp/e2e/shots
+2026-12-12T22:23:00.7488835Z ##[endgroup]
+2026-12-12T22:23:01.0979322Z 
+2026-12-12T22:23:01.0980071Z ================================================================
+2026-12-12T22:23:01.0980867Z  Initial super admin created (DEFAULT_ADMIN_PASSWORD not set).
+2026-12-12T22:23:01.0981386Z    email:    admin@smarthoteltv.com
+2026-12-12T22:23:01.0981777Z    password: oAodLyZTjoVXMFjV
+2026-12-12T22:23:01.0982333Z  This one-time password is printed only now. Sign in and change it,
+2026-12-12T22:23:01.0983037Z  or reset it with: npm run admin:reset-password -- <email>
+2026-12-12T22:23:01.0983564Z ================================================================
+2026-12-12T22:23:01.0983860Z 
+2026-12-12T22:23:01.2518470Z Development seed completed successfully.
+2026-12-12T22:23:01.2523456Z (node:3137) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:23:01.2524326Z (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:23:01.2832217Z ##[group]Run DB_PATH="$E2E_DIR/hotel.db" UPLOADS_DIR="$E2E_DIR/uploads" PORT=3231 node tests/e2e/erase-e2e.mjs
+2026-12-12T22:23:01.2833129Z [36;1mDB_PATH="$E2E_DIR/hotel.db" UPLOADS_DIR="$E2E_DIR/uploads" PORT=3231 node tests/e2e/erase-e2e.mjs[0m
+2026-12-12T22:23:01.2872695Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:23:01.2872993Z env:
+2026-12-12T22:23:01.2873323Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:23:01.2873580Z   OUT: /tmp/e2e/shots
+2026-12-12T22:23:01.2873811Z ##[endgroup]
+2026-12-12T22:23:01.5264293Z (node:3157) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:23:01.5265325Z (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:23:04.7625221Z {"id":"ERASE-STARTUP-CLEANUP","pass":true,"detail":"startupLog=\"Erased personal data of 2 past guest\" past=\"Erased guest\" cancelled=\"Erased guest\" upcomingKept=true unbookedKept=true leaked=[]"}
+2026-12-12T22:23:07.5676337Z {"id":"ERASE-CANCEL-UI","pass":true,"detail":"rowVisibleBefore=true reservation=cancelled guest=\"Erased guest\" email=null phone=null nameInDashboard=false erasedGuestBookable=false pageErrors=[]"}
+2026-12-12T22:23:07.5963576Z ##[group]Run DB_PATH="$E2E_DIR/hotel.db" UPLOADS_DIR="$E2E_DIR/uploads" NODE_ENV=development PORT=3211 \
+2026-12-12T22:23:07.5964142Z [36;1mDB_PATH="$E2E_DIR/hotel.db" UPLOADS_DIR="$E2E_DIR/uploads" NODE_ENV=development PORT=3211 \[0m
+2026-12-12T22:23:07.5964629Z [36;1m  nohup node --import tsx server/index.ts > "$E2E_DIR/server.log" 2>&1 &[0m
+2026-12-12T22:23:07.5965124Z [36;1mfor i in $(seq 1 30); do curl -sf http://localhost:3211/api/health && break; sleep 1; done[0m
+2026-12-12T22:23:07.5993388Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:23:07.5993750Z env:
+2026-12-12T22:23:07.5994034Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:23:07.5994284Z   OUT: /tmp/e2e/shots
+2026-12-12T22:23:07.5994506Z ##[endgroup]
+2026-12-12T22:23:08.6487017Z {"ok":true,"uptimeSeconds":1,"activeDisplays":0,"timestamp":"2026-12-12T22:23:08.646Z"}
+2026-12-12T22:23:08.6514850Z ##[group]Run node tests/e2e/verify-e2e.mjs
+2026-12-12T22:23:08.6515176Z [36;1mnode tests/e2e/verify-e2e.mjs[0m
+2026-12-12T22:23:08.6515730Z [36;1mnode tests/e2e/final-e2e.mjs[0m
+2026-12-12T22:23:08.6516019Z [36;1mnode tests/e2e/audit-e2e.mjs[0m
+2026-12-12T22:23:08.6516256Z [36;1mnode tests/e2e/p1-e2e.mjs[0m
+2026-12-12T22:23:08.6516513Z [36;1mnode tests/e2e/p2-e2e.mjs[0m
+2026-12-12T22:23:08.6516779Z [36;1mnode tests/e2e/admin-flows-e2e.mjs "$OUT"[0m
+2026-12-12T22:23:08.6517103Z [36;1mnode tests/e2e/p3-e2e.mjs[0m
+2026-12-12T22:23:08.6544591Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:23:08.6544865Z env:
+2026-12-12T22:23:08.6545110Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:23:08.6545357Z   OUT: /tmp/e2e/shots
+2026-12-12T22:23:08.6545612Z   BASE: http://localhost:3211
+2026-12-12T22:23:08.6545863Z   DB_PATH: /tmp/e2e/hotel.db
+2026-12-12T22:23:08.6546152Z ##[endgroup]
+2026-12-12T22:23:15.4516280Z {"id":"VERIFY-TV-LOGO-UPLOAD","pass":true,"detail":"before=0 logo={\"src\":\"/api/media/med-mxkze1qq-k89t\",\"loaded\":true,\"w\":256} stored=/api/media/med-mxkze1qq-k89t nameShown=true (shown live without reload) pageErrors=[]"}
+2026-12-12T22:23:17.4403889Z {"id":"VERIFY-ROLE-MANAGER-UI","pass":true,"detail":"propertyTabs=[\"Verify Alpha dyuehotel\"] seesOtherProperty=false ui={\"addProperty\":false,\"addRoom\":true,\"settings\":true,\"archive\":false,\"staffTab\":true} staffListScoped=true pageErrors=[]"}
+2026-12-12T22:23:20.9618335Z {"id":"VERIFY-ROLE-RECEPTION-UI","pass":true,"detail":"propertyTabs=[\"Verify Alpha dyuehotel\"] ui={\"addProperty\":false,\"addRoom\":false,\"settings\":false,\"archive\":false,\"staffTab\":false,\"stayButton\":true} reservationStatus=checked_in pageErrors=[]"}
+2026-12-12T22:23:23.2132243Z {"id":"VERIFY-AUDIT-LOG-UI","pass":true,"detail":"managerRows=10 checkinRow=\"12/12/26, 10:23 PMdesk-dyue@verify.localCHECK_INChecked in Ifeoma (2026-12-12 → 2026-12-14)\" foreignRows=0 superAdminSeesBoth=true"}
+2026-12-12T22:23:29.2939886Z {"id":"VERIFY-CHECKOUT-PURGE-E2E","pass":true,"detail":"before h1=\"Happy Birthday, Ifeoma\" portrait=200 concierge=200; after (TV updated ≈57 ms) h1=\"Welcome to Verify Alpha dyue\" nameOnTv=false nameInCache=false portrait=404 concierge=401 reservation=checked_out roomStay=false guestPhoto=null; guest profile now name=\"Erased guest\" email=null phone=null; PII left in admin APIs=[]; name in audit UI=false; name in guests UI=false"}
+2026-12-12T22:23:33.1026223Z {"id":"FINAL-TV-GUIDE-ENTER-DETAIL","pass":true,"detail":"cards=5 title=\"Guide card 3\" steps={\"open\":true,\"firstFocus\":\"guide-card-0\",\"rowFocus\":\"guide-card-2\",\"detailVisible\":true,\"detailTitle\":\"Guide card 3\",\"afterBack1\":{\"detail\":0,\"guide\":true,\"focus\":\"guide-card-2\"},\"afterBack2\":{\"guide\":false}} pageErrors=[]"}
+2026-12-12T22:23:36.0869777Z {"id":"FINAL-TV-GUIDE-APP-NO-POPUP","pass":true,"detail":"focus=\"Press OKNetflix4K HDR Streaming\" popups=[] url=http://localhost:3211/tv/final-guide-eerh-esx-f-eerh-1-et6 feedback=\"Netflix isn't available on this display. Connect your phone to the room Wi-Fi and cast it with Cast / AirPlay.\""}
+2026-12-12T22:23:38.4752310Z {"id":"FINAL-TV-GUIDE-ANDROID-BRIDGE","pass":true,"detail":"launched=[\"com.netflix.ninja\"] feedback=\"Launching Netflix...\" (stubbed bridge; physical launch BLOCKED)"}
+2026-12-12T22:23:40.5988738Z {"id":"FINAL-ADMIN-PROPERTY-ARCHIVE-UI","pass":true,"detail":"banner=true badge=true addRoomVisible=false stayButtons=0 pairListsArchivedRoom=false tvUrl=http://localhost:3211/pair archivedAt=2026-12-12T22:23:40.178Z confirm=[\"Archive \\\"Final Lifecycle eerh\\\"? All of its TVs will be unpaired and the property becomes read-only.\"]"}
+2026-12-12T22:23:40.6624429Z {"id":"FINAL-ADMIN-PROPERTY-RESTORE-UI","pass":true,"detail":"bannerGone=true addRoom=true archivedAt=undefined"}
+2026-12-12T22:23:41.4712075Z {"id":"FINAL-ADMIN-PROPERTY-DELETE-UI","pass":true,"detail":"disabled(empty)=true disabled(wrong)=true enabled(exact)=true tabGone=true stillListed=false tvStatus=401 pageErrors=[]"}
+2026-12-12T22:23:41.9350157Z {"id":"TV-UNPAIRED-REDIRECT","pass":true,"detail":"url=http://localhost:3211/pair anonymous /api/tv status=401"}
+2026-12-12T22:23:42.1251826Z {"id":"TV-ADMIN-PREVIEW","pass":true,"detail":"h1=\"Welcome, Tunde\" localStorage keys=[]"}
+2026-12-12T22:23:43.8475691Z {"id":"TV-WELCOME-RENDER","pass":true,"detail":"h1=\"Welcome, Tunde\""}
+2026-12-12T22:23:43.8534813Z {"id":"TV-NIGHTS","pass":true,"detail":"expected \"2 night(s)\" for 2026-12-12→2026-12-14"}
+2026-12-12T22:23:43.9595249Z {"id":"TV-WIFI-QR-DECODE","pass":true,"detail":"decoded=\"WIFI:T:WPA;S:DemoApartments_5G;P:dev-wifi-password;;\" expected=\"WIFI:T:WPA;S:DemoApartments_5G;P:dev-wifi-password;;\""}
+2026-12-12T22:23:43.9629196Z {"id":"TV-WEATHER-PROVENANCE","pass":true,"detail":"api status=live card status=live text=\"21°Now · Plateau StateToday21° 21°Sun28° 17°Mon28° 15°Updated 23:23MET Norway\""}
+2026-12-12T22:23:43.9643975Z {"id":"TV-WELCOME-LAYOUT","pass":true,"detail":"{\"overflow\":false,\"clipped\":[]}"}
+2026-12-12T22:23:43.9645324Z {"id":"TV-WELCOME-IMAGES","pass":true,"detail":"[{\"src\":\"http://localhost:3211/backgrounds/welcome-suite.svg\",\"ok\":true}]"}
+2026-12-12T22:23:43.9645969Z {"id":"TV-WELCOME-CONSOLE","pass":true,"detail":"errors=[] failedRequests=0"}
+2026-12-12T22:23:45.4340978Z {"id":"TV-DPAD-GUIDE","pass":true,"detail":"{\"opened\":true,\"focusedTab1\":\"All Guides\",\"focusedTab2\":\"In-Room\",\"itemFocused\":1,\"closedOnEscape\":true}"}
+2026-12-12T22:23:45.7491551Z {"id":"TV-BACK-KEY","pass":true,"detail":"Backspace closes guide"}
+2026-12-12T22:23:49.6090361Z {"id":"TV-INACTIVITY-AUTORETURN","pass":true,"detail":"guide still open after 130 s of no input = false"}
+2026-12-12T22:23:51.3771663Z {"id":"TV-RENDER-mini-duplex-2","pass":true,"detail":"h1=\"Happy Birthday, Amaka\" overflow=false clipped=[] imgs=[{\"src\":\"http://localhost:3211/backgrounds/occasion-celebration.svg\",\"ok\":true}] errors=0"}
+2026-12-12T22:23:53.1008133Z {"id":"TV-RENDER-dev-apartments-co-29631-u81","pass":true,"detail":"h1=\"Checkout today by 11:59 PM\" overflow=false clipped=[] imgs=[{\"src\":\"http://localhost:3211/backgrounds/checkout-morning.svg\",\"ok\":true}] errors=0"}
+2026-12-12T22:23:54.8454906Z {"id":"TV-RENDER-exec-suite-402","pass":true,"detail":"h1=\"Welcome, Dr. Bello\" overflow=false clipped=[] imgs=[{\"src\":\"http://localhost:3211/backgrounds/hotel-lobby.svg\",\"ok\":true}] errors=0"}
+2026-12-12T22:23:56.2403534Z {"id":"TV-VACANT-NO-STAY","pass":true,"detail":"{\"stay\":null,\"conciergePath\":null}"}
+2026-12-12T22:23:56.5713083Z {"id":"TV-VACANT","pass":true,"detail":"h1=\"Welcome to Demo Serviced Apartments\""}
+2026-12-12T22:23:58.1170779Z {"id":"TV-MAINTENANCE-LIVE-SSE","pass":true,"detail":"maintenance toggled from admin API; TV updated without reload"}
+2026-12-12T22:24:00.7374864Z {"id":"TV-PAIRING-FLOW","pass":true,"detail":"{\"code\":\"SY4-M8C\",\"claim\":200,\"navigated\":true,\"tokenStored\":true}"}
+2026-12-12T22:24:02.2442601Z {"id":"TV-REVOKE-RETURNS-TO-PAIR","pass":true,"detail":"url=http://localhost:3211/pair"}
+2026-12-12T22:24:06.9806857Z {"id":"TV-OFFLINE-EXPIRED-SUPPRESS","pass":true,"detail":"offline cached TV next day after 2026-12-14: guest \"Tunde\" visible=false"}
+2026-12-12T22:24:09.9904671Z {"id":"TV-OFFLINE-CHECKOUT-TRANSITION","pass":true,"detail":"offline at 21:00 on checkout day (deadline 2026-12-14T10:00:00.000Z): h1=\"Welcome to Demo Serviced Apartments\" guest visible=false"}
+2026-12-12T22:24:10.1059194Z {"id":"ADMIN-LOGIN-PREFILL","pass":true,"detail":"login form pre-filled with  / (empty)"}
+2026-12-12T22:24:16.5449115Z {"id":"ADMIN-TABS-NO-ERRORS","pass":true,"detail":"tabs visited=Guests,Templates,Requests,Fleet,Team errors=[]"}
+2026-12-12T22:24:16.5676917Z 
+2026-12-12T22:24:16.5677720Z E2E SUMMARY: 24/24 passed
+2026-12-12T22:24:33.8366723Z {"id":"P1-TV-INACTIVITY-SETTING","pass":true,"detail":"opened=true stillOpenAt8s=true closedAfterMs=15242 (setting 15 s)"}
+2026-12-12T22:24:35.4937308Z {"id":"P1-TV-WIFI-QR-SECURITY","pass":true,"detail":"decoded=\"WIFI:T:WEP;S:P1-WEP-ff8b;P:abcde;H:true;;\" expected=\"WIFI:T:WEP;S:P1-WEP-ff8b;P:abcde;H:true;;\" label=WEP"}
+2026-12-12T22:24:49.4424620Z {"id":"P1-TV-OCCASION-LIVE-SWITCH","pass":true,"detail":"before=\"Welcome, Livepush\" afterCreate=\"Welcome, Livepush\" switched=true h1=\"Happy Birthday, Livepush\" lagAfterStartMs≈383 server=occasion"}
+2026-12-12T22:25:10.1234253Z {"id":"P1-TV-OFFLINE-TIMELINE","pass":true,"detail":"before=\"Welcome, Offline\" offline switch=true h1=\"Happy Anniversary, Offline\" lagAfterStartMs≈324"}
+2026-12-12T22:25:10.6481600Z {"id":"P1-ADMIN-SCHEDULE-UI","pass":true,"detail":"room mode=maintenance schedule={\"start\":\"2026-12-12T22:25:00.000Z\",\"end\":\"2026-12-13T00:25:00.000Z\"}"}
+2026-12-12T22:25:12.4441650Z {"id":"P1-ADMIN-EXTEND-UI","pass":true,"detail":"stay.checkOut=2026-12-16 expected=2026-12-16 sameReservation=true"}
+2026-12-12T22:25:14.0189972Z {"id":"P1-ADMIN-ROOM-RENAME-UI","pass":true,"detail":"name=Renamed ff8b pageErrors=[]"}
+2026-12-12T22:25:14.2819109Z (node:3840) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+2026-12-12T22:25:14.2820595Z (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-12T22:25:16.5140973Z {"id":"P2-TV-LOCAL-IMAGES","pass":true,"detail":"hero={\"src\":\"/backgrounds/welcome-suite.svg\",\"loaded\":true} externalImageRequests=[] externalNonImageHosts=[]"}
+2026-12-12T22:25:19.6527954Z {"id":"P2-TV-HERO-FALLBACK","pass":true,"detail":"fallback=true heroImgPresent=false"}
+2026-12-12T22:25:19.6532264Z {"id":"P2-TV-NO-TOKEN-URLS","pass":true,"detail":"requests=13 leaking=[] stream=http://localhost:3211/api/tv/dev-apartments-p2-gnkt-1-nmi/stream?platform=smart-tv&ticket=… heartbeat=true"}
+2026-12-12T22:25:21.6863345Z {"id":"P2-TV-PORTRAIT-SIGNED","pass":true,"detail":"h1=Happy Birthday, Portrait src=/api/media/med-mxkzgrpl-axwg?exp=1797157519&sig=… loaded=true"}
+2026-12-12T22:25:50.4488480Z {"id":"P2-ADMIN-FLEET-OFFLINE","pass":true,"detail":"api=offline after 16036 ms; badge offline=offline → after TV opened=online"}
+2026-12-12T22:25:54.0235598Z {"id":"P2-ADMIN-GUEST-PROFILE-UI","pass":true,"detail":"photo=true (src=/api/media/med-mxkzhfic-3jff?exp=1797114950&sig=…) edit=true deleted=true rowGone=true pageErrors=[]"}
+2026-12-12T22:25:54.0237149Z {"id":"P2-ADMIN-NO-TOKEN-URLS","pass":true,"detail":"requests=50 leaking=0 stream=/api/admin/stream?ticket=…"}
+2026-12-12T22:25:55.0990025Z {"check":"ADMIN-PREVIEW-IFRAME","pass":true,"h1":"Welcome, Tunde","srcHasPreview":true}
+2026-12-12T22:25:55.8878508Z {"check":"ADMIN-PMS-SECRET-ROTATE","pass":true,"notConfiguredBefore":true,"webhookStatusWithNewSecret":400,"errors":[]}
+2026-12-12T22:25:58.0580262Z {"id":"P3-TV-NO-THIRD-PARTY","pass":true,"detail":"requestOrigins=[\"http://localhost:3211\"] foreign=[] jakartaReady=true interReady=false h1Font=\"\\\"Plus Jakarta Sans\\\", Inter, system-ui, -apple-system, sans-serif\" loadedFaces=[\"Plus Jakarta Sans 400\",\"Plus Jakarta Sans 500\",\"Plus Jakarta Sans 600\",\"Plus Jakarta Sans 700\"]"}
+2026-12-12T22:25:58.4321609Z {"id":"P3-TV-WAKE-NOTICE","pass":true,"detail":"notice=\"Welcome\\n\\nDisplay ready\" hardwareClaimsOnPage=false"}
+2026-12-12T22:25:58.9335956Z {"id":"P3-REMOVED-STAFF-SESSION","pass":true,"detail":"signedInBefore=true afterRemovalReload: loginForm=true dashboardHidden=true"}
+2026-12-12T22:25:58.9660339Z ##[group]Run pkill -f "server/index.ts" || true
+2026-12-12T22:25:58.9660726Z [36;1mpkill -f "server/index.ts" || true[0m
+2026-12-12T22:25:58.9661006Z [36;1msleep 2[0m
+2026-12-12T22:25:58.9661410Z [36;1mDB_PATH="$E2E_DIR/hotel.db" UPLOADS_DIR="$E2E_DIR/uploads" PORT=3221 node tests/e2e/p2-sse-reconnect.mjs[0m
+2026-12-12T22:25:58.9689238Z shell: /usr/bin/bash -e {0}
+2026-12-12T22:25:58.9689530Z env:
+2026-12-12T22:25:58.9689806Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:25:58.9690056Z   OUT: /tmp/e2e/shots
+2026-12-12T22:25:58.9690276Z ##[endgroup]
+2026-12-12T22:26:15.0285111Z {"id":"P2-SSE-RECONNECT-AFTER-RESTART","pass":true,"detail":"before=\"Welcome to Demo Serviced Apartments\" after=\"Display Under Maintenance\" streamOpens=2 distinctTickets=true changeSeen≈9 s after restart"}
+2026-12-12T22:26:15.0416278Z ##[group]Run actions/upload-artifact@v4
+2026-12-12T22:26:15.0416711Z with:
+2026-12-12T22:26:15.0416948Z   name: e2e-screenshots
+2026-12-12T22:26:15.0417250Z   path: /tmp/e2e/shots
+2026-12-12T22:26:15.0419195Z   if-no-files-found: ignore
+2026-12-12T22:26:15.0419458Z   compression-level: 6
+2026-12-12T22:26:15.0419745Z   overwrite: false
+2026-12-12T22:26:15.0420041Z   include-hidden-files: false
+2026-12-12T22:26:15.0420316Z env:
+2026-12-12T22:26:15.0420519Z   E2E_DIR: /tmp/e2e
+2026-12-12T22:26:15.0420732Z   OUT: /tmp/e2e/shots
+2026-12-12T22:26:15.0420997Z ##[endgroup]
+2026-12-12T22:26:15.1702481Z (node:4210) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-12T22:26:15.1703431Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-12T22:26:15.1792455Z With the provided path, there will be 60 files uploaded
+2026-12-12T22:26:15.1796322Z Artifact name is valid!
+2026-12-12T22:26:15.1797196Z Root directory input is valid!
+2026-12-12T22:26:15.3572210Z Beginning upload of artifact content to blob storage
+2026-12-12T22:26:15.6389690Z (node:4210) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-12T22:26:15.8478940Z Uploaded bytes 8388608
+2026-12-12T22:26:16.0840310Z Uploaded bytes 16777216
+2026-12-12T22:26:16.2510755Z Uploaded bytes 23219349
+2026-12-12T22:26:16.2681437Z Finished uploading artifact content to blob storage!
+2026-12-12T22:26:16.2682349Z SHA256 digest of uploaded artifact zip is ffb9674eca8386f3a598298ea4b74378e106133d25300716842547f1f3da4432
+2026-12-12T22:26:16.2683076Z Finalizing artifact upload
+2026-12-12T22:26:16.5646633Z Artifact e2e-screenshots.zip successfully finalized. Artifact ID 16642436092
+2026-12-12T22:26:16.5647846Z Artifact e2e-screenshots has been successfully uploaded! Final size is 23219349 bytes. Artifact ID is 16642436092
+2026-12-12T22:26:16.5652663Z Artifact download URL: https://github.com/KusuConsult-NG/Hotel/actions/runs/49033790873/artifacts/16642436092
+2026-12-12T22:26:16.5817826Z Post job cleanup.
+2026-12-12T22:26:16.6693085Z (node:4224) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-12T22:26:16.6694197Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-12T22:26:16.6695470Z Cache hit occurred on the primary key node-cache-Linux-x64-npm-5deb3a1e9e1753474d377047b0f504842dc101f8599773be77c7c4a29aad180d, not saving cache.
+2026-12-12T22:26:16.6892056Z Post job cleanup.
+2026-12-12T22:26:16.7513333Z [command]/usr/bin/git version
+2026-12-12T22:26:16.7538268Z git version 2.56.1
+2026-12-12T22:26:16.7593505Z Temporarily overriding HOME='/home/runner/work/_temp/8f2173f4-f4a6-4ab6-9a68-1f5442a953b2' before making global git config changes
+2026-12-12T22:26:16.7594523Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-12T22:26:16.7596019Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Hotel/Hotel
+2026-12-12T22:26:16.7625612Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-12T22:26:16.7650342Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-12T22:26:16.7812611Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-12T22:26:16.7831202Z http.https://github.com/.extraheader
+2026-12-12T22:26:16.7840065Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-12T22:26:16.7870585Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-12T22:26:16.8034041Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-12T22:26:16.8062437Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-12T22:26:16.8346650Z Cleaning up orphan processes
+2026-12-12T22:26:16.8592318Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

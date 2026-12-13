@@ -1,0 +1,57 @@
+[
+  {
+    "id": "TVCOMPAT-REMOTE-KEYS",
+    "pass": true,
+    "detail": {
+      "steps": [
+        {
+          "step": "open with ArrowDown/40",
+          "open": true
+        },
+        {
+          "step": "Tizen Back XF86Back/10009",
+          "open": false
+        },
+        {
+          "step": "open with Down/40",
+          "open": true
+        },
+        {
+          "step": "webOS Back GoBack/461",
+          "open": false
+        },
+        {
+          "step": "open with Unidentified/40",
+          "open": true
+        },
+        {
+          "step": "webOS Back Unidentified/461",
+          "open": false
+        }
+      ],
+      "errors": []
+    }
+  },
+  {
+    "id": "TVCOMPAT-CHECK-PAGE",
+    "pass": true,
+    "detail": {
+      "status": 200,
+      "modern": {
+        "verdict": "ok",
+        "engine": "Chromium 158",
+        "code": "TVCHECK1 Chromium158 Linux 111111111111 1280x720"
+      },
+      "keysShown": "XF86Back/10009",
+      "simulatedOld": {
+        "verdict": "warn",
+        "missingStyle": [
+          "CSS @layer",
+          "CSS oklch() colours",
+          "CSS color-mix()"
+        ]
+      },
+      "errors": []
+    }
+  }
+]

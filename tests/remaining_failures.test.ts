@@ -155,7 +155,8 @@ describe('REQ-023 property lifecycle and AUD-037 guide guard', () => {
 
     // A checked-in guest blocks archiving.
     await api('POST', `/api/admin/reservations/${res.id}/cancel`, { token: superToken });
-    const res2 = await newReservation(room, guest, 0, 2);
+    // Cancelling the guest's only booking erased the profile (DEC-031), so a new guest is registered.
+    const res2 = await newReservation(room, await newGuest(p, 'Resident'), 0, 2);
     assert.equal((await api('POST', `/api/admin/reservations/${res2.id}/checkin`, { token: superToken })).status, 200);
     r = await api('POST', `/api/admin/properties/${p.id}/archive`, { token: superToken });
     assert.equal(r.status, 409);

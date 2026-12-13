@@ -1,0 +1,119 @@
+{
+  "weather-Plateau State": {
+    "app": {
+      "status": "live",
+      "currentTemp": 18,
+      "condition": "clear_night",
+      "locationLabel": "Plateau State",
+      "provider": "MET Norway",
+      "updatedAt": "2026-12-13T03:10:37.547Z",
+      "timeZone": "Africa/Lagos",
+      "days": [
+        {
+          "date": "2026-12-13",
+          "label": "Today",
+          "condition": "partly_cloudy",
+          "high": 28,
+          "low": 17
+        },
+        {
+          "date": "2026-12-14",
+          "label": "Mon",
+          "condition": "clear_night",
+          "high": 28,
+          "low": 16
+        },
+        {
+          "date": "2026-12-15",
+          "label": "Tue",
+          "condition": "clear_night",
+          "high": 28,
+          "low": 15
+        }
+      ]
+    },
+    "metRaw": {
+      "updated_at": "2026-12-13T01:18:59Z",
+      "firstTime": "2026-12-13T03:00:00Z",
+      "airTemperature": 18.1,
+      "entries": 91
+    }
+  },
+  "weather-Oslo": {
+    "app": {
+      "status": "live",
+      "currentTemp": -6,
+      "condition": "clear_night",
+      "locationLabel": "Oslo",
+      "provider": "MET Norway",
+      "updatedAt": "2026-12-13T03:10:37.765Z",
+      "timeZone": "Europe/Oslo",
+      "days": [
+        {
+          "date": "2026-12-13",
+          "label": "Today",
+          "condition": "clear_night",
+          "high": -4,
+          "low": -6
+        },
+        {
+          "date": "2026-12-14",
+          "label": "Mon",
+          "condition": "partly_cloudy",
+          "high": 0,
+          "low": -4
+        },
+        {
+          "date": "2026-12-15",
+          "label": "Tue",
+          "condition": "rain",
+          "high": 3,
+          "low": 0
+        }
+      ]
+    },
+    "metRaw": {
+      "updated_at": "2026-12-13T02:27:59Z",
+      "firstTime": "2026-12-13T02:00:00Z",
+      "airTemperature": -6,
+      "entries": 84
+    }
+  },
+  "ical": {
+    "feed": "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics",
+    "bytes": 120663,
+    "parsedEvents": 317,
+    "sample": [
+      {
+        "uid": "20210118_09lrg7ebq0id94snlvledsknmc@google.com",
+        "summary": "Martin Luther King Jr. Day",
+        "description": "Public holiday",
+        "checkIn": "2021-01-18",
+        "checkOut": "2021-01-19"
+      },
+      {
+        "uid": "20210314_eut7bu0kn9gl5458v3anfjb1hc@google.com",
+        "summary": "Daylight Saving Time starts",
+        "description": "Observance\\nTo hide observances\\, go to Google Calendar Settings > Holidays in United States",
+        "checkIn": "2021-03-14",
+        "checkOut": "2021-03-15"
+      },
+      {
+        "uid": "20210614_asa6ld9p46a6rgb6o2p0n9m84c@google.com",
+        "summary": "Flag Day",
+        "description": "Observance\\nTo hide observances\\, go to Google Calendar Settings > Holidays in United States",
+        "checkIn": "2021-06-14",
+        "checkOut": "2021-06-15"
+      }
+    ],
+    "sync": {
+      "totalEvents": 317,
+      "statusMessage": "Synced 317 event(s) — no active stay today",
+      "lastIcalSyncAt": "2026-12-13T03:10:38.236Z"
+    }
+  },
+  "ssrf": {
+    "localtestMe": "refused",
+    "metadataIp": "refused"
+  }
+}

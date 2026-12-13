@@ -1,0 +1,18 @@
+== build
+SKIP build (SKIP_BUILD=1, using prebuilt smart-hotel-tv:smoke)
+size=482351484 user= cmd=[tsx server/index.ts]
+== weak JWT_SECRET is refused
+PASS weak JWT_SECRET refused (exit 1)
+== production container
+PASS container healthy
+PASS setup checks
+== restart persistence
+PASS healthy after restart
+PASS persistence checks
+== one-time bootstrap password
+PASS one-time password printed and accepted
+PASS one-time password printed only once
+== docker compose
+PASS compose renders with JWT_SECRET
+PASS compose refuses without JWT_SECRET
+== result: PASS

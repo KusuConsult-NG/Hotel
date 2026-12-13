@@ -39,6 +39,7 @@
 - `GET /api/admin/requests`, `PATCH /api/admin/requests/:requestId` — Scoped concierge queue.
 - `GET/POST/DELETE /api/admin/users` — Scoped staff management.
 - `GET /api/admin/audit` — Property-scoped audit logs.
+- iCal feed URLs (`PUT /api/admin/rooms/:roomId/integrations` → `icalUrl`) must be http(s) URLs (400 otherwise). Sync refuses feeds whose host resolves to a private, loopback, link-local, CGNAT, multicast or cloud-metadata address (checked again at every redirect, at most 3), and feeds over 2 MiB; set `ICAL_ALLOW_PRIVATE_HOSTS=1` to allow private hosts on an internal network (always allowed in `NODE_ENV=development`).
 - `POST /api/admin/maintenance/run` — Manual run of the checkout-deadline purge + iCal sync (the server also runs the deadline pass every 60 s and iCal every 15 min).
 - `PUT /api/admin/rooms/:roomId/stay` — Any `guestToken` in the body is ignored. A stay for a different guest is a turnover: the previous stay is purged (photos, reservation token) and a new token issued.
 - `POST /api/integrations/pms/webhook` — `X-PMS-Webhook-Secret` must be a property secret generated with the endpoint above. The room (`roomId` or `pmsRoomId`) is resolved **only inside that property**. Body: `{ event: check_in|update_stay|check_out|occasion, roomId?|pmsRoomId?, bookingId?, guestName?, checkIn?, checkOut?, checkoutTime?, customWelcomeNote?, occasion? }`. `check_in` builds a brand-new stay from the payload only (never inherits the previous guest's data); `update_stay`/`occasion` amend the current stay.
@@ -80,3 +81,9 @@ All admin routes need a staff JWT and check `canAccessProperty` for the resource
 
 ## Guest data erased at checkout (REQ-020, DEC-031, 2026-12-12)
 `POST /api/admin/reservations/:reservationId/checkout`, `POST /api/admin/rooms/:roomId/checkout`, the checkout-deadline scheduler and PMS checkout all end in `eraseGuestAfterStay`: once the guest has no other `created`/`checked_in` reservation, `GET /api/admin/guests` returns them as `firstName: "Erased guest"`, `lastName: ""`, no `email`/`phone`/`photoAssetId`; their reservations have no welcome note or greeting name; `GET /api/admin/requests` shows `guestName: "Erased guest"`; audit details for their rooms read `guest <guestId>` in place of the name or contact. A new audit action `ERASE_GUEST_DATA` records the erasure.
+- `POST /api/admin/reservations/:reservationId/cancel` erases the guest the same way when it was their only open booking (DEC-032).
+- `POST /api/admin/reservations` returns **400** "This guest profile was erased. Register the guest again." for an erased profile.
+- At server start, guests with bookings but none open and personal data still on file are erased (`ERASE_GUEST_DATA`, "clean-up of past guests"); the server logs `Erased personal data of N past guest(s)`.
+
+## Token checks (DEC-033, 2026-12-12)
+Every staff request re-reads the account: a removed or deactivated user gets **401** on the next request, and the role and property used for authorization are the account's current ones (a demoted manager gets 403 on manager-only routes with their old token).

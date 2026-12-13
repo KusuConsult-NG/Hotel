@@ -1,5 +1,6 @@
 /**
- * REQ-020 / DEC-031 — guest personal data is erased at checkout (owner decision 2026-12-12,
+ * REQ-020 / DEC-031 — guest personal data is erased at checkout and on cancellation of the
+ * guest's last booking; a start-up clean-up erases guests whose stays ended earlier (owner decision 2026-12-12,
  * closing AUD-042). After the last stay of a guest ends, the profile name, email, phone and
  * photo, the reservation welcome note and greeting name, the guest's name in service
  * requests and in audit details are erased; reservation dates/rooms and the action trail
@@ -146,6 +147,10 @@ describe('REQ-020: guest personal data erased at checkout (DEC-031)', () => {
     for (const p of PII) assert.ok(!dump.includes(p), `"${p}" still stored`);
     assert.ok(dump.includes(`guest ${g.id}`), 'audit lines point at the guest id');
 
+    // An erased profile cannot be booked again (staff register the guest anew).
+    const rebook = await api('POST', '/api/admin/reservations', { token, body: { roomId: rm.id, guestId: g.id, checkInDate: plusDays(60), checkOutDate: plusDays(61) } });
+    assert.equal(rebook.status, 400, JSON.stringify(rebook.body));
+
     const otherRow = db.getDb().prepare('SELECT details FROM audit_logs WHERE room_id = ? AND action = ?').get(other.id, 'NOTE') as Json;
     assert.equal(otherRow.details, 'Chiamaka (different guest)', 'other rooms are untouched');
   });
@@ -179,5 +184,57 @@ describe('REQ-020: guest personal data erased at checkout (DEC-031)', () => {
     db.checkoutAndPurgeRoom(rm.id, 'scheduler:checkout-deadline');
     assert.equal(db.getGuestById(g.id)!.firstName, 'Erased guest');
     assert.equal(db.getGuestById(g.id)!.phone, undefined);
+  });
+
+  it('ERASE-d: cancelling the only booking of a guest erases them; a guest with another booking keeps the profile', async () => {
+    const rm = await room('Suite Cancel', '305');
+    const g = await guest('Bisola', 'Adeyemi', 'bisola@example.test', '+2348000000004');
+    const res = await reserve(rm.id, g.id, plusDays(3), plusDays(5), 'Dear Bisola');
+    const h = await guest('Kunle', 'Ade', 'kunle@example.test', '+2348000000005');
+    const h1 = await reserve(rm.id, h.id, plusDays(10), plusDays(11));
+    await reserve(rm.id, h.id, plusDays(20), plusDays(21));
+
+    assert.equal((await api('POST', `/api/admin/reservations/${res.id}/cancel`, { token })).status, 200);
+    const gAfter = db.getGuestById(g.id)!;
+    assert.equal(gAfter.firstName, 'Erased guest');
+    assert.equal(gAfter.email, undefined);
+    assert.equal(gAfter.phone, undefined);
+    const raw = db.getDb().prepare('SELECT status, custom_welcome_note FROM reservations WHERE id = ?').get(res.id) as Json;
+    assert.equal(raw.status, 'cancelled');
+    assert.equal(raw.custom_welcome_note, null);
+    const erase = db.getDb().prepare(`SELECT details FROM audit_logs WHERE action = 'ERASE_GUEST_DATA' AND details LIKE ?`).get(`%${g.id}%`) as Json;
+    assert.match(erase.details, /after cancellation/);
+
+    assert.equal((await api('POST', `/api/admin/reservations/${h1.id}/cancel`, { token })).status, 200);
+    assert.equal(db.getGuestById(h.id)!.firstName, 'Kunle', 'another booking is still open');
+  });
+
+  it('ERASE-e: start-up clean-up erases guests whose stays ended earlier; leaves open and unbooked profiles; idempotent', async () => {
+    const rm = await room('Suite Legacy', '306');
+    // Simulate data from before erase-at-checkout: a checked-out and a cancelled booking with PII left behind.
+    const past = await guest('Emeka', 'Obi', 'emeka@example.test', '+2348000000006');
+    const pastRes = await reserve(rm.id, past.id, plusDays(30), plusDays(31), 'Welcome Emeka');
+    db.getDb().prepare(`UPDATE reservations SET status = 'checked_out' WHERE id = ?`).run(pastRes.id);
+    db.logAudit({ actor: 'legacy', action: 'CHECK_IN', roomId: rm.id, propertyId: prop.id, details: 'Checked in Emeka (old)' });
+    const cancelled = await guest('Funmi', 'Lawal', 'funmi@example.test', '+2348000000007');
+    const cRes = await reserve(rm.id, cancelled.id, plusDays(40), plusDays(41));
+    db.getDb().prepare(`UPDATE reservations SET status = 'cancelled' WHERE id = ?`).run(cRes.id);
+    const upcoming = await guest('Sade', 'Bello', 'sade@example.test', '+2348000000008');
+    await reserve(rm.id, upcoming.id, plusDays(50), plusDays(51));
+    const unbooked = await guest('Yemi', 'Alade', 'yemi@example.test', '+2348000000009');
+
+    assert.equal(db.erasePastGuests(), 2);
+    for (const id of [past.id, cancelled.id]) {
+      const g = db.getGuestById(id)!;
+      assert.equal(g.firstName, 'Erased guest');
+      assert.equal(g.email, undefined);
+      assert.equal(g.phone, undefined);
+    }
+    assert.equal((db.getDb().prepare('SELECT custom_welcome_note FROM reservations WHERE id = ?').get(pastRes.id) as Json).custom_welcome_note, null);
+    const rows = JSON.stringify(db.getDb().prepare('SELECT details FROM audit_logs WHERE room_id = ?').all(rm.id));
+    assert.ok(!rows.includes('Emeka') && !rows.includes('Funmi'), rows);
+    assert.equal(db.getGuestById(upcoming.id)!.email, 'sade@example.test', 'open booking keeps the profile');
+    assert.equal(db.getGuestById(unbooked.id)!.email, 'yemi@example.test', 'profiles without bookings are left alone');
+    assert.equal(db.erasePastGuests(), 0, 'second run erases nothing');
   });
 });
