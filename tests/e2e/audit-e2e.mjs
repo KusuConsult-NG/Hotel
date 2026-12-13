@@ -32,6 +32,17 @@ function record(id, pass, detail) {
   console.log(JSON.stringify({ id, pass, detail }));
 }
 
+/** Screenshot, retried once after Chromium's transient "Unable to capture screenshot". */
+async function screenshotWithRetry(page, file) {
+  try {
+    await page.screenshot({ path: file });
+  } catch (err) {
+    if (!/Unable to capture screenshot/.test(String(err))) throw err;
+    await page.waitForTimeout(1000);
+    await page.screenshot({ path: file });
+  }
+}
+
 async function api(method, url, token, body) {
   const res = await fetch(`${BASE}${url}`, {
     method,
@@ -310,10 +321,13 @@ for (const [id, file, re] of [
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(`${BASE}/admin`);
+  // Wait for the form to paint: a screenshot of a page with no frame yet fails in Chromium
+  // ("Unable to capture screenshot"), seen twice in CI.
+  await page.waitForSelector('input[type=email]', { state: 'visible', timeout: 15000 });
   const prefilledEmail = await page.inputValue('input[type=email]').catch(() => '');
   const prefilledPw = await page.inputValue('input[type=password]').catch(() => '');
   record('ADMIN-LOGIN-PREFILL', !prefilledPw, `login form pre-filled with ${prefilledEmail} / ${prefilledPw ? '<password present>' : '(empty)'}`);
-  await page.screenshot({ path: `${OUT}/11-admin-login.png` });
+  await screenshotWithRetry(page, `${OUT}/11-admin-login.png`);
   await page.fill('input[type=email]', ADMIN_EMAIL);
   await page.fill('input[type=password]', ADMIN_PASSWORD);
   await page.click('button[type=submit]');
