@@ -39,6 +39,7 @@
 - `GET /api/admin/requests`, `PATCH /api/admin/requests/:requestId` — Scoped concierge queue.
 - `GET/POST/DELETE /api/admin/users` — Scoped staff management.
 - `GET /api/admin/audit` — Property-scoped audit logs.
+- iCal feed URLs (`PUT /api/admin/rooms/:roomId/integrations` → `icalUrl`) must be http(s) URLs (400 otherwise). Sync refuses feeds whose host resolves to a private, loopback, link-local, CGNAT, multicast or cloud-metadata address (checked again at every redirect, at most 3), and feeds over 2 MiB; set `ICAL_ALLOW_PRIVATE_HOSTS=1` to allow private hosts on an internal network (always allowed in `NODE_ENV=development`).
 - `POST /api/admin/maintenance/run` — Manual run of the checkout-deadline purge + iCal sync (the server also runs the deadline pass every 60 s and iCal every 15 min).
 - `PUT /api/admin/rooms/:roomId/stay` — Any `guestToken` in the body is ignored. A stay for a different guest is a turnover: the previous stay is purged (photos, reservation token) and a new token issued.
 - `POST /api/integrations/pms/webhook` — `X-PMS-Webhook-Secret` must be a property secret generated with the endpoint above. The room (`roomId` or `pmsRoomId`) is resolved **only inside that property**. Body: `{ event: check_in|update_stay|check_out|occasion, roomId?|pmsRoomId?, bookingId?, guestName?, checkIn?, checkOut?, checkoutTime?, customWelcomeNote?, occasion? }`. `check_in` builds a brand-new stay from the payload only (never inherits the previous guest's data); `update_stay`/`occasion` amend the current stay.

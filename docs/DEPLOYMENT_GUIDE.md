@@ -30,6 +30,9 @@ docker compose up -d --build
 - Exposes HTTP API + built SPA on port `3001` (terminate TLS via Nginx / Caddy / Cloudflare Tunnel).
 - Persists SQLite database and media uploads in `./data` (must be a persistent volume).
 - `docker compose` refuses to start unless `JWT_SECRET` is set (no default value).
+- The image's HEALTHCHECK probes `http://127.0.0.1:3001/api/health` (not `localhost`, which can resolve to IPv6 `::1` while the server listens on IPv4).
+- The container runs as root so that a bind-mounted `./data` stays writable; run it with `--user` and a matching directory owner if your policy requires a non-root process.
+- Verify an image with `npm run test:docker` (`tests/deploy/docker-smoke.sh`, needs Docker and Node 22): weak-secret refusal, health, SPA/API, no seed data, setup flow, restart persistence, one-time admin password, compose check. CI runs it on every push.
 
 ## 2b. Render Deployment
 `render.yaml` declares a persistent disk mounted at `/app/data` (SQLite DB + uploads). Render disks are only available on paid instance types, so the blueprint uses `plan: starter`. On the free plan the filesystem is wiped on every deploy/restart, which loses all guests, pairings and uploads. `DEFAULT_ADMIN_EMAIL` / `DEFAULT_ADMIN_PASSWORD` are `sync: false`: set them in the Render dashboard, never in git.
@@ -39,4 +42,12 @@ docker compose up -d --build
 Follow `kiosk/SETUP_GUIDE.md` using `kiosk/mini-pc-kiosk.sh` and `kiosk/smart-hotel-tv.service` (Ubuntu/Debian) or Edge/Chrome `--kiosk` (Windows). Keep Mini PC on unswitched power behind the TV for 2–4 second wake latency when key card powers the TV.
 
 ## 4. Android TV / Google TV Deployment
-Build `android-tv-app/` in Android Studio after updating `defaultStartUrl` to your HTTPS domain (`https://tv.yourhotel.com/pair?platform=smart-tv`), and deploy via ADB or Android MDM (Headwind MDM / Esper).
+Build the kiosk for your server: `gradle :app:assembleRelease -PkioskServerUrl=https://tv.yourhotel.com` (release builds refuse a non-HTTPS URL; debug builds default to `http://10.0.2.2:3001`, the emulator's host). Install with ADB or an MDM (Headwind MDM / Esper) and make the kiosk the home screen, as the emulator test does:
+
+```bash
+adb install -r app-release.apk
+adb shell cmd role add-role-holder android.app.role.HOME com.smarthoteltv.kiosk
+adb shell pm disable-user --user 0 com.google.android.tvlauncher
+```
+
+With the stock launcher still enabled, Android TV sends Home (and the screen shown after the kiosk is killed) to the stock launcher. Google TV devices may not allow a third-party home app at all without device-owner/MDM provisioning — check on the target model. After pairing, the kiosk reopens its room on restart; `npm run test:emulator` (`tests/android/emulator-e2e.mjs`) runs this flow on an Android TV emulator and CI runs it on every push. Physical remote and HDMI-CEC behaviour still need a pilot on the real TV model.

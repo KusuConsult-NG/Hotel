@@ -356,3 +356,17 @@ DEC-032 closes the two gaps left by §12: a guest whose only booking is cancelle
 | Plan items 21–22 | Still BLOCKED (reference video, hardware pilot, Docker/Render) |
 
 Matrix unchanged: **40/45 VERIFIED**, 0 FAILED, 5 BLOCKED. **The application is not complete** while the blocked items stand.
+
+
+## 15. Unblocking checks (2026-12-13)
+
+| Item | Result |
+| :--- | :--- |
+| REQ-009 live weather | **VERIFIED** — live MET Norway data in CI matches MET's raw response for two locations and timezones (`tests/live/live_network.test.ts`) |
+| REQ-045 Docker deployment | **VERIFIED** — production image smoke in CI and locally (`tests/deploy/docker-smoke.sh`); HEALTHCHECK defect on IPv6 hosts fixed. Render hosting not deployed (DEC-013, owner approval) |
+| REQ-038 iCal / PMS | Still **BLOCKED** for the property's own Airbnb/Booking.com/PMS feeds; a real public iCal feed is now verified end to end. **New S2 defect found and fixed:** SSRF through the room iCal URL (DEC-036) |
+| REQ-044 TV hardware | Still **BLOCKED** for the physical remote and HDMI-CEC; Android TV emulator E2E 11/11 with the real APK and Android key events. **New S2 defect found and fixed:** a TV reopened the pairing page after a restart (DEC-038). Deployment rule added: kiosk as home app (DEC-037) |
+| REQ-043 reference video | Still **BLOCKED** — the video is not in the repository or this environment |
+| CI | Three new jobs (live-network, docker, android-emulator); all six jobs green in run 49058849910 |
+
+Matrix: **42/45 VERIFIED (93.3 %)**, 0 FAILED, 3 BLOCKED. **The application is not complete** while REQ-038, REQ-043 and REQ-044 are blocked.

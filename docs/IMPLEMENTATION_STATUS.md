@@ -2,6 +2,8 @@
 
 > **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
 
+> **Unblocking checks — 2026-12-13.** REQ-009 (live MET Norway weather) and REQ-045 (Docker production smoke) VERIFIED in GitHub Actions; live public iCal feed verified and an iCal SSRF hole fixed; Android TV emulator E2E 11/11, which found and fixed a TV losing its pairing on restart. Matrix: **42/45 VERIFIED (93.3 %)**, 0 FAILED, 3 BLOCKED (REQ-038 own OTA/PMS feeds, REQ-043 reference video, REQ-044 hardware). See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §15. **Not complete.**
+
 > **P3 pass — 2026-12-12.** AUD-036/038/040/041 fixed, staff tokens follow the live account, fonts bundled, Android kiosk rules unit-tested, CI workflow added. Matrix unchanged at **40/45 VERIFIED**, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §14.
 
 > **Erasure extended — 2026-12-12.** Cancelled-only guests and guests whose stays ended before erase-at-checkout are now erased too (DEC-032). Matrix unchanged at **40/45 VERIFIED**, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §13.

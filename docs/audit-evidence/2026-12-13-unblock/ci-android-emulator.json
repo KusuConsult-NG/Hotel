@@ -1,0 +1,141 @@
+[
+  {
+    "id": "EMU-WEBVIEW",
+    "pass": true,
+    "detail": {
+      "browser": "Chrome/113.0.5672.136",
+      "userAgent": "Mozilla/5.0 (Linux; Android 14; AOSP TV on x86 Build/UTT1.240131.001.F1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36",
+      "playServices": {
+        "pid": "1044",
+        "settled": true
+      }
+    }
+  },
+  {
+    "id": "EMU-KIOSK-IS-HOME",
+    "pass": true,
+    "detail": {
+      "homeRole": "com.smarthoteltv.kiosk",
+      "launcherDisabled": "Package com.google.android.tvlauncher new state: disabled-user",
+      "resolvedHome": "com.smarthoteltv.kiosk/.MainActivity"
+    }
+  },
+  {
+    "id": "EMU-PAIR-SCREEN",
+    "pass": true,
+    "detail": {
+      "href": "http://10.0.2.2:3001/pair?platform=smart-tv",
+      "codeShown": true
+    }
+  },
+  {
+    "id": "EMU-CLAIM",
+    "pass": true,
+    "detail": {
+      "claim": 200,
+      "stay": 200
+    }
+  },
+  {
+    "id": "EMU-PAIRED-TV-PAGE",
+    "pass": true,
+    "detail": {
+      "href": "http://10.0.2.2:3001/tv/emulator-hotel-6cs-e-1-6dh?wake=1"
+    }
+  },
+  {
+    "id": "EMU-DPAD-GUIDE",
+    "pass": true,
+    "detail": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "pidBefore": "2921",
+          "pidAfter": "2921",
+          "sameProcess": true,
+          "error": null,
+          "steps": {
+            "open": {
+              "guide": true,
+              "focused": null,
+              "detail": false,
+              "detailTitle": null
+            },
+            "intoGrid": {
+              "guide": true,
+              "focused": "guide-card-0",
+              "detail": false,
+              "detailTitle": null
+            },
+            "right": {
+              "guide": true,
+              "focused": "guide-card-1",
+              "detail": false,
+              "detailTitle": null
+            },
+            "ok": {
+              "guide": true,
+              "focused": null,
+              "detail": true,
+              "detailTitle": "Guide card 2"
+            },
+            "back1": {
+              "guide": true,
+              "focused": "guide-card-1",
+              "detail": false,
+              "detailTitle": null
+            },
+            "back2": {
+              "guide": false,
+              "focused": null,
+              "detail": false,
+              "detailTitle": null
+            }
+          },
+          "focusedTitle": "Guide card 2",
+          "killedBySystem": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "EMU-NAV-LOCK",
+    "pass": true,
+    "detail": {
+      "afterNav": "http://10.0.2.2:3001/tv/emulator-hotel-6cs-e-1-6dh?wake=1"
+    }
+  },
+  {
+    "id": "EMU-ONLINE",
+    "pass": true,
+    "detail": {
+      "activeDisplays": 1
+    }
+  },
+  {
+    "id": "EMU-HOME-KEY",
+    "pass": true,
+    "detail": {
+      "foreground": "com.smarthoteltv.kiosk/.MainActivity"
+    }
+  },
+  {
+    "id": "EMU-CRASH-RECOVERY",
+    "pass": true,
+    "detail": {
+      "killMethod": "am crash",
+      "pidCrash": "2921",
+      "pidRecovered": "2921 4297",
+      "foreground": "com.smarthoteltv.kiosk/.MainActivity",
+      "recoveryError": null,
+      "href": "http://10.0.2.2:3001/tv/emulator-hotel-6cs-e-1-6dh?wake=1"
+    }
+  },
+  {
+    "id": "EMU-RELAUNCH-PERSISTS",
+    "pass": true,
+    "detail": {
+      "href": "http://10.0.2.2:3001/tv/emulator-hotel-6cs-e-1-6dh?wake=1"
+    }
+  }
+]

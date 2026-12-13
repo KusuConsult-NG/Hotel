@@ -2,6 +2,8 @@
 
 > **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
 
+> **Unblocking checks — 2026-12-13.** REQ-009 (live MET Norway weather) and REQ-045 (Docker production smoke) VERIFIED in GitHub Actions; live public iCal feed verified and an iCal SSRF hole fixed; Android TV emulator E2E 11/11, which found and fixed a TV losing its pairing on restart. Matrix: **42/45 VERIFIED (93.3 %)**, 0 FAILED, 3 BLOCKED (REQ-038 own OTA/PMS feeds, REQ-043 reference video, REQ-044 hardware). See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §15. **Not complete.**
+
 > **P3 pass — 2026-12-12.** AUD-036/038/040/041 fixed, staff tokens follow the live account, fonts bundled, Android kiosk rules unit-tested, CI workflow added. Matrix unchanged at **40/45 VERIFIED**, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §14.
 
 > **Erasure extended — 2026-12-12.** Cancelled-only guests and guests whose stays ended before erase-at-checkout are now erased too (DEC-032). Matrix unchanged at **40/45 VERIFIED**, 0 FAILED, 5 BLOCKED. See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §13.
@@ -78,3 +80,15 @@ Closed: REQ-002, REQ-020, REQ-022, REQ-031 verified; AUD-043 (unscoped staff had
 - **Blocked:** live MET Norway, live iCal/PMS, Docker/Render, hardware (remote, HDMI-CEC, app launch), reference video.
 - **Closed by the P3 pass (2026-12-12):** removed/deactivated staff tokens now stop working at once (and role/property changes apply immediately); web fonts are bundled (no Google Fonts CDN); AUD-036 date defaults use the property calendar; AUD-038 the TV no longer imitates the TV's HDMI OSD; AUD-040 last fixture default removed (concierge route); AUD-041 Android kiosk: HTTPS-only release builds, server fixed at build time, JS bridge and navigation limited to that server; string-grep Android test replaced by JVM unit tests; CI workflow added.
 - **Still open:** the Android APK builds in CI (run 49033790873) but has not run on a TV (no hardware); the dashboard preview iframe carries a 15-minute preview token in its URL and the concierge QR is a capability link by design (accepted, documented in DEC-033); operational secret rotation on the earlier Render deployment; plan items 21–22 (reference video, hardware pilot, Docker/Render) remain blocked.
+
+## Open after unblocking checks (2026-12-13)
+Closed: REQ-009 (live MET Norway in CI) and REQ-045 (Docker production smoke in CI) are VERIFIED.
+- **Fixed — SSRF in iCal sync (S2):** a manager could set a room's iCal URL to an internal address and the server fetched it. Feeds must now resolve to public addresses (DEC-036).
+- **Fixed — TV forgot its pairing after a restart (S2):** after pairing, a restart or power cut brought back the pairing screen and staff had to pair the TV again (DEC-038). Found by the Android TV emulator E2E.
+- **Fixed — Docker HEALTHCHECK never healthy on IPv6 hosts:** probed `localhost`, which resolved to `::1`; now `127.0.0.1`.
+- **Deployment requirement:** the kiosk must be the TV's home app with the stock launcher disabled (DEC-037, deployment guide §4). Google TV models may need MDM/device-owner provisioning for this; not checked on hardware.
+- **Compatibility:** the UI uses Tailwind CSS v4, which needs Chrome/WebView 111 or newer. The emulator's WebView was Chrome 113. TVs with an older system WebView may render incorrectly; check the WebView version during the hardware pilot.
+- **Container user:** the image runs as root (keeps a bind-mounted `./data` writable); see the deployment guide for running with `--user`.
+- **CI flakiness seen:** Maven Central returned HTTP 429 to GitHub runners; the Android build now tries Google's Maven Central mirror first.
+- **Crash-recovery evidence is partial:** without root on the emulator, the crash was triggered with `am crash`; the kiosk was back in front on the paired room, but the process list was ambiguous right after the crash. The force-stop/relaunch check (`EMU-RELAUNCH-PERSISTS`) is the firm evidence for restart persistence.
+- **Still blocked:** REQ-038 (the property's own Airbnb/Booking.com export URLs and PMS credentials), REQ-043 (reference video not supplied), REQ-044 (physical TV, IR/Bluetooth remote, HDMI-CEC). Render hosting not deployed (paid plan, DEC-013 needs owner approval).

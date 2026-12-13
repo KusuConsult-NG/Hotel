@@ -1,0 +1,9 @@
+# Before the fix — GitHub Actions run 49057717691 (commit e6c09b3): after force-stop + relaunch the kiosk opened /pair
+{"id":"EMU-KIOSK-IS-HOME","pass":true,"detail":{"homeRole":"com.smarthoteltv.kiosk","resolvedHome":"com.google.android.tvlauncher/.MainActivity"}}
+{"id":"EMU-CRASH-RECOVERY","pass":false,"detail":{"pidCrash":"4118","pidRecovered":"4118 4381","foreground":"com.google.android.tvlauncher/.MainActivity","recoveryError":"WebView DevTools socket never appeared","href":null}}
+{"id":"EMU-RELAUNCH-PERSISTS","pass":false,"detail":{"href":"http://10.0.2.2:3001/pair?platform=smart-tv"}}
+
+# Run 49055677830 (commit 7f2dc9e): Android killed the kiosk during the first remote key (Play services restart)
+12-13 02:22:55.921   458   862 I ActivityManager: Killing 2902:com.smarthoteltv.kiosk/u0a122 (adj 0): depends on provider com.google.android.gms/.fonts.provider.FontsProvider in dying proc com.google.android.gms.persistent (adj -10000)
+12-13 02:22:55.984   458   484 I WindowManager: WIN DEATH: Window{7eac336 u0 com.smarthoteltv.kiosk/com.smarthoteltv.kiosk.MainActivity}
+12-13 02:22:56.051   458   701 W ActivityTaskManager: Force removing ActivityRecord{deac75d u0 com.smarthoteltv.kiosk/.MainActivity t6}: app died, no saved state
