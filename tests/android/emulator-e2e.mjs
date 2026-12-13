@@ -38,6 +38,42 @@ const foreground = () => {
     return null;
   }
 };
+const appPid = () => {
+  try {
+    return adb('shell', 'pidof', PKG).trim() || null;
+  } catch {
+    return null; // pidof exits 1 when the app is not running
+  }
+};
+/** ActivityManager lines where the system killed the kiosk, from the start of the test. */
+const systemKills = () => {
+  try {
+    return adb('logcat', '-d', '-s', 'ActivityManager:I')
+      .split('\n')
+      .filter((l) => l.includes(`:${PKG}/`) && /Killing/.test(l))
+      .map((l) => l.slice(0, 260));
+  } catch {
+    return [];
+  }
+};
+/** Wait until Google Play services has kept the same process for `stableMs` after boot. */
+async function waitForPlayServicesToSettle(stableMs = 20000, maxMs = 120000) {
+  const end = Date.now() + maxMs;
+  let last = null;
+  let since = Date.now();
+  while (Date.now() < end) {
+    let pid = null;
+    try {
+      pid = adb('shell', 'pidof', 'com.google.android.gms.persistent').trim() || null;
+    } catch {}
+    if (pid !== last) {
+      last = pid;
+      since = Date.now();
+    } else if (Date.now() - since >= stableMs) return { pid, settled: true };
+    await sleep(2000);
+  }
+  return { pid: last, settled: false };
+}
 const key = async (name) => {
   adb('shell', 'input', 'keyevent', name);
   await sleep(900);
@@ -157,9 +193,16 @@ try {
   // ---- install and first launch: the kiosk opens the pairing page ----
   adb('install', '-r', '-g', APK);
   adb('shell', 'pm', 'clear', PKG);
+  adb('logcat', '-c');
+  // Installed as a hotel TV would be: the kiosk is the home app, so Android restarts it
+  // whenever it is killed or crashes, and Home never leaves it.
+  adb('shell', 'cmd', 'package', 'set-home-activity', `${PKG}/.MainActivity`);
+  const settle = await waitForPlayServicesToSettle();
   launch();
   await connectWebView();
-  record('EMU-WEBVIEW', true, { browser: cdp.version.Browser, userAgent: cdp.version['User-Agent'] });
+  record('EMU-WEBVIEW', true, { browser: cdp.version.Browser, userAgent: cdp.version['User-Agent'], playServices: settle });
+  const home = adb('shell', 'cmd', 'package', 'resolve-activity', '--brief', '-c', 'android.intent.category.HOME', '-a', 'android.intent.action.MAIN');
+  record('EMU-KIOSK-IS-HOME', home.includes(`${PKG}/`), { resolvedHome: home.trim().split('\n').pop() });
 
   const code = await waitFor(
     `(() => { const t = document.querySelector('.font-mono')?.textContent?.trim(); return t && /^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(t) ? t : null; })()`,
@@ -199,6 +242,10 @@ try {
   screenshot('emu-02-tv-welcome.png');
 
   // ---- remote keys through Android's input stack ----
+  // One attempt counts only if the kiosk process stayed the same from first key to last.
+  // If Android kills the app mid-sequence (seen on fresh emulator boots, when Play services
+  // restarts and takes the WebView's font provider with it), the kill is recorded, the
+  // kiosk (the HOME app) comes back on its own, and the sequence is run again.
   const state = () =>
     evaluate(`({
       guide: !!document.querySelector('[role="dialog"][aria-label="Guest Guide"]'),
@@ -206,38 +253,61 @@ try {
       detail: !!document.querySelector('[data-testid="guide-detail"]'),
       detailTitle: document.querySelector('[data-testid="guide-detail"]')?.getAttribute('aria-label') ?? null,
     })`);
-  const steps = {};
-  await key('KEYCODE_DPAD_DOWN');
-  steps.open = await state();
-  await key('KEYCODE_DPAD_DOWN');
-  steps.intoGrid = await state();
-  await key('KEYCODE_DPAD_RIGHT');
-  steps.right = await state();
-  const focusedTitle = await evaluate(
-    `document.querySelector('[data-testid^="guide-card-"][data-focused="true"] h3')?.textContent ?? null`
-  );
-  await key('KEYCODE_DPAD_CENTER');
-  steps.ok = await state();
-  screenshot('emu-03-guide-detail.png');
-  await key('KEYCODE_BACK');
-  steps.back1 = await state();
-  await key('KEYCODE_BACK');
-  steps.back2 = await state();
-  const stillRunning = adb('shell', 'pidof', PKG).trim() !== '';
-  record(
-    'EMU-DPAD-GUIDE',
-    steps.open.guide &&
+  const onRoomPage = `location.pathname === '/tv/${room.body.id}' && document.body.innerText.includes('Emulator')`;
+  async function reattach() {
+    try { cdp?.ws.close(); } catch {}
+    const deadline = Date.now() + 60000;
+    while (Date.now() < deadline && !appPid()) await sleep(1000);
+    await connectWebView();
+    return waitFor(onRoomPage, 45000);
+  }
+  const attempts = [];
+  let dpadPass = false;
+  for (let attempt = 1; attempt <= 3 && !dpadPass; attempt += 1) {
+    const pidBefore = appPid();
+    const steps = {};
+    let focusedTitle = null;
+    let error = null;
+    try {
+      await key('KEYCODE_DPAD_DOWN');
+      steps.open = await state();
+      await key('KEYCODE_DPAD_DOWN');
+      steps.intoGrid = await state();
+      await key('KEYCODE_DPAD_RIGHT');
+      steps.right = await state();
+      focusedTitle = await evaluate(`document.querySelector('[data-testid^="guide-card-"][data-focused="true"] h3')?.textContent ?? null`);
+      await key('KEYCODE_DPAD_CENTER');
+      steps.ok = await state();
+      screenshot('emu-03-guide-detail.png');
+      await key('KEYCODE_BACK');
+      steps.back1 = await state();
+      await key('KEYCODE_BACK');
+      steps.back2 = await state();
+    } catch (e) {
+      error = String(e?.message || e);
+    }
+    const pidAfter = appPid();
+    const sameProcess = Boolean(pidBefore) && pidBefore === pidAfter;
+    const ok =
+      !error &&
+      sameProcess &&
+      steps.open.guide &&
       Boolean(steps.intoGrid.focused) &&
       Boolean(steps.right.focused) &&
       steps.right.focused !== steps.intoGrid.focused &&
       steps.ok.detail &&
-      Boolean(focusedTitle) && steps.ok.detailTitle === focusedTitle &&
+      Boolean(focusedTitle) &&
+      steps.ok.detailTitle === focusedTitle &&
       !steps.back1.detail &&
       steps.back1.guide &&
       !steps.back2.guide &&
-      stillRunning,
-    { steps, focusedTitle, stillRunning }
-  );
+      foreground()?.startsWith(PKG);
+    attempts.push({ attempt, pidBefore, pidAfter, sameProcess, error, steps, focusedTitle, killedBySystem: systemKills() });
+    dpadPass = Boolean(ok);
+    if (!dpadPass && !sameProcess) await reattach();
+    else if (!dpadPass) break; // same process and still wrong: a real failure, do not retry
+  }
+  record('EMU-DPAD-GUIDE', dpadPass, { attempts });
 
   // ---- kiosk stays on its server ----
   await evaluate(`location.href = 'https://example.com/'; true`);
@@ -249,17 +319,32 @@ try {
   const health = await api('GET', '/api/health');
   record('EMU-ONLINE', health.body.activeDisplays >= 1, { activeDisplays: health.body.activeDisplays });
 
-  // ---- power cycle the app: it reopens the paired room, not the pairing page ----
-  cdp.ws.close();
+  // ---- the kiosk crashes: as the HOME app it comes back by itself on the paired room ----
+  const pidCrash = appPid();
+  try { cdp.ws.close(); } catch {}
+  adb('shell', 'am', 'crash', PKG);
+  const recoverDeadline = Date.now() + 60000;
+  while (Date.now() < recoverDeadline && (!appPid() || appPid() === pidCrash)) await sleep(1000);
+  const pidRecovered = appPid();
+  let recovered = false;
+  if (pidRecovered && pidRecovered !== pidCrash) {
+    await connectWebView();
+    recovered = Boolean(await waitFor(onRoomPage, 45000));
+  }
+  record('EMU-CRASH-RECOVERY', recovered, { pidCrash, pidRecovered, foreground: foreground(), href: recovered ? await evaluate('location.href') : null });
+  screenshot('emu-04-after-crash-recovery.png');
+
+  // ---- app stopped and started again: it reopens the paired room, not the pairing page ----
+  try { cdp?.ws.close(); } catch {}
   adb('shell', 'am', 'force-stop', PKG);
   await sleep(1500);
   launch();
   await connectWebView();
-  const back = await waitFor(`location.pathname === '/tv/${room.body.id}' && document.body.innerText.includes('Emulator')`, 45000);
+  const back = await waitFor(onRoomPage, 45000);
   record('EMU-RELAUNCH-PERSISTS', Boolean(back), { href: await evaluate('location.href') });
-  screenshot('emu-04-after-relaunch.png');
+  screenshot('emu-05-after-relaunch.png');
 } catch (error) {
-  record('EMU-EXCEPTION', false, { error: String(error?.stack || error), keyLog });
+  record('EMU-EXCEPTION', false, { error: String(error?.stack || error), keyLog, systemKills: systemKills() });
   try {
     screenshot('emu-99-failure.png');
     const log = adb('logcat', '-d', '-t', '3000');
@@ -271,7 +356,7 @@ try {
     console.log('---- logcat (filtered) ----\n' + relevant.join('\n'));
   } catch {}
 }
-console.log(JSON.stringify({ keyLog }));
+console.log(JSON.stringify({ keyLog, systemKills: systemKills() }));
 
 fs.writeFileSync(path.join(OUT, 'emulator-e2e.json'), JSON.stringify(results, null, 2));
 const failed = results.filter((r) => !r.pass);
