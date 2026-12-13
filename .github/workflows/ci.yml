@@ -130,6 +130,9 @@ jobs:
         env:
           LIVE_NETWORK: '1'
           LIVE_EVIDENCE: /tmp/live/live-network.json
+          # The property's own OTA calendar export URLs, one per line (repository secret).
+          # Optional: LIVE-ICAL-OWNER is skipped when it is not set.
+          LIVE_ICAL_FEEDS: ${{ secrets.LIVE_ICAL_FEEDS }}
         run: npm run test:live
       - if: always()
         name: Print evidence

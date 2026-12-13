@@ -51,3 +51,11 @@ adb shell pm disable-user --user 0 com.google.android.tvlauncher
 ```
 
 With the stock launcher still enabled, Android TV sends Home (and the screen shown after the kiosk is killed) to the stock launcher. Google TV devices may not allow a third-party home app at all without device-owner/MDM provisioning — check on the target model. After pairing, the kiosk reopens its room on restart; `npm run test:emulator` (`tests/android/emulator-e2e.mjs`) runs this flow on an Android TV emulator and CI runs it on every push. Physical remote and HDMI-CEC behaviour still need a pilot on the real TV model.
+
+## 5. Verifying the property's own booking calendars (REQ-038)
+Calendar export links contain an access token: anyone with the link can read the bookings. Keep them out of chat, tickets and git.
+1. Airbnb: Calendar → Availability → Connect calendars → Export calendar → copy the link. Booking.com extranet: Rates & Availability → Sync calendars → Export calendar → copy the link. Other OTAs: their "export iCal" link.
+2. GitHub → repository → Settings → Secrets and variables → Actions → New repository secret, name `LIVE_ICAL_FEEDS`, value: the links, one per line.
+3. Run the CI workflow (push or "Run workflow"). The `Live MET Norway weather and public iCal feed` job runs `LIVE-ICAL-OWNER` and prints only host, a short hash and counts.
+4. To use a feed in production, paste the same link into the room's iCal field in the admin dashboard.
+

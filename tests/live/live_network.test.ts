@@ -6,8 +6,14 @@
  *                  own raw response for the same coordinates.
  *  LIVE-ICAL-*:    the server's iCal sync against a real public calendar feed, and the
  *                  SSRF guard against a real public DNS name that resolves to loopback.
+ *  LIVE-ICAL-OWNER: the property's own Airbnb / Booking.com / other OTA export feeds, given as
+ *                  the LIVE_ICAL_FEEDS secret (one URL per line). Export URLs carry an access
+ *                  token, so they are never printed or stored: evidence records only the host,
+ *                  a short SHA-256 of the URL, event counts and date ranges — no summaries or
+ *                  descriptions (Airbnb's include part of the guest's phone number).
  */
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -117,6 +123,68 @@ describe('Live network (REQ-009 / REQ-038)', { skip: !LIVE && 'set LIVE_NETWORK=
     assert.ok(latest.lastIcalSyncAt);
     assert.equal(latest.lastIcalSyncStatus, result.statusMessage);
   });
+
+  const ownerFeeds = (process.env.LIVE_ICAL_FEEDS || '')
+    .split(/\s+/)
+    .map((u) => u.trim())
+    .filter(Boolean);
+  it(
+    'LIVE-ICAL-OWNER: the property\'s own OTA export feeds sync through the guard',
+    { skip: ownerFeeds.length === 0 && 'LIVE_ICAL_FEEDS secret not set' },
+    async () => {
+      const report: Record<string, unknown>[] = [];
+      for (const [i, url] of ownerFeeds.entries()) {
+        const label = `feed ${i + 1}`;
+        const host = (() => {
+          try {
+            return new URL(url).hostname;
+          } catch {
+            return 'invalid URL';
+          }
+        })();
+        const id = crypto.createHash('sha256').update(url).digest('hex').slice(0, 10);
+        let text = '';
+        try {
+          text = await fetchPublicFeed(url, 20000);
+        } catch (err) {
+          // The error text can contain the URL; report only its first words.
+          report.push({ label, host, id, error: String((err as Error)?.message || err).split(/https?:/)[0].slice(0, 120) });
+          continue;
+        }
+        const events = parseIcalEvents(text);
+        const prop = db.addProperty({ name: `Owner feed ${i + 1}`, type: 'shortlet' } as any);
+        const room = db.addRoom(prop.id, `Owner Room ${i + 1}`, `O${i + 1}`)!;
+        db.updateRoomIntegrations(room.id, { icalUrl: url } as any);
+        const result = await syncRoomIcal(room.id, 'live-owner-feed');
+        const latest = db.getRoomById(room.id)!;
+        const dates = events.map((e) => e.checkIn).sort();
+        const today = new Date().toISOString().slice(0, 10);
+        report.push({
+          label,
+          host,
+          id,
+          bytes: text.length,
+          isCalendar: /BEGIN:VCALENDAR/.test(text),
+          parsedEvents: events.length,
+          upcomingEvents: events.filter((e) => e.checkOut >= today).length,
+          firstCheckIn: dates[0] ?? null,
+          lastCheckIn: dates[dates.length - 1] ?? null,
+          badDates: events.filter((e) => !/^\d{4}-\d{2}-\d{2}$/.test(e.checkIn) || !/^\d{4}-\d{2}-\d{2}$/.test(e.checkOut) || e.checkOut < e.checkIn).length,
+          syncTotal: result.totalEvents,
+          syncedAt: latest.lastIcalSyncAt ?? null,
+          activeStayToday: Boolean(result.activeEvent),
+        });
+      }
+      evidence.ownerFeeds = report;
+      for (const r of report) {
+        assert.ok(!r.error, `${r.label} (${r.host}, ${r.id}) could not be fetched: ${r.error}`);
+        assert.equal(r.isCalendar, true, `${r.label} (${r.host}) is not an iCalendar file`);
+        assert.equal(r.badDates, 0, `${r.label} (${r.host}) has events with invalid dates`);
+        assert.equal(r.syncTotal, r.parsedEvents, `${r.label} (${r.host}) sync count differs`);
+        assert.ok(r.syncedAt, `${r.label} (${r.host}) not marked synced`);
+      }
+    }
+  );
 
   it('LIVE-ICAL-SSRF: a real public DNS name that resolves to loopback is refused', async () => {
     // localtest.me is a public DNS name whose records point at 127.0.0.1.
