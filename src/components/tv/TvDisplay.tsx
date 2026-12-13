@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { tvKey } from '../../lib/tvKeys';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Ban,
@@ -245,11 +246,11 @@ export function TvDisplay() {
   // TV Remote D-Pad handler: ▼ opens Guest Guide; K (keyboard only, for testing) shows the wake notice
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowDown' && !guideOpen) {
+      if (tvKey(e) === 'down' && !guideOpen) {
         e.preventDefault();
         setGuideOpen(true);
         sendTvEventApi(roomId, 'guide_open', previewToken);
-      } else if (e.key.toLowerCase() === 'k' && !guideOpen) {
+      } else if ((e.key || '').toLowerCase() === 'k' && !guideOpen) {
         setHdmiOverlayKey((k) => k + 1);
         sendTvEventApi(roomId, 'tv_wake', previewToken);
       }

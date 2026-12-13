@@ -5,6 +5,8 @@
 #   2. the container becomes healthy, serves the SPA and API, has no dev seed data,
 #      and runs a full setup flow (property, room, guest, check-in, TV pairing, image upload);
 #   3. after `docker restart` the data, media and device token survive on the volume;
+#   3b. `npm run backup` in the running container, restore onto an empty volume, and the restored
+#       container passes the same checks with the same JWT_SECRET; with a new one TVs must re-pair;
 #   4. without DEFAULT_ADMIN_PASSWORD a one-time password is printed once and works;
 #   5. docker-compose.yml refuses to render without JWT_SECRET.
 # Writes JSON results and logs to OUT_DIR (default ./docker-smoke-out).
@@ -23,8 +25,8 @@ pass() { note "PASS $1"; }
 bad() { note "FAIL $1"; fail=1; }
 
 cleanup() {
-  docker rm -f hotel-smoke hotel-smoke-otp hotel-smoke-weak >/dev/null 2>&1 || true
-  docker volume rm hotel-smoke-data hotel-smoke-otp-data >/dev/null 2>&1 || true
+  docker rm -f hotel-smoke hotel-smoke-otp hotel-smoke-weak hotel-smoke-restored >/dev/null 2>&1 || true
+  docker volume rm hotel-smoke-data hotel-smoke-otp-data hotel-smoke-restore >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 cleanup
@@ -60,8 +62,9 @@ if [ "$code" -ne 0 ] && grep -q "Refusing to start" "$OUT_DIR/weak-secret.log"; 
 note "== production container"
 ADMIN_PASSWORD="Smoke-$(openssl rand -hex 12)-Pass!"
 docker volume create hotel-smoke-data >/dev/null
+JWT_SECRET_LIVE="$(openssl rand -hex 32)"
 docker run -d --name hotel-smoke -p "$PORT:3001" \
-  -e NODE_ENV=production -e JWT_SECRET="$(openssl rand -hex 32)" \
+  -e NODE_ENV=production -e JWT_SECRET="$JWT_SECRET_LIVE" \
   -e DEFAULT_ADMIN_EMAIL=smoke-admin@example.test -e DEFAULT_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
   -v hotel-smoke-data:/app/data "$IMAGE" >/dev/null
 if wait_healthy hotel-smoke; then pass "container healthy"; else bad "container never became healthy"; health_log hotel-smoke; exit 1; fi
@@ -74,6 +77,48 @@ docker restart hotel-smoke >/dev/null
 if wait_healthy hotel-smoke; then pass "healthy after restart"; else bad "unhealthy after restart"; health_log hotel-smoke; fi
 PHASE=verify OUT="$OUT_DIR/verify.json" node tests/deploy/docker-smoke.mjs && pass "persistence checks" || bad "persistence checks"
 docker logs hotel-smoke > "$OUT_DIR/container.log" 2>&1
+
+note "== backup and restore onto a fresh volume"
+if docker exec hotel-smoke npm run --silent backup > "$OUT_DIR/backup.log" 2>&1; then
+  bdir="$(sed -n 's/^Backup written: //p' "$OUT_DIR/backup.log" | head -1)"
+  pass "backup taken in the running container ($(basename "$bdir"))"
+  rm -rf "$OUT_DIR/backup-copy" && docker cp "hotel-smoke:$bdir" "$OUT_DIR/backup-copy" >/dev/null
+  docker volume create hotel-smoke-restore >/dev/null
+  if docker run --rm -v hotel-smoke-restore:/app/data -v "$OUT_DIR/backup-copy:/restore:ro" --entrypoint sh "$IMAGE" \
+      -c 'npm run --silent restore -- /restore --verify-only && npm run --silent restore -- /restore' > "$OUT_DIR/restore.log" 2>&1; then
+    pass "backup verified and restored onto an empty volume"
+    docker stop hotel-smoke >/dev/null
+    # Restore with the same JWT_SECRET: staff tokens and paired TVs carry on as before.
+    docker run -d --name hotel-smoke-restored -p "$PORT:3001" -e NODE_ENV=production -e JWT_SECRET="$JWT_SECRET_LIVE" \
+      -v hotel-smoke-restore:/app/data "$IMAGE" >/dev/null
+    if wait_healthy hotel-smoke-restored; then
+      PHASE=verify OUT="$OUT_DIR/verify-restored.json" node tests/deploy/docker-smoke.mjs && pass "restored container passes the persistence checks" || bad "restored container checks"
+    else
+      bad "restored container never became healthy"; health_log hotel-smoke-restored
+    fi
+    docker rm -f hotel-smoke-restored >/dev/null 2>&1 || true
+    # Same backup with a different JWT_SECRET: data comes back, but every TV must be paired again
+    # (device tokens are signed with the secret). Recorded so the restore guide can say so plainly.
+    docker run -d --name hotel-smoke-restored -p "$PORT:3001" -e NODE_ENV=production -e JWT_SECRET="$(openssl rand -hex 32)" \
+      -v hotel-smoke-restore:/app/data "$IMAGE" >/dev/null
+    if wait_healthy hotel-smoke-restored; then
+      dtok="$(node -e 'const s=require(process.argv[1]);process.stdout.write(s.deviceToken+" "+s.roomId)' "$STATE_FILE")"
+      tv="$(curl -s -o /dev/null -w '%{http_code}' -H "x-device-token: ${dtok%% *}" "http://localhost:$PORT/api/tv/${dtok##* }")"
+      login="$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+        -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" "http://localhost:$PORT/api/auth/login")"
+      if [ "$tv" = 401 ] && [ "$login" = 200 ]; then pass "new JWT_SECRET: staff sign in again (200), paired TVs must re-pair (401)"
+      else bad "new JWT_SECRET: login $login, TV $tv (expected 200 and 401)"; fi
+    else
+      bad "restored container (new secret) never became healthy"; health_log hotel-smoke-restored
+    fi
+    docker rm -f hotel-smoke-restored >/dev/null 2>&1 || true
+    docker start hotel-smoke >/dev/null
+  else
+    bad "restore failed"; cat "$OUT_DIR/restore.log"
+  fi
+else
+  bad "backup failed"; cat "$OUT_DIR/backup.log"
+fi
 
 note "== one-time bootstrap password"
 docker volume create hotel-smoke-otp-data >/dev/null

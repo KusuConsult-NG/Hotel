@@ -1,0 +1,4 @@
+Backup OK: taken 2026-12-13T08:30:24.133Z, integrity ok, rows {"properties":1,"rooms":1,"users":1,"guests":1,"reservations":1,"devices":1,"media_assets":1,"audit_logs":6}, 1 media files
+Restored backup taken 2026-12-13T08:30:24.133Z: rows {"properties":1,"rooms":1,"users":1,"guests":1,"reservations":1,"devices":1,"media_assets":1,"audit_logs":6}, 1 media files
+Previous data kept at: /app/data/uploads.pre-restore-20261213T083025Z
+Start the server again with the JWT_SECRET that was in use when the backup was taken. With a different secret every TV must be paired again and staff must sign in again.

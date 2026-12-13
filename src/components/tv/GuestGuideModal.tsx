@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { tvKey } from '../../lib/tvKeys';
 import {
   BedDouble,
   Cast,
@@ -179,17 +180,18 @@ export function GuestGuideModal({
     if (!open) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      const k = tvKey(e);
       // An open card detail is the innermost layer: Back/OK/▲ return to the grid first.
       if (detailIdx !== null) {
-        if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowUp') {
+        if (k === 'back' || k === 'ok' || k === 'up') {
           e.preventDefault();
           setDetailIdx(null);
-        } else if (e.key === 'ArrowRight' && itemCount > 0) {
+        } else if (k === 'right' && itemCount > 0) {
           e.preventDefault();
           const next = (detailIdx + 1) % itemCount;
           setDetailIdx(next);
           setFocusedItemIdx(next);
-        } else if (e.key === 'ArrowLeft' && itemCount > 0) {
+        } else if (k === 'left' && itemCount > 0) {
           e.preventDefault();
           const prev = (detailIdx - 1 + itemCount) % itemCount;
           setDetailIdx(prev);
@@ -198,45 +200,45 @@ export function GuestGuideModal({
         return;
       }
 
-      if (e.key === 'Escape' || e.key === 'Backspace') {
+      if (k === 'back') {
         e.preventDefault();
         onClose();
         return;
       }
 
       if (focusZone === 'tabs') {
-        if (e.key === 'ArrowRight') {
+        if (k === 'right') {
           e.preventDefault();
           setActiveTabIdx((prev) => (prev + 1) % TABS.length);
           setFocusedItemIdx(0);
-        } else if (e.key === 'ArrowLeft') {
+        } else if (k === 'left') {
           e.preventDefault();
           setActiveTabIdx((prev) => (prev - 1 + TABS.length) % TABS.length);
           setFocusedItemIdx(0);
-        } else if (e.key === 'ArrowDown' && itemCount > 0) {
+        } else if (k === 'down' && itemCount > 0) {
           e.preventDefault();
           setFocusZone('items');
           setFocusedItemIdx(0);
-        } else if (e.key === 'ArrowUp') {
+        } else if (k === 'up') {
           e.preventDefault();
           onClose();
         }
       } else {
         // Navigating inside cards / apps grid
-        if (e.key === 'ArrowRight' && itemCount > 0) {
+        if (k === 'right' && itemCount > 0) {
           e.preventDefault();
           setFocusedItemIdx((prev) => (prev + 1) % itemCount);
-        } else if (e.key === 'ArrowLeft' && itemCount > 0) {
+        } else if (k === 'left' && itemCount > 0) {
           e.preventDefault();
           setFocusedItemIdx((prev) => (prev - 1 + itemCount) % itemCount);
-        } else if (e.key === 'ArrowDown') {
+        } else if (k === 'down') {
           e.preventDefault();
           if (focusedItemIdx + columns < itemCount) setFocusedItemIdx(focusedItemIdx + columns);
-        } else if (e.key === 'ArrowUp') {
+        } else if (k === 'up') {
           e.preventDefault();
           if (focusedItemIdx - columns >= 0) setFocusedItemIdx(focusedItemIdx - columns);
           else setFocusZone('tabs');
-        } else if (e.key === 'Enter' || e.key === ' ') {
+        } else if (k === 'ok') {
           e.preventDefault();
           if (activeTab === 'apps') {
             if (STREAMING_APPS[focusedItemIdx]) activateStreamingApp(STREAMING_APPS[focusedItemIdx]);

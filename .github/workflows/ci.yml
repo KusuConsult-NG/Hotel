@@ -77,6 +77,7 @@ jobs:
           node tests/e2e/p2-e2e.mjs
           node tests/e2e/admin-flows-e2e.mjs "$OUT"
           node tests/e2e/p3-e2e.mjs
+          node tests/e2e/tv-compat-e2e.mjs
       - name: SSE reconnect after restart (own server)
         run: |
           pkill -f "server/index.ts" || true

@@ -1,0 +1,3 @@
+Backup written: /app/data/backups/backup-20261213T083024Z
+  database 303104 bytes (sha256 27197729de03…), integrity ok; 1 media files; rows {"properties":1,"rooms":1,"users":1,"guests":1,"reservations":1,"devices":1,"media_assets":1,"audit_logs":6}
+  Contains guest data and secrets: copy it to encrypted, access-controlled storage off this server.

@@ -25,5 +25,12 @@ services:
       # random one-time password is generated on first boot and printed once in the service log.
       - key: DEFAULT_ADMIN_PASSWORD
         sync: false
+      # Render's load balancer is in front of the service: count failed logins per visitor, not
+      # per load balancer (docs/DEPLOYMENT_GUIDE.md §1). Not yet checked on a live Render service.
+      - key: TRUST_PROXY
+        value: "1"
+      # MET Norway weather: your own app name and contact, e.g. "YourHotelTV/1.0 ops@your-domain.example".
+      - key: WEATHER_USER_AGENT
+        sync: false
       # Device tokens are always enforced and PMS webhook secrets are per property
       # (generated in the admin UI), so REQUIRE_DEVICE_TOKEN / PMS_WEBHOOK_SECRET no longer exist.

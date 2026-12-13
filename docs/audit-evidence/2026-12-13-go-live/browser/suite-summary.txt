@@ -1,0 +1,10 @@
+erase pass=2 fail=0
+verify pass=5 fail=0
+final pass=6 fail=0
+audit pass=24 fail=0
+p1 pass=7 fail=0
+p2 pass=7 fail=0
+admin-flows pass=2 fail=0
+p3 pass=4 fail=0
+tv-compat pass=2 fail=0
+sse pass=1 fail=0

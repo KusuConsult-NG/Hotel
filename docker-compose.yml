@@ -14,5 +14,8 @@ services:
       # Optional. If empty, a random one-time admin password is printed once in the logs.
       DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-}
       AUTO_CHECKOUT_GRACE_MINUTES: ${AUTO_CHECKOUT_GRACE_MINUTES:-0}
+      # Set to 1 when nginx/Caddy/Cloudflare sits in front (docs/DEPLOYMENT_GUIDE.md §1).
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      WEATHER_USER_AGENT: ${WEATHER_USER_AGENT:-}
     volumes:
       - ./data:/app/data
