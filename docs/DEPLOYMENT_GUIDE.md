@@ -85,6 +85,8 @@ npm run restore -- data/backups/backup-20261213T083024Z --force    # replaces it
 The backup is verified first (manifest, checksum, `PRAGMA integrity_check`, row counts); a damaged or edited backup is refused and nothing is changed. With `--force`, the current database (and its `-wal`/`-shm` files) and `uploads/` are moved aside to `*.pre-restore-<time>`, not deleted. Start the server with the **same `JWT_SECRET`** as when the backup was taken: TVs and staff carry on. With a different secret the data comes back, but staff sign in again and **every TV must be paired again**. `npm run test:docker` checks both cases.
 
 ## 7. Smart TVs (Samsung Tizen, LG webOS, Hisense VIDAA and others)
+In the owner's reference video the TV shows "HDMI3 1920*1080P @ 60Hz" as it wakes: the screen comes from a device on HDMI 3 (Mini PC or Android TV box, §3–4), and the TV only has to switch on to that input when the key card powers the room. That set-up does not depend on the TV's own browser. The rest of this section applies only if the TV's built-in browser is used instead.
+
 If the room screens are not Android TV, the TV page runs in the TV's own web browser (or a packaged web app). Before buying or installing, open **`https://<your server>/tv-check.html`** in that browser on one TV of each model. The page uses plain old JavaScript and CSS so it opens on old browsers, and shows:
 - **Supported** (green), **Works, but looks wrong** (amber: the TV page runs but without its styling) or **Not supported** (red: missing features the TV page cannot do without);
 - the browser engine and version, screen size, each feature checked, and a one-line summary code;

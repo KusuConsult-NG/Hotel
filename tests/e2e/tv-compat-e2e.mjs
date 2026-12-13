@@ -3,6 +3,9 @@
  *  - TVCOMPAT-REMOTE-KEYS: the TV screen obeys the keys Samsung Tizen and LG webOS remotes send:
  *    Back as keyCode 10009 (XF86Back) and 461 (GoBack / unnamed), and old-style arrow names
  *    (`Down`). Sent as real DOM key events with those codes; no physical TV is involved.
+ *  - VIDEO-HERO-CLEAR-OF-TEXT: on the welcome, birthday and checkout screens the left picture has
+ *    faded out before the text column starts, as in the reference video (REQ-043). Before the fix
+ *    the dev placeholder pictures ran behind the headline and cards.
  *  - TVCOMPAT-CHECK-PAGE: /tv-check.html loads with no script errors, reports this Chromium as
  *    supported, and reports "looks wrong" when the CSS features Tailwind 4 needs are missing
  *    (simulated by hiding CSS.supports and @layer before the page runs).
@@ -98,6 +101,43 @@ try {
     const pass = steps.every((s, i) => s.open === expected[i]) && errors.length === 0;
     record('TVCOMPAT-REMOTE-KEYS', pass, { steps, errors });
     await ctx.close();
+  }
+
+  // ---------- VIDEO-HERO-CLEAR-OF-TEXT ----------
+  {
+    // Dev seed: room 1 welcome, room 2 birthday. The checkout screen is room 1 with a staff screen
+    // override, so the check does not depend on the time of day (room 3's real checkout-day screen
+    // ends at 11:00 Lagos time).
+    const shots = [
+      { roomId: 'mini-duplex-1', name: 'welcome' },
+      { roomId: 'mini-duplex-2', name: 'birthday' },
+      { roomId: 'mini-duplex-1', name: 'checkout', override: 'checkout' },
+    ];
+    const detail = [];
+    for (const { roomId, name, override } of shots) {
+      if (override) {
+        const o = await api('POST', '/api/admin/overrides', admin, { roomId, mode: override, reason: 'tv-compat e2e' });
+        if (o.status !== 201) throw new Error(`override ${o.status}`);
+      }
+      const init = await api('POST', '/api/pairing/init');
+      const claim = await api('POST', '/api/admin/pairing/claim', admin, { code: init.body.code, roomId });
+      const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+      await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [`${DEVICE_TOKEN_PREFIX}${roomId}`, claim.body.session.deviceToken]);
+      const page = await ctx.newPage();
+      await page.goto(`${BASE}/tv/${roomId}`, { waitUntil: 'networkidle' });
+      await page.waitForTimeout(1500);
+      const m = await page.evaluate(() => {
+        const hero = document.querySelector('[data-testid="tv-hero"]')?.getBoundingClientRect();
+        const h1 = document.querySelector('h1');
+        const r = h1?.getBoundingClientRect();
+        return { heroRight: hero ? Math.round(hero.right) : null, textLeft: r ? Math.round(r.left) : null, headline: h1?.textContent?.trim() };
+      });
+      await page.screenshot({ path: path.join(OUT, `video-compare-${name}.png`) });
+      detail.push({ screen: name, ...m, clear: m.heroRight !== null && m.textLeft !== null && m.heroRight <= m.textLeft });
+      await ctx.close();
+      if (override) await api('DELETE', `/api/admin/overrides/${roomId}`, admin);
+    }
+    record('VIDEO-HERO-CLEAR-OF-TEXT', detail.every((d) => d.clear), detail);
   }
 
   // ---------- TVCOMPAT-CHECK-PAGE ----------

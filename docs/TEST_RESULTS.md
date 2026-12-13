@@ -347,3 +347,17 @@ Evidence: `docs/audit-evidence/2026-12-13-go-live/`. Run locally on the branch a
 - TVKEYS-a…d: standard names, Tizen Back (`XF86Back`/10009, also unnamed), webOS Back (`GoBack`/461, also `Unidentified`), old WebKit names (`Up`, `Down`), key-code fallback; other keys ignored.
 - TVCOMPAT-REMOTE-KEYS (browser, paired TV page): ▼ (`ArrowDown`/40) opens the guide, Tizen Back (`XF86Back`/10009) closes it; `Down`/40 opens, webOS `GoBack`/461 closes; `Unidentified`/40 opens, `Unidentified`/461 closes; no page errors. Before the change the TV page ignored 10009 and 461.
 - TVCOMPAT-CHECK-PAGE: `/tv-check.html` served (200), no script errors, verdict **Supported** on this Chromium (158) with every check passing and a summary code; a remote key (10009) shows under "Last remote keys". With `oklch()`, `color-mix()` and `@layer` hidden from the page (simulating an older engine), the verdict is **Works, but looks wrong** listing exactly those three. Screenshots `browser/tvcompat-*.png`. This simulates an old browser in Chromium; no real TV browser was used.
+
+## Reference video comparison — REQ-043 (2026-12-13)
+Evidence: `docs/audit-evidence/2026-12-13-video/`. The video itself and its frames are not committed (real portrait, guest names, Wi-Fi password); SHA-256 in `docs/VIDEO_FEATURE_INVENTORY.md`.
+
+| Check | Result |
+| :--- | :--- |
+| Scene-by-scene comparison (welcome, birthday, checkout; TV page at 1920×1080 vs frames every 3 s) | Hierarchy and content match — table in `docs/VIDEO_FEATURE_INVENTORY.md` § Comparison |
+| `VIDEO-HERO-CLEAR-OF-TEXT` (new, in `tests/e2e/tv-compat-e2e.mjs`) | **Fails on the previous layout** (picture to 883 px, text from 672 px, all three screens — `video-hero-check-old-layout.json`); **passes** after the fix (653 ≤ 672 — `video-hero-check.json`) |
+| `npm run typecheck` / `npm test` / `npm run test:audit` / `npm run build` | exit 0 / **94/94** / **31/31** / exit 0 |
+| Browser suites after the change (local) | erase pass, verify 5/5, final 6/6, audit 24/24, P1 7/7, P2 7/7, admin flows 2/2, P3 4/4, **TV compat 3/3**, SSE reconnect 1/1 |
+
+- Defect found by the comparison: the left picture faded out at 46% of the screen width while the text column starts at 35%, so the placeholder drawings (balloons, window frame, bed) ran behind the headline, the stay card and the checkout thank-you line (`before-fix-*.png`). The video's photo has faded out before the text. The picture now ends at 34%.
+- The checkout screenshot uses a staff screen override on a room with a resident, so the check does not depend on the time of day; the override is removed afterwards.
+- Not covered: the owner's own room photos (uploaded per property), and the TV's power-on/HDMI behaviour (REQ-044, BLOCKED).

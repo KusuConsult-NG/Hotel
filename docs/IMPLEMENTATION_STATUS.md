@@ -2,6 +2,8 @@
 
 > **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
 
+> **Reference video comparison — 2026-12-13.** The owner supplied the video; welcome, birthday and checkout screens match it, and a layout defect it revealed (picture behind the text) is fixed. REQ-043 VERIFIED: matrix **43/45 VERIFIED**, 0 FAILED, 2 BLOCKED (REQ-038, REQ-044).
+
 > **Go-live preparation — 2026-12-13.** Backup and restore commands (verified in Docker onto an empty volume), `TRUST_PROXY` fix for a login lockout shared by all staff behind a proxy, start-up config warnings, Samsung/LG remote Back keys, and `/tv-check.html` to test a Smart TV's browser. Matrix unchanged at **42/45 VERIFIED**, 0 FAILED, 3 BLOCKED. Checklist: `docs/GO_LIVE_CHECKLIST.md`; evidence: `docs/audit-evidence/2026-12-13-go-live/`.
 
 > **Unblocking checks — 2026-12-13.** REQ-009 (live MET Norway weather) and REQ-045 (Docker production smoke) VERIFIED in GitHub Actions; live public iCal feed verified and an iCal SSRF hole fixed; Android TV emulator E2E 11/11, which found and fixed a TV losing its pairing on restart. Matrix: **42/45 VERIFIED (93.3 %)**, 0 FAILED, 3 BLOCKED (REQ-038 own OTA/PMS feeds, REQ-043 reference video, REQ-044 hardware). See `docs/INDEPENDENT_AUDIT_2026-12-12.md` §15. **Not complete.**

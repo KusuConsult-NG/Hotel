@@ -17,3 +17,21 @@
 
 ## Strict Data Separation Rule
 All sample names (`Olabisi`, `Sharon`), property names (`smartcribs apartments`), passwords (`sweetandsour`), phone numbers (`08026037662`), and temperatures (`28°`) observed in the video are **reference fixtures only** and must never be treated as permanent production data.
+
+## Comparison with the built TV page (REQ-043, 2026-12-13)
+The owner supplied the video on 2026-12-13 (151.5 s, 576×1024 portrait phone recording, SHA-256 `67ac35ad8f13b0c6774a9303755c1f53b702a29a6cf1c9cc335b2dbe3ddc3a8d`). It is **not committed**, and no frames are: it shows a real person's portrait, guest names and a Wi-Fi password. The TV page was rendered at 1920×1080 with dev seed data in each mode and compared with frames taken every 3 s. Because the video is filmed at an angle, the comparison covers layout, hierarchy and content, not pixels. Screenshots: `docs/audit-evidence/2026-12-13-video/`.
+
+| Video | Built TV page | Result |
+| :--- | :--- | :--- |
+| 0:00–0:06 key card → room power → TV on, TV's own banner "HDMI3 1920*1080P @ 60Hz" | The picture comes from a device on HDMI 3 (Mini PC / Android box), not the TV's browser. The page does not imitate the TV's banner (AUD-038) | Hardware part: REQ-044 (BLOCKED) |
+| Left: room photo, clock and date over it, fading into burgundy before the text | Same structure; welcome/checkout photos and logo are uploaded per property (Property Settings). **Defect found:** the picture faded out at 46% of the width while the text starts at 35%, so the dev placeholder drawings ran behind the headline, the stay card and "Thank you…" (`before-fix-*.png`). Now it is gone by 34% | **Fixed**; `VIDEO-HERO-CLEAR-OF-TEXT` fails on the old layout (hero right edge 883 px > text 672 px) and passes now (653 ≤ 672) |
+| Logo, property name, "MINI DUPLEX · LAGOS", "Welcome, Olabisi", welcome note with DO NOT DISTURB | Same order and wording from property/guest data | Match |
+| Stay card "Wed 9 Dec → Fri 11 Dec, 2 nights" \| "Checkout Fri 11 Dec, 11:00 AM" | Same card | Match |
+| Five amenities with icon and subtitle | Same, from property settings | Match |
+| Wi-Fi card with QR, network, password; weather card "Now · Lagos State", today + 2 days, MET Norway | Same right column; live MET Norway (checked in CI, REQ-009). Shown as "Weather unavailable" in the comparison screenshots only because this sandbox cannot reach MET | Match |
+| Bottom bar: rules, quiet hours, "Press ▼ for the guest guide"; right: "Need this display?" / WhatsApp contact | Same rules and prompt; right side shows the property's WhatsApp contact. The bar spans the full width (video: from the text column) | Match; minor layout difference |
+| 1:11–1:50 "Happy Birthday, Sharon", guest portrait replaces the photo, rest unchanged | Occasion mode with an uploaded private portrait (REQ-012/018/019, verified earlier); dev seed uses a placeholder picture | Match |
+| 1:51–2:31 "Checkout today by 11:00 PM", "Thank you for staying with us, Olabisi!", numbered "Before you leave", farewell line, WhatsApp | Checkout mode on the checkout date until the deadline, then vacant and erased (DEC-031); checklist items configurable (dev seed has 3) | Match |
+| Clock "8:04 PM", "WED 9 DEC" | Same format, property time zone | Match |
+
+Not compared: the room photos themselves (owner uploads them), and how the real TV behaves at power-on (REQ-044).

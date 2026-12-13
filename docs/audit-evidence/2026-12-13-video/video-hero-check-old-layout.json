@@ -1,0 +1,29 @@
+[
+  {
+    "id": "VIDEO-HERO-CLEAR-OF-TEXT",
+    "pass": false,
+    "detail": [
+      {
+        "roomId": "mini-duplex-1",
+        "heroRight": 883,
+        "textLeft": 672,
+        "headline": "Welcome, Tunde",
+        "clear": false
+      },
+      {
+        "roomId": "mini-duplex-2",
+        "heroRight": 883,
+        "textLeft": 672,
+        "headline": "Happy Birthday, Amaka",
+        "clear": false
+      },
+      {
+        "roomId": "mini-duplex-3",
+        "heroRight": 883,
+        "textLeft": 672,
+        "headline": "Checkout today by 11:00 AM",
+        "clear": false
+      }
+    ]
+  }
+]

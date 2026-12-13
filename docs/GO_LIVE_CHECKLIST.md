@@ -7,6 +7,7 @@ What must be true before the first real guest sees a TV. Written 2026-12-13. Eac
 | :--- | :--- | :--- |
 | Hosting: Render paid instance with a persistent disk (DEC-013), or own server / Mini PC with Docker | On Render's free plan the database and uploads are wiped on every deploy | Waiting for owner |
 | Which TVs: Android TV / Google TV, Samsung (Tizen), LG (webOS), other, or a Mini PC on HDMI | Decides how the TV page is installed and whether the styling works (§3) | Waiting for owner: open `/tv-check.html` on each TV model |
+| Logo and real room photos (welcome, checkout) uploaded per property | The video's look depends on them; without them the TV shows drawn placeholders | Waiting for owner |
 | Domain name and HTTPS | Release Android builds refuse a non-HTTPS server; staff log in over it | Waiting for owner |
 | Booking feeds: Airbnb/Booking.com export links, PMS access | REQ-038 stays BLOCKED until a real feed passes `LIVE-ICAL-OWNER` | Waiting for owner: add the `LIVE_ICAL_FEEDS` repository secret (guide §5) |
 
@@ -41,5 +42,4 @@ Every push runs: type check, 94 unit/API tests, audit suite, build, ten browser 
 
 ## 7. Still blocked — cannot be checked without the owner
 - REQ-038: the property's own booking feeds and PMS credentials.
-- REQ-043: the reference video was never supplied.
 - REQ-044: physical TV, IR/Bluetooth remote, HDMI-CEC wake.

@@ -376,12 +376,15 @@ export function TvDisplay() {
         background: `radial-gradient(circle at 65% 25%, ${accent}cc 0%, #1c0c13 55%, #0b080c 100%)`,
       }}
     >
-      {/* Left Full-Bleed Atmospheric Image with seamless alpha mask (zero vertical seam) */}
+      {/* Left Full-Bleed Atmospheric Image with seamless alpha mask (zero vertical seam). As in the
+          reference video, it has faded out completely before the text column starts at ~35% of the
+          width, so nothing in the picture runs behind the headline or the cards. */}
       <div
-        className="pointer-events-none absolute inset-y-0 left-0 w-[46%] overflow-hidden"
+        data-testid="tv-hero"
+        className="pointer-events-none absolute inset-y-0 left-0 w-[34%] overflow-hidden"
         style={{
-          WebkitMaskImage: 'linear-gradient(90deg, black 0%, black 56%, transparent 100%)',
-          maskImage: 'linear-gradient(90deg, black 0%, black 56%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(90deg, black 0%, black 62%, transparent 100%)',
+          maskImage: 'linear-gradient(90deg, black 0%, black 62%, transparent 100%)',
         }}
       >
         {heroImage && !failedImages.has(heroImage) ? (

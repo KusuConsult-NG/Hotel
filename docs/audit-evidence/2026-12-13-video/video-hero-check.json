@@ -1,0 +1,29 @@
+[
+  {
+    "id": "VIDEO-HERO-CLEAR-OF-TEXT",
+    "pass": true,
+    "detail": [
+      {
+        "screen": "welcome",
+        "heroRight": 653,
+        "textLeft": 672,
+        "headline": "Welcome, Tunde",
+        "clear": true
+      },
+      {
+        "screen": "birthday",
+        "heroRight": 653,
+        "textLeft": 672,
+        "headline": "Happy Birthday, Amaka",
+        "clear": true
+      },
+      {
+        "screen": "checkout",
+        "heroRight": 653,
+        "textLeft": 672,
+        "headline": "Checkout today by 11:00 AM",
+        "clear": true
+      }
+    ]
+  }
+]

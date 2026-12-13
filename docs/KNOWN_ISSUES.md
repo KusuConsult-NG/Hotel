@@ -100,3 +100,10 @@ Closed: REQ-009 (live MET Norway in CI) and REQ-045 (Docker production smoke in 
 - **Operational — restore needs the same `JWT_SECRET`:** device tokens are signed with it, so a restore under a new secret means re-pairing every TV (found by the Docker restore check; documented in the deployment guide §6).
 - **Operational — backups contain guest data:** a guest erased at checkout stays in backups taken before checkout until those backups are deleted (`BACKUP_KEEP`, default 14). The retention period for off-server copies is the owner's decision.
 - **Still blocked:** REQ-038, REQ-043, REQ-044 (unchanged). Hosting not deployed (DEC-013).
+
+## Open after the reference video comparison (2026-12-13)
+- **Closed — REQ-043:** the owner supplied the video; the TV screens match its layout and content (`docs/VIDEO_FEATURE_INVENTORY.md` § Comparison).
+- **Fixed — picture behind the text (S3, visual):** the left picture ran behind the headline and cards; it now fades out before the text column, as in the video.
+- **Minor difference, kept:** the bottom bar spans the full width; in the video it starts at the text column. Say if it should match exactly.
+- **Owner action:** upload the property logo and real welcome/checkout room photos (Property Settings); until then the TV shows drawn placeholders.
+- **Still blocked:** REQ-038 (own booking feeds / PMS credentials), REQ-044 (physical TV, remote, HDMI-CEC).
