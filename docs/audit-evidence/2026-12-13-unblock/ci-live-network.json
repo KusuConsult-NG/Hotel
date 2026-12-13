@@ -2,17 +2,17 @@
   "weather-Plateau State": {
     "app": {
       "status": "live",
-      "currentTemp": 19,
+      "currentTemp": 18,
       "condition": "clear_night",
       "locationLabel": "Plateau State",
       "provider": "MET Norway",
-      "updatedAt": "2026-12-13T02:55:40.010Z",
+      "updatedAt": "2026-12-13T03:10:37.547Z",
       "timeZone": "Africa/Lagos",
       "days": [
         {
           "date": "2026-12-13",
           "label": "Today",
-          "condition": "clear_night",
+          "condition": "partly_cloudy",
           "high": 28,
           "low": 17
         },
@@ -33,10 +33,10 @@
       ]
     },
     "metRaw": {
-      "updated_at": "2026-12-13T01:19:37Z",
-      "firstTime": "2026-12-13T02:00:00Z",
-      "airTemperature": 18.8,
-      "entries": 92
+      "updated_at": "2026-12-13T01:18:59Z",
+      "firstTime": "2026-12-13T03:00:00Z",
+      "airTemperature": 18.1,
+      "entries": 91
     }
   },
   "weather-Oslo": {
@@ -46,7 +46,7 @@
       "condition": "clear_night",
       "locationLabel": "Oslo",
       "provider": "MET Norway",
-      "updatedAt": "2026-12-13T02:55:40.227Z",
+      "updatedAt": "2026-12-13T03:10:37.765Z",
       "timeZone": "Europe/Oslo",
       "days": [
         {
@@ -109,7 +109,7 @@
     "sync": {
       "totalEvents": 317,
       "statusMessage": "Synced 317 event(s) — no active stay today",
-      "lastIcalSyncAt": "2026-12-13T02:55:40.847Z"
+      "lastIcalSyncAt": "2026-12-13T03:10:38.236Z"
     }
   },
   "ssrf": {

@@ -1,7 +1,7 @@
-# GitHub Actions run 49058849910, job "Docker production image smoke" (commit 8d9be4d)
+# GitHub Actions run 49060141676, job "Docker production image smoke" (commit 63de32b)
 == build
 PASS docker build
-size=319305736 user= cmd=[tsx server/index.ts]
+size=319305688 user= cmd=[tsx server/index.ts]
 == weak JWT_SECRET is refused
 PASS weak JWT_SECRET refused (exit 1)
 == production container
