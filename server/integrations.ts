@@ -1,3 +1,5 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import {
   checkoutAndPurgeRoom,
   getPropertyById,
@@ -9,6 +11,106 @@ import {
 } from './db.js';
 import { computeCheckoutDeadline, localDateInZone } from './time.js';
 import type { Room, Stay } from './types.js';
+
+// ---------- Safe outbound fetch for iCal feeds ----------
+// Staff enter the feed URL, so the server must not be usable to reach internal services
+// (cloud metadata, the database host, localhost admin ports) or to download unbounded data.
+
+export const ICAL_MAX_BYTES = 2 * 1024 * 1024;
+const ICAL_MAX_REDIRECTS = 3;
+
+/** True for loopback, private, link-local, CGNAT, multicast, unspecified and similar ranges. */
+export function isNonPublicAddress(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return (
+      a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 192 && b === 0) ||
+      (a === 198 && (b === 18 || b === 19))
+    );
+  }
+  if (net.isIPv6(ip)) {
+    const v = ip.toLowerCase();
+    if (v === '::' || v === '::1') return true;
+    const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isNonPublicAddress(mapped[1]);
+    return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(v);
+  }
+  return true;
+}
+
+function privateFeedsAllowed(): boolean {
+  return process.env.ICAL_ALLOW_PRIVATE_HOSTS === '1' || process.env.NODE_ENV === 'development';
+}
+
+/** Reject URLs that are not http(s) or that resolve to a non-public address. */
+export async function assertPublicFeedUrl(
+  raw: string,
+  lookup: (host: string) => Promise<Array<{ address: string }>> = (h) => dns.lookup(h, { all: true })
+): Promise<URL> {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('iCal URL is not a valid URL');
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error('iCal URL must use https:// (or http://)');
+  }
+  if (url.username || url.password) throw new Error('iCal URL must not contain credentials');
+  if (privateFeedsAllowed()) return url;
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const addresses = net.isIP(host) ? [{ address: host }] : await lookup(host);
+  if (addresses.length === 0 || addresses.some((a) => isNonPublicAddress(a.address))) {
+    throw new Error('iCal URL must point to a public internet address');
+  }
+  return url;
+}
+
+/** GET a public feed: redirects re-checked hop by hop, body capped at ICAL_MAX_BYTES. */
+export async function fetchPublicFeed(rawUrl: string, timeoutMs = 8000): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let url = await assertPublicFeedUrl(rawUrl);
+    for (let hop = 0; ; hop++) {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'SmartHotelTV-iCalSync/1.0', Accept: 'text/calendar, text/plain;q=0.9, */*;q=0.1' },
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+        if (hop >= ICAL_MAX_REDIRECTS) throw new Error('iCal feed redirected too many times');
+        url = await assertPublicFeedUrl(new URL(res.headers.get('location')!, url).toString());
+        continue;
+      }
+      if (!res.ok) throw new Error(`iCal feed returned HTTP ${res.status}`);
+      const declared = Number(res.headers.get('content-length') || 0);
+      if (declared > ICAL_MAX_BYTES) throw new Error('iCal feed is too large');
+      if (!res.body) return '';
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > ICAL_MAX_BYTES) {
+          controller.abort();
+          throw new Error('iCal feed is too large');
+        }
+        chunks.push(value);
+      }
+      return Buffer.concat(chunks).toString('utf8');
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export interface ParsedIcalEvent {
   uid?: string;
@@ -107,17 +209,7 @@ export async function syncRoomIcal(
     if (!room.icalUrl) {
       throw new Error('No iCal URL configured for this room');
     }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(room.icalUrl, {
-      headers: { 'User-Agent': 'SmartHotelTV-iCalSync/1.0' },
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-    if (!res.ok) {
-      throw new Error(`iCal feed returned HTTP ${res.status}`);
-    }
-    icsText = await res.text();
+    icsText = await fetchPublicFeed(room.icalUrl);
   }
 
   const events = parseIcalEvents(icsText);

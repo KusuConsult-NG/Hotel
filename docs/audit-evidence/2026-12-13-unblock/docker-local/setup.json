@@ -1,0 +1,102 @@
+[
+  {
+    "id": "setup:health",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  },
+  {
+    "id": "setup:admin-login",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  },
+  {
+    "id": "setup:no-dev-seed-account",
+    "pass": true,
+    "detail": {
+      "status": 401
+    }
+  },
+  {
+    "id": "setup:no-seed-data",
+    "pass": true,
+    "detail": {
+      "status": 200,
+      "leaked": []
+    }
+  },
+  {
+    "id": "setup:spa /",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  },
+  {
+    "id": "setup:spa /admin",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  },
+  {
+    "id": "setup:spa /tv/some-room",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  },
+  {
+    "id": "setup:spa /pair",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  },
+  {
+    "id": "setup:self-hosted-fonts",
+    "pass": true,
+    "detail": {
+      "cssHref": "/assets/index-Cj1c4SlB.css",
+      "fontHref": "/assets/inter-cyrillic-ext-300-normal-CgCALhwJ.woff2",
+      "fontStatus": 200
+    }
+  },
+  {
+    "id": "setup:create-data",
+    "pass": true,
+    "detail": {
+      "property": 201,
+      "room": 201,
+      "guest": 201,
+      "reservation": 201,
+      "checkIn": 200
+    }
+  },
+  {
+    "id": "setup:paired-tv-shows-guest",
+    "pass": true,
+    "detail": {
+      "claim": 200,
+      "tv": 200
+    }
+  },
+  {
+    "id": "setup:tv-requires-device-token",
+    "pass": true,
+    "detail": {
+      "status": 401
+    }
+  },
+  {
+    "id": "setup:upload-reencode-serve",
+    "pass": true,
+    "detail": {
+      "upload": 200,
+      "media": 200
+    }
+  }
+]

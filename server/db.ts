@@ -2956,7 +2956,22 @@ export function updateRoomIntegrations(
   if (patch.wifiHiddenOverride !== undefined) {
     room.wifiHiddenOverride = patch.wifiHiddenOverride === null ? undefined : Boolean(patch.wifiHiddenOverride);
   }
-  if (patch.icalUrl !== undefined) room.icalUrl = patch.icalUrl.trim() || undefined;
+  if (patch.icalUrl !== undefined) {
+    const url = String(patch.icalUrl ?? '').trim();
+    if (url) {
+      // Scheme checked here for immediate feedback; the address is checked at fetch time.
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        throw new ValidationError('iCal URL is not a valid URL');
+      }
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        throw new ValidationError('iCal URL must start with https:// (or http://)');
+      }
+    }
+    room.icalUrl = url || undefined;
+  }
   if (patch.pmsRoomId !== undefined) room.pmsRoomId = patch.pmsRoomId.trim() || undefined;
   if (patch.wifiSsidOverride !== undefined)
     room.wifiSsidOverride = patch.wifiSsidOverride.trim() || undefined;

@@ -1,0 +1,37 @@
+[
+  {
+    "id": "verify:health",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  },
+  {
+    "id": "verify:admin-login",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  },
+  {
+    "id": "verify:data-persisted",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  },
+  {
+    "id": "verify:device-token-survives-restart",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  },
+  {
+    "id": "verify:media-persisted",
+    "pass": true,
+    "detail": {
+      "status": 200
+    }
+  }
+]

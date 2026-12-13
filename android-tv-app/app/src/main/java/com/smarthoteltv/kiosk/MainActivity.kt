@@ -36,6 +36,10 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUi()
 
+        // Debug builds only: lets the emulator E2E test read the page over DevTools.
+        // Release builds never expose the WebView to a debugger.
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
+
         webView = WebView(this)
         setContentView(webView)
 
