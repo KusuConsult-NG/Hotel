@@ -108,8 +108,8 @@ async function connectWebView(timeoutMs = 90000) {
         .split('\n')
         .map((l) => l.match(/@(webview_devtools_remote_\d+)/)?.[1])
         .filter(Boolean);
-      const pid = adb('shell', 'pidof', PKG).trim();
-      const socket = sockets.find((s) => s.endsWith(`_${pid}`));
+      const pids = adb('shell', 'pidof', PKG).trim().split(/\s+/).filter(Boolean);
+      const socket = sockets.find((s) => pids.some((pid) => s.endsWith(`_${pid}`)));
       if (socket) {
         adb('forward', 'tcp:9222', `localabstract:${socket}`);
         const targets = await (await fetch('http://localhost:9222/json')).json();
@@ -168,9 +168,25 @@ async function connectWebView(timeoutMs = 90000) {
   }
   throw new Error('WebView DevTools socket never appeared');
 }
-async function evaluate(expression) {
+/** Every time the kiosk process went away during the run and the harness reattached. */
+const restarts = [];
+async function reconnect(reason) {
+  try { cdp?.ws.close(); } catch {}
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline && !appPid()) await sleep(1000);
+  restarts.push({ at: new Date().toISOString(), reason, appPid: appPid(), foreground: foreground() });
+  await connectWebView();
+}
+async function evaluate(expression, retry = true) {
+  if (retry && cdp && cdp.ws.readyState !== WebSocket.OPEN) await reconnect('DevTools socket closed');
   const r = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-  if (r.error) throw new Error(r.error.message);
+  if (r.error) {
+    if (retry && /socket (closed|not open)/.test(r.error.message)) {
+      await reconnect(r.error.message);
+      return evaluate(expression, false);
+    }
+    throw new Error(r.error.message);
+  }
   return r.result?.result?.value;
 }
 async function waitFor(expression, timeoutMs = 30000) {
@@ -253,8 +269,21 @@ try {
   const claim = await api('POST', '/api/admin/pairing/claim', admin, { code, roomId: room.body.id });
   record('EMU-CLAIM', claim.status === 200 && stay.status === 200, { claim: claim.status, stay: stay.status });
 
-  const onTv = await waitFor(`location.pathname === '/tv/${room.body.id}' && document.body.innerText.includes('Emulator')`, 45000);
-  record('EMU-PAIRED-TV-PAGE', Boolean(onTv), { href: await evaluate('location.href') });
+  // If Android kills the kiosk before it has stored its token, it comes back with a new
+  // code; staff would enter that one, so the harness does the same (recorded as a reclaim).
+  let onTv = await waitFor(`location.pathname === '/tv/${room.body.id}' && document.body.innerText.includes('Emulator')`, 45000);
+  const reclaims = [];
+  for (let i = 0; i < 2 && !onTv; i += 1) {
+    const newCode = await waitFor(
+      `(() => { const t = document.querySelector('.font-mono')?.textContent?.trim(); return location.pathname === '/pair' && t && /^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(t) ? t : null; })()`,
+      30000
+    );
+    if (!newCode) break;
+    const again = await api('POST', '/api/admin/pairing/claim', admin, { code: newCode, roomId: room.body.id });
+    reclaims.push({ status: again.status });
+    onTv = await waitFor(`location.pathname === '/tv/${room.body.id}' && document.body.innerText.includes('Emulator')`, 45000);
+  }
+  record('EMU-PAIRED-TV-PAGE', Boolean(onTv), { href: await evaluate('location.href'), reclaims, restartsSoFar: restarts.length });
   await sleep(2500);
   screenshot('emu-02-tv-welcome.png');
 
@@ -272,10 +301,7 @@ try {
     })`);
   const onRoomPage = `location.pathname === '/tv/${room.body.id}' && document.body.innerText.includes('Emulator')`;
   async function reattach() {
-    try { cdp?.ws.close(); } catch {}
-    const deadline = Date.now() + 60000;
-    while (Date.now() < deadline && !appPid()) await sleep(1000);
-    await connectWebView();
+    await reconnect('process changed during remote-key run');
     return waitFor(onRoomPage, 45000);
   }
   const attempts = [];
@@ -401,9 +427,9 @@ try {
     console.log('---- logcat (filtered) ----\n' + relevant.join('\n'));
   } catch {}
 }
-console.log(JSON.stringify({ keyLog, systemKills: systemKills() }));
+console.log(JSON.stringify({ keyLog, restarts, systemKills: systemKills() }));
 
-fs.writeFileSync(path.join(OUT, 'emulator-e2e.json'), JSON.stringify(results, null, 2));
+fs.writeFileSync(path.join(OUT, 'emulator-e2e.json'), JSON.stringify({ results, restarts, systemKills: systemKills() }, null, 2));
 const failed = results.filter((r) => !r.pass);
 console.log(`emulator e2e: ${results.length - failed.length}/${results.length} passed`);
 process.exit(failed.length ? 1 : 0);
