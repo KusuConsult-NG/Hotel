@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MonitorSmartphone, RefreshCw } from 'lucide-react';
-import { checkPairingApi, initPairingApi, saveDeviceToken } from '../../lib/api';
+import { checkPairingApi, findPairedRoom, initPairingApi, saveDeviceToken } from '../../lib/api';
 
 export function PairingScreen() {
   const navigate = useNavigate();
@@ -12,9 +12,18 @@ export function PairingScreen() {
     let active = true;
     let pollTimer: number | undefined;
 
-    initPairingApi()
+    // A screen that is still paired (e.g. restarted on this page) returns to its room.
+    findPairedRoom()
+      .then((pairedRoom) => {
+        if (!active) return null;
+        if (pairedRoom) {
+          navigate(`/tv/${encodeURIComponent(pairedRoom)}`, { replace: true });
+          return null;
+        }
+        return initPairingApi();
+      })
       .then((session) => {
-        if (!active) return;
+        if (!active || !session) return;
         setCode(session.code);
         setStatus('Waiting for front-desk staff to assign this screen to a room...');
 

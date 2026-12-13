@@ -72,6 +72,19 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 currentUrl = url ?: ""
+                savePairedUrl(url)
+            }
+
+            // Pairing moves /pair -> /tv/<room> with history.replaceState, which fires no
+            // onPageFinished; without this the kiosk reopened the pairing page after a restart
+            // (found by the emulator E2E).
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                currentUrl = url ?: currentUrl
+                savePairedUrl(url)
+            }
+
+            private fun savePairedUrl(url: String?) {
                 if (KioskPolicy.isPairedTvPage(url, serverUrl)) {
                     prefs.edit().putString(keyPairedUrl, url).apply()
                 }

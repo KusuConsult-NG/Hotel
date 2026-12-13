@@ -464,6 +464,39 @@ export async function signedAdminMediaUrl(url?: string): Promise<string> {
   return data.url;
 }
 
+/** Rooms this screen holds a device token for. */
+export function savedDeviceTokenRooms(): string[] {
+  try {
+    const rooms: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(DEVICE_TOKEN_PREFIX)) rooms.push(key.slice(DEVICE_TOKEN_PREFIX.length));
+    }
+    return rooms;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The room this screen is still paired to, so a TV that restarts on the pairing page goes
+ * back to its room instead of asking to be paired again. A token the server refuses
+ * (revoked, room deleted) is removed. When the server cannot be reached, the room is
+ * returned so the TV shows its cached, expiry-checked display rather than a pairing code.
+ */
+export async function findPairedRoom(): Promise<string | null> {
+  for (const roomId of savedDeviceTokenRooms()) {
+    try {
+      const res = await fetch(`/api/tv/${encodeURIComponent(roomId)}`, { headers: tvAuthHeaders(roomId), cache: 'no-store' });
+      if (res.ok) return roomId;
+      if (res.status === 401 || res.status === 403 || res.status === 404) clearDeviceToken(roomId);
+    } catch {
+      return roomId;
+    }
+  }
+  return null;
+}
+
 export function clearDeviceToken(roomId: string): void {
   try {
     localStorage.removeItem(`${DEVICE_TOKEN_PREFIX}${roomId}`);

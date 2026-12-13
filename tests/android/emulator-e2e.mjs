@@ -205,13 +205,21 @@ try {
   try {
     adb('shell', 'cmd', 'package', 'set-home-activity', `${PKG}/.MainActivity`);
   } catch {}
+  // Hotel installs disable the stock launcher (normally by device management); otherwise
+  // Android TV keeps sending Home, and recovery after a crash, to it.
+  let launcherDisabled = null;
+  try {
+    launcherDisabled = adb('shell', 'pm', 'disable-user', '--user', '0', 'com.google.android.tvlauncher').trim();
+  } catch (e) {
+    launcherDisabled = `failed: ${String(e.message || e).slice(0, 120)}`;
+  }
   const settle = await waitForPlayServicesToSettle();
   launch();
   await connectWebView();
   record('EMU-WEBVIEW', true, { browser: cdp.version.Browser, userAgent: cdp.version['User-Agent'], playServices: settle });
   const homeRole = adb('shell', 'cmd', 'role', 'get-role-holders', 'android.app.role.HOME').trim();
   const home = adb('shell', 'cmd', 'package', 'resolve-activity', '--brief', '-c', 'android.intent.category.HOME', '-a', 'android.intent.action.MAIN');
-  record('EMU-KIOSK-IS-HOME', homeRole.includes(PKG) || home.includes(`${PKG}/`), { homeRole, resolvedHome: home.trim().split('\n').pop() });
+  record('EMU-KIOSK-IS-HOME', home.includes(`${PKG}/`), { homeRole, launcherDisabled, resolvedHome: home.trim().split('\n').pop() });
 
   const code = await waitFor(
     `(() => { const t = document.querySelector('.font-mono')?.textContent?.trim(); return t && /^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(t) ? t : null; })()`,
@@ -328,10 +336,26 @@ try {
   const health = await api('GET', '/api/health');
   record('EMU-ONLINE', health.body.activeDisplays >= 1, { activeDisplays: health.body.activeDisplays });
 
-  // ---- the kiosk crashes: as the HOME app it comes back by itself on the paired room ----
+  // ---- Home key: the kiosk is the home screen, so Home keeps the guest on it ----
+  await key('KEYCODE_HOME');
+  await sleep(1500);
+  record('EMU-HOME-KEY', Boolean(foreground()?.startsWith(PKG)) && Boolean(await waitFor(onRoomPage, 15000).catch(() => null)), {
+    foreground: foreground(),
+  });
+
+  // ---- the kiosk process dies: as the HOME app it comes back by itself on the paired room ----
   const pidCrash = appPid();
   try { cdp.ws.close(); } catch {}
-  adb('shell', 'am', 'crash', PKG);
+  let killMethod = 'kill -9 (adb root)';
+  try {
+    adb('root');
+    await sleep(3000);
+    adb('wait-for-device');
+    adb('shell', 'kill', '-9', pidCrash);
+  } catch {
+    killMethod = 'am crash';
+    adb('shell', 'am', 'crash', PKG);
+  }
   const recoverDeadline = Date.now() + 60000;
   while (Date.now() < recoverDeadline && (!appPid() || appPid() === pidCrash)) await sleep(1000);
   const pidRecovered = appPid();
@@ -346,6 +370,7 @@ try {
     }
   }
   record('EMU-CRASH-RECOVERY', recovered, {
+    killMethod,
     pidCrash,
     pidRecovered,
     foreground: foreground(),

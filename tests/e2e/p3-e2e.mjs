@@ -3,6 +3,8 @@
  *  - P3-TV-NO-THIRD-PARTY: the TV page loads only from its own server (fonts are bundled;
  *    no Google Fonts CDN) and the bundled Plus Jakarta Sans face is used.
  *  - P3-TV-WAKE-NOTICE: the wake notice no longer imitates the TV's hardware OSD (AUD-038).
+ *  - P3-PAIR-RESTORE: a paired screen that restarts on /pair goes back to its room; after the
+ *    device is revoked, /pair shows a new code and the dead token is removed.
  *  - P3-REMOVED-STAFF-SESSION: a receptionist removed while signed in is sent back to the
  *    login form on the next load (their token stops working at once).
  *
@@ -134,6 +136,40 @@ try {
       'P3-REMOVED-STAFF-SESSION',
       signedIn && backAtLogin && dashboardGone,
       `signedInBefore=${signedIn} afterRemovalReload: loginForm=${backAtLogin} dashboardHidden=${dashboardGone}`
+    );
+    await ctx.close();
+  }
+
+  // ---------- P3-PAIR-RESTORE: a paired screen that restarts on /pair returns to its room ----------
+  {
+    const room = must(
+      await api('POST', '/api/admin/rooms', admin, { propertyId: PROP, name: `Restore ${runId}`, roomNumber: `RS-${runId}` }),
+      201,
+      'room'
+    );
+    const init = await api('POST', '/api/pairing/init');
+    const claim = must(await api('POST', '/api/admin/pairing/claim', admin, { code: init.body.code, roomId: room.id }), 200, 'pair');
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    // The token is already stored (as after pairing); the screen then restarts on /pair.
+    await page.goto(`${BASE}/pair`);
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [`${DEVICE_TOKEN_PREFIX}${room.id}`, claim.session.deviceToken]);
+    await page.goto(`${BASE}/pair`);
+    await page.waitForURL(`**/tv/${room.id}`, { timeout: 15000 }).catch(() => {});
+    const restored = new URL(page.url()).pathname === `/tv/${room.id}`;
+    await page.screenshot({ path: `${OUT}/p3-03-pair-restore.png` });
+
+    // Once the device is revoked, /pair shows a new code and the dead token is removed.
+    must(await api('POST', `/api/admin/devices/${claim.device.id}/revoke`, admin), 200, 'revoke');
+    await page.goto(`${BASE}/pair`);
+    await page.waitForFunction(() => /^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(document.querySelector('.font-mono')?.textContent?.trim() || ''), null, { timeout: 15000 }).catch(() => {});
+    const codeShown = /^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(((await page.locator('.font-mono').textContent().catch(() => '')) || '').trim());
+    const tokenLeft = await page.evaluate((k) => localStorage.getItem(k), `${DEVICE_TOKEN_PREFIX}${room.id}`);
+    const onPair = new URL(page.url()).pathname === '/pair';
+    record(
+      'P3-PAIR-RESTORE',
+      restored && onPair && codeShown && tokenLeft === null,
+      `restoredToRoom=${restored} afterRevoke: onPair=${onPair} codeShown=${codeShown} tokenRemoved=${tokenLeft === null}`
     );
     await ctx.close();
   }
