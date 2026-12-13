@@ -50,4 +50,7 @@ To ensure the TV always turns on to the Welcome Screen when the key card is inse
 - `▼` (`ArrowDown`): Open the interactive **Guest Guide** (In-Room info, Dining, Concierge, Streaming Apps).
 - `◀` / `▶` (`ArrowLeft` / `ArrowRight`): Switch Guest Guide tabs.
 - `▲` (`ArrowUp`) or `Esc` / `Back`: Close Guest Guide.
-- `K`: Simulate a Key-Card Wake (`HDMI3 1920*1080P @ 60Hz` banner) for demos.
+- `K` (keyboard only): show the short "Welcome / Display ready" wake notice, for demos. The TV's own "HDMI3" banner comes from the TV, not from this page (AUD-038).
+- Samsung (Back = 10009) and LG (Back = 461) remote keys are understood too (DEC-041).
+
+> The chosen room set-up is an Android TV box on HDMI 3 (DEC-043): see `docs/DEPLOYMENT_GUIDE.md` §4 and `android-tv-app/provision.sh`. The Mini PC notes above stay for reference; a Mini PC needs a USB-CEC adapter before the TV remote can reach it.

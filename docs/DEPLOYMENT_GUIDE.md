@@ -45,16 +45,27 @@ docker compose up -d --build
 ## 3. Mini PC Room Client Deployment
 Follow `kiosk/SETUP_GUIDE.md` using `kiosk/mini-pc-kiosk.sh` and `kiosk/smart-hotel-tv.service` (Ubuntu/Debian) or Edge/Chrome `--kiosk` (Windows). Keep Mini PC on unswitched power behind the TV for 2–4 second wake latency when key card powers the TV.
 
-## 4. Android TV / Google TV Deployment
-Build the kiosk for your server: `gradle :app:assembleRelease -PkioskServerUrl=https://tv.yourhotel.com` (release builds refuse a non-HTTPS URL; debug builds default to `http://10.0.2.2:3001`, the emulator's host). Install with ADB or an MDM (Headwind MDM / Esper) and make the kiosk the home screen, as the emulator test does:
+## 4. Android TV box on HDMI (chosen set-up, DEC-043)
+Each room gets an Android TV box on the TV's HDMI 3, as in the reference video. The TV remote's keys reach the box over HDMI-CEC, so "Press ▼ for the guest guide" works with the TV's own remote.
 
+**Hardware per room**
+- An Android TV box (Android 10 or newer) whose **home app can be changed**. Plain Android TV boxes usually allow it; Google TV devices may not without MDM/device-owner set-up. Run `provision.sh` on the pilot box before buying more: it reports whether the kiosk became the home screen.
+- Power the box from an **unswitched wall socket with its own adapter, not from the TV's USB port**: the key card cuts the TV's power, and the box must stay on so the screen is ready 2–4 s after the card goes in.
+- Ethernet if possible; otherwise staff Wi-Fi, not guest Wi-Fi.
+
+**Build the app for your server** (once hosting is decided): `gradle :app:assembleRelease -PkioskServerUrl=https://tv.yourhotel.com`. Release builds refuse a non-HTTPS URL; debug builds point at `http://10.0.2.2:3001`, the emulator's host. A release build also needs a signing key, kept as a CI secret.
+
+**Set up each box** from a laptop with `adb` (enable Developer options → USB/Network debugging on the box, then `adb connect <box-ip>:5555`):
 ```bash
-adb install -r app-release.apk
-adb shell cmd role add-role-holder android.app.role.HOME com.smarthoteltv.kiosk
-adb shell pm disable-user --user 0 com.google.android.tvlauncher
+bash android-tv-app/provision.sh app-release.apk
 ```
+It installs the kiosk as the home screen, disables the stock launchers, turns off the screensaver, display timeout and sleep timer, keeps the box awake while powered, exempts the kiosk from battery saving, keeps HDMI-CEC on but stops the box switching itself off when the TV goes to standby, and turns on network time. It then reads every setting back and ends with `== result: PASS` or lists what failed. CI runs it on the Android TV emulator before the kiosk E2E.
 
-With the stock launcher still enabled, Android TV sends Home (and the screen shown after the kiosk is killed) to the stock launcher. Google TV devices may not allow a third-party home app at all without device-owner/MDM provisioning — check on the target model. After pairing, the kiosk reopens its room on restart; `npm run test:emulator` (`tests/android/emulator-e2e.mjs`) runs this flow on an Android TV emulator and CI runs it on every push. Physical remote and HDMI-CEC behaviour still need a pilot on the real TV model.
+**On the TV** (hotel/service menu): power-on input = the box's HDMI port, power-on state = on, HDMI-CEC on (Samsung Anynet+, LG SimpLink, Sony Bravia Sync, Hisense/TCL CEC Control). Then pair the room from the dashboard. After pairing, the kiosk reopens its room after any restart (DEC-038).
+
+**By hand on the box:** turn off automatic app updates in the Play Store, so an update does not interrupt a guest.
+
+**Pilot checks** (real TV, real remote — REQ-044): key card in → welcome screen within ~4 s; ▼, arrows, OK and Back on the TV remote drive the guide; unplug the box's power and plug it back in → room screen returns by itself; network cable out → cached screen stays, guest data disappears after checkout; a full stay (check-in, occasion, checkout day).
 
 ## 5. Verifying the property's own booking calendars (REQ-038)
 Calendar export links contain an access token: anyone with the link can read the bookings. Keep them out of chat, tickets and git.
@@ -94,5 +105,5 @@ If the room screens are not Android TV, the TV page runs in the TV's own web bro
 
 Send a photo of the screen (or the summary code) to whoever maintains the system. The TV page's styling needs Chromium 111 or newer (Tailwind CSS 4: `@layer`, `oklch()`, `color-mix()`). Many TVs sold before 2025 ship an older engine, so expect amber on older models; the fix is a compatibility build of the CSS, decided once a real TV model has been checked.
 
-Also check on the real TV, because the page cannot: whether the browser can be made to open the TV page at power-on and stay in full screen (often needs the maker's hotel/"Pro" mode or a packaged app), whether Back leaves the browser instead of reaching the page, and screen sleep settings. A Mini PC on HDMI (§3) avoids all of this.
+Also check on the real TV, because the page cannot: whether the browser can be made to open the TV page at power-on and stay in full screen (often needs the maker's hotel/"Pro" mode or a packaged app), whether Back leaves the browser instead of reaching the page, and screen sleep settings. An Android TV box on HDMI (§4, the chosen set-up) avoids all of this.
 

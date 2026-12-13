@@ -6,7 +6,7 @@ What must be true before the first real guest sees a TV. Written 2026-12-13. Eac
 | Item | Why it matters | Status |
 | :--- | :--- | :--- |
 | Hosting: Render paid instance with a persistent disk (DEC-013), or own server / Mini PC with Docker | On Render's free plan the database and uploads are wiped on every deploy | Waiting for owner |
-| Which TVs: Android TV / Google TV, Samsung (Tizen), LG (webOS), other, or a Mini PC on HDMI | Decides how the TV page is installed and whether the styling works (§3) | Waiting for owner: open `/tv-check.html` on each TV model |
+| Room screen device | Decides how the TV page is installed | **Decided 2026-12-13: Android TV box on HDMI 3 (DEC-043).** Pilot box still to be bought and tested |
 | Logo and real room photos (welcome, checkout) uploaded per property | The video's look depends on them; without them the TV shows drawn placeholders | Waiting for owner |
 | Domain name and HTTPS | Release Android builds refuse a non-HTTPS server; staff log in over it | Waiting for owner |
 | Booking feeds: Airbnb/Booking.com export links, PMS access | REQ-038 stays BLOCKED until a real feed passes `LIVE-ICAL-OWNER` | Waiting for owner: add the `LIVE_ICAL_FEEDS` repository secret (guide §5) |
@@ -20,9 +20,11 @@ What must be true before the first real guest sees a TV. Written 2026-12-13. Eac
 - [ ] Each property's time zone and check-out time set correctly (they drive the checkout erase).
 
 ## 3. TVs
-- [ ] Open `https://<server>/tv-check.html` in the browser of one TV of each model. Green: go on. Amber: the TV page would show without its styling; needs a CSS compatibility build before go-live. Red: use a Mini PC or Android TV box on that TV instead.
-- [ ] On the same TV, press arrows, OK and Back: each should appear under "Last remote keys". If Back closes the browser instead, plan for the maker's hotel mode or a packaged app.
-- [ ] Android TV: install the kiosk as home app (guide §4). Other TVs: find out how the TV opens the page at power-on (hotel/"Pro" mode, packaged web app) or use a Mini PC (guide §3).
+Chosen set-up: an Android TV box on each TV's HDMI 3 (DEC-043, guide §4).
+- [ ] One pilot box bought (Android 10+, home app can be changed), powered from an unswitched wall socket — not the TV's USB port.
+- [ ] `bash android-tv-app/provision.sh app-release.apk` on the pilot box ends with `== result: PASS` (it reports if the kiosk cannot become the home screen; then choose another box model before buying more).
+- [ ] TV hotel/service menu: power-on input = the box's HDMI port, power-on state = on, HDMI-CEC on.
+- [ ] Key card in → welcome screen within about 4 s; the TV remote's ▼, arrows, OK and Back drive the guide.
 - [ ] Pair each TV from the dashboard; switch the TV off and on and confirm it returns to its room, not to the pairing code.
 - [ ] Pilot one real room for a full stay: check-in greeting, guide navigation with the real remote, checkout at the deadline (guest name gone from the TV).
 
