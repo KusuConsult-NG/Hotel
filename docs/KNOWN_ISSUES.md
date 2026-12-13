@@ -107,3 +107,8 @@ Closed: REQ-009 (live MET Norway in CI) and REQ-045 (Docker production smoke in 
 - **Minor difference, kept:** the bottom bar spans the full width; in the video it starts at the text column. Say if it should match exactly.
 - **Owner action:** upload the property logo and real welcome/checkout room photos (Property Settings); until then the TV shows drawn placeholders.
 - **Still blocked:** REQ-038 (own booking feeds / PMS credentials), REQ-044 (physical TV, remote, HDMI-CEC).
+
+## Open after choosing Android TV boxes (2026-12-13)
+- **Decided:** each room uses an Android TV box on HDMI 3 (DEC-043); `android-tv-app/provision.sh` sets a box up and checks it. Tested on the Android TV emulator in CI only.
+- **Not yet checked on a real box:** whether the box model lets the kiosk become the home screen (Google TV devices may not), whether the TV remote's keys reach the box over CEC on the owner's TV, and whether the box stays awake when the TV loses power. These are the pilot checks in the deployment guide §4 (REQ-044, BLOCKED until hardware).
+- **Open:** a signed release build of the kiosk needs the server's HTTPS address (hosting decision, DEC-013) and a signing key kept as a CI secret.
