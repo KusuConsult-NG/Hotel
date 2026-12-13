@@ -196,13 +196,22 @@ try {
   adb('logcat', '-c');
   // Installed as a hotel TV would be: the kiosk is the home app, so Android restarts it
   // whenever it is killed or crashes, and Home never leaves it.
-  adb('shell', 'cmd', 'package', 'set-home-activity', `${PKG}/.MainActivity`);
+  // Since Android 10 the home app is a role; set-home-activity alone does not change it.
+  try {
+    adb('shell', 'cmd', 'role', 'add-role-holder', 'android.app.role.HOME', PKG);
+  } catch (e) {
+    console.log(`role add-role-holder failed: ${String(e.message || e).slice(0, 200)}`);
+  }
+  try {
+    adb('shell', 'cmd', 'package', 'set-home-activity', `${PKG}/.MainActivity`);
+  } catch {}
   const settle = await waitForPlayServicesToSettle();
   launch();
   await connectWebView();
   record('EMU-WEBVIEW', true, { browser: cdp.version.Browser, userAgent: cdp.version['User-Agent'], playServices: settle });
+  const homeRole = adb('shell', 'cmd', 'role', 'get-role-holders', 'android.app.role.HOME').trim();
   const home = adb('shell', 'cmd', 'package', 'resolve-activity', '--brief', '-c', 'android.intent.category.HOME', '-a', 'android.intent.action.MAIN');
-  record('EMU-KIOSK-IS-HOME', home.includes(`${PKG}/`), { resolvedHome: home.trim().split('\n').pop() });
+  record('EMU-KIOSK-IS-HOME', homeRole.includes(PKG) || home.includes(`${PKG}/`), { homeRole, resolvedHome: home.trim().split('\n').pop() });
 
   const code = await waitFor(
     `(() => { const t = document.querySelector('.font-mono')?.textContent?.trim(); return t && /^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(t) ? t : null; })()`,
@@ -327,11 +336,22 @@ try {
   while (Date.now() < recoverDeadline && (!appPid() || appPid() === pidCrash)) await sleep(1000);
   const pidRecovered = appPid();
   let recovered = false;
+  let recoveryError = null;
   if (pidRecovered && pidRecovered !== pidCrash) {
-    await connectWebView();
-    recovered = Boolean(await waitFor(onRoomPage, 45000));
+    try {
+      await connectWebView(45000);
+      recovered = Boolean(await waitFor(onRoomPage, 45000));
+    } catch (e) {
+      recoveryError = String(e?.message || e);
+    }
   }
-  record('EMU-CRASH-RECOVERY', recovered, { pidCrash, pidRecovered, foreground: foreground(), href: recovered ? await evaluate('location.href') : null });
+  record('EMU-CRASH-RECOVERY', recovered, {
+    pidCrash,
+    pidRecovered,
+    foreground: foreground(),
+    recoveryError,
+    href: recovered ? await evaluate('location.href') : null,
+  });
   screenshot('emu-04-after-crash-recovery.png');
 
   // ---- app stopped and started again: it reopens the paired room, not the pairing page ----
