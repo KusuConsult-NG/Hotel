@@ -30,9 +30,22 @@ function record(id, pass, detail) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 << 20 });
+const keyLog = [];
+const foreground = () => {
+  try {
+    return (adb('shell', 'dumpsys', 'activity', 'activities').match(/topResumedActivity=.*?\{[^}]*\s(\S+\/\S+)/) || [])[1] || null;
+  } catch {
+    return null;
+  }
+};
 const key = async (name) => {
   adb('shell', 'input', 'keyevent', name);
   await sleep(900);
+  let pid = '';
+  try {
+    pid = adb('shell', 'pidof', PKG).trim();
+  } catch {}
+  keyLog.push({ key: name, appPid: pid || null, foreground: foreground() });
 };
 function screenshot(name) {
   const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 });
@@ -73,6 +86,11 @@ async function connectWebView(timeoutMs = 90000) {
           });
           let id = 0;
           const pending = new Map();
+          const failAll = (why) => {
+            for (const [, done] of pending) done({ error: { message: why } });
+            pending.clear();
+          };
+          ws.onclose = () => failAll('DevTools socket closed');
           ws.onmessage = (m) => {
             const msg = JSON.parse(m.data);
             if (msg.id && pending.has(msg.id)) {
@@ -87,8 +105,21 @@ async function connectWebView(timeoutMs = 90000) {
             send: (method, params = {}) =>
               new Promise((ok) => {
                 id += 1;
-                pending.set(id, ok);
-                ws.send(JSON.stringify({ id, method, params }));
+                const myId = id;
+                const timer = setTimeout(() => {
+                  pending.delete(myId);
+                  ok({ error: { message: `CDP ${method} timed out` } });
+                }, 10000);
+                pending.set(myId, (msg) => {
+                  clearTimeout(timer);
+                  ok(msg);
+                });
+                if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ id: myId, method, params }));
+                else {
+                  clearTimeout(timer);
+                  pending.delete(myId);
+                  ok({ error: { message: 'DevTools socket not open' } });
+                }
               }),
           };
           return cdp;
@@ -103,6 +134,7 @@ async function connectWebView(timeoutMs = 90000) {
 }
 async function evaluate(expression) {
   const r = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r.error) throw new Error(r.error.message);
   return r.result?.result?.value;
 }
 async function waitFor(expression, timeoutMs = 30000) {
@@ -227,12 +259,19 @@ try {
   record('EMU-RELAUNCH-PERSISTS', Boolean(back), { href: await evaluate('location.href') });
   screenshot('emu-04-after-relaunch.png');
 } catch (error) {
-  record('EMU-EXCEPTION', false, { error: String(error?.stack || error) });
+  record('EMU-EXCEPTION', false, { error: String(error?.stack || error), keyLog });
   try {
     screenshot('emu-99-failure.png');
-    fs.writeFileSync(path.join(OUT, 'logcat.txt'), adb('logcat', '-d', '-t', '2000'));
+    const log = adb('logcat', '-d', '-t', '3000');
+    fs.writeFileSync(path.join(OUT, 'logcat.txt'), log);
+    const relevant = log
+      .split('\n')
+      .filter((l) => /smarthoteltv|ActivityTaskManager|AndroidRuntime|chromium|WindowManager.*Back|FATAL|BackNavigation/i.test(l))
+      .slice(-80);
+    console.log('---- logcat (filtered) ----\n' + relevant.join('\n'));
   } catch {}
 }
+console.log(JSON.stringify({ keyLog }));
 
 fs.writeFileSync(path.join(OUT, 'emulator-e2e.json'), JSON.stringify(results, null, 2));
 const failed = results.filter((r) => !r.pass);

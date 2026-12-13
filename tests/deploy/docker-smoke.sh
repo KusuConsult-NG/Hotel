@@ -40,6 +40,7 @@ wait_healthy() {
   done
   return 1
 }
+health_log() { docker inspect -f '{{json .State.Health}}' "$1" 2>&1 | tee -a "$SUMMARY"; docker logs "$1" 2>&1 | tail -30; }
 
 note "== build"
 if [ "${SKIP_BUILD:-0}" = 1 ]; then
@@ -63,14 +64,14 @@ docker run -d --name hotel-smoke -p "$PORT:3001" \
   -e NODE_ENV=production -e JWT_SECRET="$(openssl rand -hex 32)" \
   -e DEFAULT_ADMIN_EMAIL=smoke-admin@example.test -e DEFAULT_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
   -v hotel-smoke-data:/app/data "$IMAGE" >/dev/null
-if wait_healthy hotel-smoke; then pass "container healthy"; else bad "container never became healthy"; docker logs hotel-smoke 2>&1 | tail -50; exit 1; fi
+if wait_healthy hotel-smoke; then pass "container healthy"; else bad "container never became healthy"; health_log hotel-smoke; exit 1; fi
 
 export BASE="http://localhost:$PORT" ADMIN_EMAIL=smoke-admin@example.test ADMIN_PASSWORD STATE_FILE="$OUT_DIR/state.json"
 PHASE=setup OUT="$OUT_DIR/setup.json" node tests/deploy/docker-smoke.mjs && pass "setup checks" || bad "setup checks"
 
 note "== restart persistence"
 docker restart hotel-smoke >/dev/null
-if wait_healthy hotel-smoke; then pass "healthy after restart"; else bad "unhealthy after restart"; fi
+if wait_healthy hotel-smoke; then pass "healthy after restart"; else bad "unhealthy after restart"; health_log hotel-smoke; fi
 PHASE=verify OUT="$OUT_DIR/verify.json" node tests/deploy/docker-smoke.mjs && pass "persistence checks" || bad "persistence checks"
 docker logs hotel-smoke > "$OUT_DIR/container.log" 2>&1
 
@@ -87,7 +88,7 @@ if wait_healthy hotel-smoke-otp; then
   wait_healthy hotel-smoke-otp || true
   if [ "$(docker logs hotel-smoke-otp 2>&1 | grep -c 'password:')" = 1 ]; then pass "one-time password printed only once"; else bad "one-time password printed again after restart"; fi
 else
-  bad "otp container never became healthy"
+  bad "otp container never became healthy"; health_log hotel-smoke-otp
 fi
 
 note "== docker compose"

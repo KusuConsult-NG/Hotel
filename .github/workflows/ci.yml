@@ -132,6 +132,9 @@ jobs:
           LIVE_EVIDENCE: /tmp/live/live-network.json
         run: npm run test:live
       - if: always()
+        name: Print evidence
+        run: cat /tmp/live/live-network.json || true
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: live-network-evidence
@@ -151,6 +154,9 @@ jobs:
         env:
           OUT_DIR: /tmp/docker-smoke
         run: bash tests/deploy/docker-smoke.sh
+      - if: always()
+        name: Print evidence
+        run: cat /tmp/docker-smoke/summary.txt /tmp/docker-smoke/setup.json /tmp/docker-smoke/verify.json || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -209,6 +215,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: npm run test:emulator
+      - if: always()
+        name: Print evidence
+        run: cat /tmp/emu/out/emulator-e2e.json || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
