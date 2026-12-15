@@ -361,3 +361,14 @@ Evidence: `docs/audit-evidence/2026-12-13-video/`. The video itself and its fram
 - Defect found by the comparison: the left picture faded out at 46% of the screen width while the text column starts at 35%, so the placeholder drawings (balloons, window frame, bed) ran behind the headline, the stay card and the checkout thank-you line (`before-fix-*.png`). The video's photo has faded out before the text. The picture now ends at 34%.
 - The checkout screenshot uses a staff screen override on a room with a resident, so the check does not depend on the time of day; the override is removed afterwards.
 - Not covered: the owner's own room photos (uploaded per property), and the TV's power-on/HDMI behaviour (REQ-044, BLOCKED).
+## Build check of commit e93239d (Tizen/webOS wrappers, Device Owner hook, key-card webhook) — 2026-12-15
+
+| Check | Result |
+| :--- | :--- |
+| `npm run typecheck` / `npm test` / `npm run test:audit` / `npm run build` | exit 0 / **99/99** / **31/31** / exit 0 |
+| GitHub CI on e93239d | Gates, Android kiosk APK build, Docker smoke and live network jobs passed |
+| `KEYCARD-*` (new, `tests/keycard_webhook.test.ts`) | **Fails on e93239d** (`tv_wake` counted by the server: expected 0, actual 1); **passes** after the fix |
+| Tizen `.wgt` / webOS `.ipk` packaging, Device Owner data wipe | **BLOCKED** (no Tizen Studio, webOS CLI, TV hardware or provisioned Device Owner box) |
+
+- Defects found in the key-card webhook and fixed: (1) the server recorded `tv_wake` and each TV records it again when it receives `wake`, so every insertion counted twice; the server no longer records it. (2) `wake`/`standby` went to every stream of the room, admin previews included; they now go to paired screens only (`physicalDisplays`, as the admin wake endpoint does), and `notifiedDisplays` counts only those. The event name is now checked before the room lookup.
+- Tests: KEYCARD-AUTH (no or wrong secret: 401), KEYCARD-ISOLATION (property A's secret on property B's room: 404, nothing audited), KEYCARD-VALIDATION (unknown event: 400), KEYCARD-NO-DOUBLE-COUNT (insertion audited once, no server-side `tv_wake`; removal audited).
