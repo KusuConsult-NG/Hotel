@@ -922,6 +922,10 @@ export function createApp() {
     const roomId = typeof req.body?.roomId === 'string' ? req.body.roomId.trim() : '';
     const pmsRoomId = typeof req.body?.pmsRoomId === 'string' ? req.body.pmsRoomId.trim() : '';
     const event = String(req.body?.event || '');
+    if (event !== 'card_inserted' && event !== 'card_removed') {
+      res.status(400).json({ error: 'event must be "card_inserted" or "card_removed"' });
+      return;
+    }
 
     const room = roomId
       ? getRoomById(roomId)
@@ -933,14 +937,11 @@ export function createApp() {
       return;
     }
 
-    if (event !== 'card_inserted' && event !== 'card_removed') {
-      res.status(400).json({ error: 'event must be "card_inserted" or "card_removed"' });
-      return;
-    }
-
-    const clients = roomClients.get(room.id);
+    // Paired room screens only: admin previews must not wake or dim (same rule as the admin
+    // wake endpoint). The TV records the tv_wake analytics event itself when it receives
+    // 'wake', so recording it here as well would count every key-card insertion twice.
+    const clients = physicalDisplays(room.id);
     if (event === 'card_inserted') {
-      recordAnalyticsEvent(room.propertyId, room.id, 'tv_wake');
       logAudit({
         actor: 'hardware:keycard',
         action: 'KEYCARD_INSERTED',
@@ -948,15 +949,13 @@ export function createApp() {
         propertyId: room.propertyId,
         details: `Room ${room.roomNumber} key card inserted — waking TV`,
       });
-      if (clients) {
-        for (const client of clients) {
-          sendSseEvent(client, 'wake', {
-            source: 'keycard',
-            hdmiInput: 'HDMI3',
-            resolution: '1920*1080P @ 60Hz',
-            timestamp: new Date().toISOString(),
-          });
-        }
+      for (const client of clients) {
+        sendSseEvent(client, 'wake', {
+          source: 'keycard',
+          hdmiInput: 'HDMI3',
+          resolution: '1920*1080P @ 60Hz',
+          timestamp: new Date().toISOString(),
+        });
       }
       await broadcastRoomUpdate(room.id, 'update');
     } else {
@@ -967,14 +966,12 @@ export function createApp() {
         propertyId: room.propertyId,
         details: `Room ${room.roomNumber} key card removed — entering standby dim`,
       });
-      if (clients) {
-        for (const client of clients) {
-          sendSseEvent(client, 'standby', { timestamp: new Date().toISOString() });
-        }
+      for (const client of clients) {
+        sendSseEvent(client, 'standby', { timestamp: new Date().toISOString() });
       }
     }
 
-    res.json({ ok: true, roomId: room.id, event, notifiedDisplays: clients?.size ?? 0 });
+    res.json({ ok: true, roomId: room.id, event, notifiedDisplays: clients.length });
   });
 
   // ---------- PROTECTED ADMIN DASHBOARD ENDPOINTS ----------

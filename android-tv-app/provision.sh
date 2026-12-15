@@ -12,7 +12,10 @@
 #      while powered, kiosk exempt from battery saving;
 #   4. keeps HDMI-CEC on (the TV remote's keys reach the box) but stops the box switching itself off
 #      when the TV goes to standby, so the room screen is ready the moment the key card powers the TV;
-#   5. takes the time from the network (the TV clock and the welcome/checkout timing use it).
+#   5. takes the time from the network (the TV clock and the welcome/checkout timing use it);
+#   6. with DEVICE_OWNER=1, makes the kiosk device owner, so checkout can clear the guest's
+#      Netflix / YouTube / Prime Video logins. Android allows this only on a box with no Google
+#      account signed in (a freshly reset box); it cannot be undone without a factory reset.
 # Exit code 0 only when every required check passes. Safe to run again.
 set -uo pipefail
 
@@ -58,6 +61,19 @@ sh_ settings put global hdmi_control_auto_device_off_enabled 0
 # 5. Network time.
 sh_ settings put global auto_time 1
 
+# 6. Device owner (optional; needed for the checkout wipe of streaming-app logins).
+ADMIN="$PKG/.KioskAdminReceiver"
+# Many Android TV builds do not declare the device-admin feature; on those boxes Android refuses
+# any device owner, so the checkout wipe of streaming-app logins cannot work on that model.
+if sh_ pm list features | grep -qx "feature:android.software.device_admin"; then admin_feature=1; else admin_feature=0; fi
+info "device-admin feature (android.software.device_admin): $([ $admin_feature = 1 ] && echo present || echo absent)"
+if [ "${DEVICE_OWNER:-0}" = "1" ] && [ $admin_feature = 1 ]; then
+  if ! sh_ dpm list-owners | grep -q "$PKG"; then
+    out="$(adb shell dpm set-device-owner "$ADMIN" 2>&1 | tr -d '\r')"
+    info "dpm set-device-owner: $out"
+  fi
+fi
+
 # Read everything back.
 check() { # name namespace key expected
   local v; v="$(sh_ settings get "$2" "$3")"
@@ -77,6 +93,12 @@ holders="$(sh_ cmd role get-role-holders android.app.role.HOME)"
 resolved="$(sh_ cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1)"
 if [ "$holders" = "$PKG" ] || [ "$resolved" = "$PKG/.MainActivity" ]; then ok "kiosk is the home screen (role: ${holders:-none}, resolves: $resolved)"
 else bad "kiosk is not the home screen (role: ${holders:-none}, resolves: $resolved) — on Google TV this may need MDM/device-owner set-up"; fi
+
+owners="$(sh_ dpm list-owners)"
+if printf '%s' "$owners" | grep -q "$PKG"; then ok "kiosk is device owner (checkout clears streaming-app logins)"
+elif [ "${DEVICE_OWNER:-0}" = "1" ] && [ $admin_feature = 0 ]; then bad "this box does not support device owner (no android.software.device_admin): checkout cannot clear streaming-app logins on this model"
+elif [ "${DEVICE_OWNER:-0}" = "1" ]; then bad "kiosk is not device owner — remove every account from the box (or factory reset it) and run again"
+else info "kiosk is not device owner: checkout will not clear streaming-app logins (run with DEVICE_OWNER=1 on a reset box)"; fi
 
 # Start it and confirm it is in front.
 sh_ input keyevent KEYCODE_HOME >/dev/null

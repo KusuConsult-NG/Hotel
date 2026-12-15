@@ -358,6 +358,44 @@ try {
   const afterNav = await evaluate('location.href');
   record('EMU-NAV-LOCK', afterNav.startsWith(`http://10.0.2.2:3001/tv/${room.body.id}`), { afterNav });
 
+  // ---- checkout wipe of streaming-app logins (device owner; CI asks for it when the image allows it) ----
+  // The bridge must return true only when it asked Android to clear at least one installed
+  // streaming app, and false when none is installed. Netflix / Prime are not on the emulator
+  // image, so a cleared real login is not shown here (BLOCKED: needs a real box and accounts).
+  {
+    const adbOut = (...args) => {
+      try {
+        return adb(...args);
+      } catch (e) {
+        return String(e?.stdout || '');
+      }
+    };
+    const owners = adbOut('shell', 'dpm', 'list-owners').replace(/\r/g, '');
+    const deviceOwner = owners.includes(PKG);
+    const adminFeature = adbOut('shell', 'pm', 'list', 'features').includes('feature:android.software.device_admin');
+    const streaming = ['com.netflix.ninja', 'com.google.android.youtube.tv', 'com.amazon.amazonvideo.livingroom'];
+    // `pm path` exits non-zero for a package that is not installed.
+    const isInstalled = (p) => {
+      return adbOut('shell', 'pm', 'path', p).includes('package:');
+    };
+    const installed = streaming.filter(isInstalled);
+    adb('logcat', '-c');
+    const returned = await evaluate(
+      `typeof AndroidBridge?.clearStreamingAppData === 'function' ? AndroidBridge.clearStreamingAppData() : 'missing'`
+    );
+    await sleep(4000);
+    const callbacks = adbOut('logcat', '-d', '-s', 'SmartHotelKiosk:*')
+      .split('\n')
+      .filter((l) => l.includes('clearApplicationUserData'));
+    const cleared = installed.every((p) => callbacks.some((l) => l.includes(`(${p}) succeeded=true`)));
+    // Without the device-admin feature Android allows no device owner: the bridge must then say
+    // false (nothing cleared) rather than claim success. With it, CI provisions device owner.
+    const pass = adminFeature
+      ? deviceOwner && (installed.length ? returned === true && cleared : returned === false)
+      : !deviceOwner && returned === false;
+    record('EMU-DEVICE-OWNER-WIPE', pass, { adminFeature, owners: owners.trim(), installed, returned, callbacks });
+  }
+
   // ---- TV is reported online to the server ----
   const health = await api('GET', '/api/health');
   record('EMU-ONLINE', health.body.activeDisplays >= 1, { activeDisplays: health.body.activeDisplays });
