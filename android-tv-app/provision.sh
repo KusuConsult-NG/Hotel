@@ -63,7 +63,11 @@ sh_ settings put global auto_time 1
 
 # 6. Device owner (optional; needed for the checkout wipe of streaming-app logins).
 ADMIN="$PKG/.KioskAdminReceiver"
-if [ "${DEVICE_OWNER:-0}" = "1" ]; then
+# Many Android TV builds do not declare the device-admin feature; on those boxes Android refuses
+# any device owner, so the checkout wipe of streaming-app logins cannot work on that model.
+if sh_ pm list features | grep -qx "feature:android.software.device_admin"; then admin_feature=1; else admin_feature=0; fi
+info "device-admin feature (android.software.device_admin): $([ $admin_feature = 1 ] && echo present || echo absent)"
+if [ "${DEVICE_OWNER:-0}" = "1" ] && [ $admin_feature = 1 ]; then
   if ! sh_ dpm list-owners | grep -q "$PKG"; then
     out="$(adb shell dpm set-device-owner "$ADMIN" 2>&1 | tr -d '\r')"
     info "dpm set-device-owner: $out"
@@ -92,6 +96,7 @@ else bad "kiosk is not the home screen (role: ${holders:-none}, resolves: $resol
 
 owners="$(sh_ dpm list-owners)"
 if printf '%s' "$owners" | grep -q "$PKG"; then ok "kiosk is device owner (checkout clears streaming-app logins)"
+elif [ "${DEVICE_OWNER:-0}" = "1" ] && [ $admin_feature = 0 ]; then bad "this box does not support device owner (no android.software.device_admin): checkout cannot clear streaming-app logins on this model"
 elif [ "${DEVICE_OWNER:-0}" = "1" ]; then bad "kiosk is not device owner — remove every account from the box (or factory reset it) and run again"
 else info "kiosk is not device owner: checkout will not clear streaming-app logins (run with DEVICE_OWNER=1 on a reset box)"; fi
 

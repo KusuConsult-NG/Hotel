@@ -365,6 +365,7 @@ try {
   {
     const owners = adb('shell', 'dpm', 'list-owners').replace(/\r/g, '');
     const deviceOwner = owners.includes(PKG);
+    const adminFeature = adb('shell', 'pm', 'list', 'features').includes('feature:android.software.device_admin');
     const streaming = ['com.netflix.ninja', 'com.google.android.youtube.tv', 'com.amazon.amazonvideo.livingroom'];
     const installed = streaming.filter((p) => adb('shell', 'pm', 'path', p).includes('package:'));
     adb('logcat', '-c');
@@ -376,8 +377,12 @@ try {
       .split('\n')
       .filter((l) => l.includes('clearApplicationUserData'));
     const cleared = installed.every((p) => callbacks.some((l) => l.includes(`(${p}) succeeded=true`)));
-    const pass = deviceOwner && (installed.length ? returned === true && cleared : returned === false);
-    record('EMU-DEVICE-OWNER-WIPE', pass, { owners: owners.trim(), installed, returned, callbacks });
+    // Without the device-admin feature Android allows no device owner: the bridge must then say
+    // false (nothing cleared) rather than claim success. With it, CI provisions device owner.
+    const pass = adminFeature
+      ? deviceOwner && (installed.length ? returned === true && cleared : returned === false)
+      : !deviceOwner && returned === false;
+    record('EMU-DEVICE-OWNER-WIPE', pass, { adminFeature, owners: owners.trim(), installed, returned, callbacks });
   }
 
   // ---- TV is reported online to the server ----

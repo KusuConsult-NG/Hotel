@@ -65,7 +65,7 @@ It installs the kiosk as the home screen, disables the stock launchers, turns of
 ```bash
 DEVICE_OWNER=1 bash android-tv-app/provision.sh app-release.apk
 ```
-It then reports `kiosk is device owner`. Device owner is removed only by a factory reset. Without it, provisioning still passes and only prints that checkout will not clear streaming-app logins. CI provisions the emulator this way and checks the bridge (`EMU-DEVICE-OWNER-WIPE`); clearing a real Netflix/Prime login needs a real box (BLOCKED until the pilot).
+It then reports `kiosk is device owner`. **Not every Android TV box allows this:** many Android TV builds do not declare the `android.software.device_admin` feature, and then Android refuses any device owner. `provision.sh` prints whether the feature is present; with `DEVICE_OWNER=1` on a box without it, provisioning fails with "this box does not support device owner". Check this on the pilot box before choosing a model if the checkout wipe matters to you. Device owner is removed only by a factory reset. Without it, provisioning still passes and only prints that checkout will not clear streaming-app logins. CI provisions the emulator this way and checks the bridge (`EMU-DEVICE-OWNER-WIPE`); clearing a real Netflix/Prime login needs a real box (BLOCKED until the pilot).
 
 **On the TV** (hotel/service menu): power-on input = the box's HDMI port, power-on state = on, HDMI-CEC on (Samsung Anynet+, LG SimpLink, Sony Bravia Sync, Hisense/TCL CEC Control). Then pair the room from the dashboard. After pairing, the kiosk reopens its room after any restart (DEC-038).
 
