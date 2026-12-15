@@ -19,6 +19,7 @@ declare global {
     AndroidBridge?: {
       launchApp?: (packageName: string) => void;
       clearPairedRoom?: () => void;
+      clearStreamingAppData?: () => boolean;
     };
   }
 }

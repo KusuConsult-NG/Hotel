@@ -1,0 +1,11 @@
+{
+  "id": "com.kusuconsult.smarthoteltv",
+  "version": "1.0.0",
+  "vendor": "KusuConsult",
+  "type": "web",
+  "main": "index.html",
+  "title": "Smart Hotel TV",
+  "resolution": "1920x1080",
+  "bgColor": "#0a0a0a",
+  "disableBackHistoryAPI": true
+}

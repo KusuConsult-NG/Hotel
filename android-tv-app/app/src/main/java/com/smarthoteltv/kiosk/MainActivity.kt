@@ -2,6 +2,10 @@ package com.smarthoteltv.kiosk
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -132,6 +136,28 @@ class MainActivity : Activity() {
             if (!isTrusted(currentUrl)) return
             val prefs = getSharedPreferences(prefsName, MODE_PRIVATE)
             prefs.edit().remove(keyPairedUrl).apply()
+        }
+
+        // Clears guest Netflix/YouTube/Prime logins on checkout when provisioned as Android Device Owner (MDM)
+        @JavascriptInterface
+        fun clearStreamingAppData(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return false
+            if (!dpm.isDeviceOwnerApp(packageName)) return false
+            val adminComponent = ComponentName(this@MainActivity, MainActivity::class.java)
+            val packages = listOf(
+                "com.netflix.ninja",
+                "com.google.android.youtube.tv",
+                "com.amazon.amazonvideo.livingroom"
+            )
+            packages.forEach { pkg ->
+                try {
+                    dpm.clearApplicationUserData(adminComponent, pkg, mainExecutor) { _, _ -> }
+                } catch (_: Exception) {
+                    // Package not installed or admin component not registered as DeviceAdminReceiver
+                }
+            }
+            return true
         }
     }
 

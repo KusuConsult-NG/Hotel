@@ -79,6 +79,7 @@ import {
   getPropertyById,
   getRecentAuditLogs,
   getRoomById,
+  getRoomByPmsId,
   getServiceRequestById,
   getUserById,
   isDeviceSessionActive,
@@ -904,6 +905,76 @@ export function createApp() {
     } catch (err) {
       sendError(res, err, 'Webhook failed');
     }
+  });
+
+  // ---------- SMART KEY-CARD / HOME ASSISTANT / ZIGBEE AUTOMATION WEBHOOK ----------
+
+  app.post('/api/integrations/keycard/event', async (req, res) => {
+    const secret = String(
+      req.headers['x-hardware-secret'] || req.headers['x-pms-webhook-secret'] || ''
+    );
+    const propertyId = resolveIntegrationSecret(secret, 'pms_webhook');
+    if (!propertyId) {
+      res.status(401).json({ error: 'Invalid hardware webhook secret' });
+      return;
+    }
+
+    const roomId = typeof req.body?.roomId === 'string' ? req.body.roomId.trim() : '';
+    const pmsRoomId = typeof req.body?.pmsRoomId === 'string' ? req.body.pmsRoomId.trim() : '';
+    const event = String(req.body?.event || '');
+
+    const room = roomId
+      ? getRoomById(roomId)
+      : pmsRoomId
+        ? getRoomByPmsId(pmsRoomId, propertyId)
+        : null;
+    if (!room || room.propertyId !== propertyId) {
+      res.status(404).json({ error: 'Room not found for this property' });
+      return;
+    }
+
+    if (event !== 'card_inserted' && event !== 'card_removed') {
+      res.status(400).json({ error: 'event must be "card_inserted" or "card_removed"' });
+      return;
+    }
+
+    const clients = roomClients.get(room.id);
+    if (event === 'card_inserted') {
+      recordAnalyticsEvent(room.propertyId, room.id, 'tv_wake');
+      logAudit({
+        actor: 'hardware:keycard',
+        action: 'KEYCARD_INSERTED',
+        roomId: room.id,
+        propertyId: room.propertyId,
+        details: `Room ${room.roomNumber} key card inserted — waking TV`,
+      });
+      if (clients) {
+        for (const client of clients) {
+          sendSseEvent(client, 'wake', {
+            source: 'keycard',
+            hdmiInput: 'HDMI3',
+            resolution: '1920*1080P @ 60Hz',
+            timestamp: new Date().toISOString(),
+          });
+        }
+      }
+      await broadcastRoomUpdate(room.id, 'update');
+    } else {
+      logAudit({
+        actor: 'hardware:keycard',
+        action: 'KEYCARD_REMOVED',
+        roomId: room.id,
+        propertyId: room.propertyId,
+        details: `Room ${room.roomNumber} key card removed — entering standby dim`,
+      });
+      if (clients) {
+        for (const client of clients) {
+          sendSseEvent(client, 'standby', { timestamp: new Date().toISOString() });
+        }
+      }
+    }
+
+    res.json({ ok: true, roomId: room.id, event, notifiedDisplays: clients?.size ?? 0 });
   });
 
   // ---------- PROTECTED ADMIN DASHBOARD ENDPOINTS ----------

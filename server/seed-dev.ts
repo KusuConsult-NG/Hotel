@@ -103,6 +103,14 @@ if (!getPropertyById('prop-dev-apartments')) {
         description: 'Served fresh daily from 7:30 AM to 10:30 AM or via mobile concierge.',
         highlight: '7:30 AM – 10:30 AM',
       },
+      {
+        id: 'gg-3',
+        category: 'room',
+        title: 'Smart TV & Streaming Apps',
+        description:
+          'Press ▼ and open Apps & Cast to launch Netflix, YouTube, or Prime Video. Room guest info clears automatically upon checkout.',
+        highlight: 'HDMI-CEC Ready',
+      },
     ],
   };
 

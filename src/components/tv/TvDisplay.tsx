@@ -113,6 +113,7 @@ export function TvDisplay() {
   const [error, setError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [standbyDim, setStandbyDim] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [pixelShift, setPixelShift] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   // Images that failed to load (blocked CDN, missing file, offline): the gradient shows instead (AUD-032).
@@ -196,7 +197,12 @@ export function TvDisplay() {
         es.addEventListener('update', (event) => {
           try {
             const next = JSON.parse((event as MessageEvent).data) as TvPayload;
-            setPayload(next);
+            setPayload((prev) => {
+              if (!previewToken && prev?.room.stay && !next.room.stay) {
+                window.AndroidBridge?.clearStreamingAppData?.();
+              }
+              return next;
+            });
             if (!previewToken) setCachedTvPayload(roomId, next);
             setIsOnline(true);
             setError(null);
@@ -206,9 +212,16 @@ export function TvDisplay() {
         });
 
         es.addEventListener('wake', () => {
+          setStandbyDim(false);
           setGuideOpen(false);
           setHdmiOverlayKey((k) => k + 1);
           sendTvEventApi(roomId, 'tv_wake', previewToken);
+        });
+
+        es.addEventListener('standby', () => {
+          if (previewToken) return;
+          setGuideOpen(false);
+          setStandbyDim(true);
         });
 
         es.addEventListener('reload', () => {
@@ -243,9 +256,10 @@ export function TvDisplay() {
     return () => clearInterval(timer);
   }, [roomId, platform, previewToken]);
 
-  // TV Remote D-Pad handler: ▼ opens Guest Guide; K (keyboard only, for testing) shows the wake notice
+  // TV Remote D-Pad handler + Tizen/webOS iframe postMessage key bridge
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (standbyDim) setStandbyDim(false);
       if (tvKey(e) === 'down' && !guideOpen) {
         e.preventDefault();
         setGuideOpen(true);
@@ -255,9 +269,18 @@ export function TvDisplay() {
         sendTvEventApi(roomId, 'tv_wake', previewToken);
       }
     };
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'TV_REMOTE_KEY' && typeof e.data.key === 'string') {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: e.data.key, bubbles: true }));
+      }
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [guideOpen, roomId, previewToken]);
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('message', onMessage);
+    };
+  }, [guideOpen, standbyDim, roomId, previewToken]);
 
   // Stable identity so the guide's inactivity timer is not re-armed on every clock tick (AUD-025).
   const closeGuide = useCallback(() => setGuideOpen(false), []);
@@ -638,6 +661,15 @@ export function TvDisplay() {
         conciergePath={conciergePath}
         inactivityTimeoutMs={(property.guideInactivitySeconds || 120) * 1000}
       />
+
+      {/* Key-Card Removed Standby Power-Save Dim Overlay */}
+      {standbyDim && (
+        <div
+          onClick={() => setStandbyDim(false)}
+          className="fixed inset-0 z-50 bg-black/85 transition-opacity duration-1000"
+          aria-label="Standby Mode"
+        />
+      )}
     </div>
   );
 }
