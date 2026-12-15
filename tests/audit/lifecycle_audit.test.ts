@@ -120,7 +120,7 @@ describe('Independent audit — lifecycle / realtime / restart / production boot
   });
 
   it('AUD-020: QR payload escaping follows the WIFI: URI scheme AND security type is configurable', () => {
-    assert.equal(formatWifiQrString('My;Net', 'a\\b"c'), 'WIFI:T:WPA;S:My\\;Net;P:a\\\\b\\"c;;');
+    assert.equal(formatWifiQrString('My;Net', 'a\\b"c', undefined), 'WIFI:T:WPA;S:My\\;Net;P:a\\\\b\\"c;;');
     // Directive: "Generate valid Wi-Fi QR codes from the configured network credentials AND SECURITY TYPE".
     // formatWifiQrString(ssid, password) has no security-type/hidden parameter; WEP networks encode as WPA.
     assert.ok(formatWifiQrString.length >= 3, 'formatWifiQrString cannot express WEP / hidden networks (AUD-020)');

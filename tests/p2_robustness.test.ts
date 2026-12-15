@@ -105,7 +105,7 @@ async function pairDevice(room: Json) {
 async function upload(buf: Buffer, mime: string, fields: Record<string, string>, token = superToken) {
   const fd = new FormData();
   for (const [k, v] of Object.entries(fields)) fd.append(k, v);
-  fd.append('file', new Blob([buf], { type: mime }), mime === 'image/jpeg' ? 'x.jpg' : 'x.png');
+  fd.append('file', new Blob([new Uint8Array(buf)], { type: mime }), mime === 'image/jpeg' ? 'x.jpg' : 'x.png');
   const res = await fetch(`${base}/api/admin/upload`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
   return { status: res.status, body: (await res.json()) as Json };
 }

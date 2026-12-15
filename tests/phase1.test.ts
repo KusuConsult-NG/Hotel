@@ -298,10 +298,10 @@ describe('Phase 1 Remediation — Database, Security, Reservations & Device Revo
 
   it('REQ-007 & REQ-038: encodes valid Wi-Fi QR payloads and parses iCal/PMS check-ins', () => {
     assert.equal(
-      formatWifiQrString('Hotel_Guest', 'pass;123:abc'),
+      formatWifiQrString('Hotel_Guest', 'pass;123:abc', undefined),
       'WIFI:T:WPA;S:Hotel_Guest;P:pass\\;123\\:abc;;'
     );
-    assert.equal(formatWifiQrString('OpenLobby', ''), 'WIFI:T:nopass;S:OpenLobby;;');
+    assert.equal(formatWifiQrString('OpenLobby', '', undefined), 'WIFI:T:nopass;S:OpenLobby;;');
 
     const ics = [
       'BEGIN:VCALENDAR',

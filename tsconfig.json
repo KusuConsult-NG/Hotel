@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "isolatedModules": true
   },
-  "include": ["src", "server", "scripts"]
+  "include": ["src", "server", "scripts", "tests", "vite.config.ts"]
 }

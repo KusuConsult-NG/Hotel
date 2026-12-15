@@ -26,6 +26,7 @@ const { formatWifiQrString, effectiveTvMode } = await import('../src/lib/api.js'
 const { localDateInZone, instantToZonedInput } = await import('../server/time.js');
 
 type Json = Record<string, any>;
+type TvPayload = import('../server/types.js').TvPayload;
 let server: Server;
 let base = '';
 let superToken = '';
@@ -309,13 +310,14 @@ describe('P1 lifecycle correctness', () => {
     assert.equal(occ.status, 201, JSON.stringify(occ.body));
     const tv = await api('GET', `/api/tv/${room.id}`, { token: deskToken });
     assert.equal(tv.body.resolvedMode, 'welcome');
+    const payload = tv.body as TvPayload;
     const tl = tv.body.modeTimeline as Array<{ at: string; mode: string }>;
     assert.ok(tl.some((t) => t.mode === 'occasion' && t.at === start.toISOString()), JSON.stringify(tl));
     assert.ok(tl.some((t) => t.mode === 'welcome' && new Date(t.at).getTime() === end.getTime() + 1), JSON.stringify(tl));
     // Client mirror: the TV switches at the boundary without a server push
-    assert.equal(effectiveTvMode(tv.body, new Date(start.getTime() - 1000)), 'welcome');
-    assert.equal(effectiveTvMode(tv.body, new Date(start.getTime() + 1000)), 'occasion');
-    assert.equal(effectiveTvMode(tv.body, new Date(end.getTime() + 1000)), 'welcome');
+    assert.equal(effectiveTvMode(payload, new Date(start.getTime() - 1000)), 'welcome');
+    assert.equal(effectiveTvMode(payload, new Date(start.getTime() + 1000)), 'occasion');
+    assert.equal(effectiveTvMode(payload, new Date(end.getTime() + 1000)), 'welcome');
   });
 
   it('P1-11b: the scheduler pushes an occasion start to connected TVs at the boundary (real clock, AUD-027)', async () => {
@@ -435,7 +437,7 @@ describe('P1 lifecycle correctness', () => {
     const { room, guest, res } = await checkedInStay('Portrait');
     const upload = async (bytes: Buffer, type: string) => {
       const fd = new FormData();
-      fd.append('file', new Blob([bytes], { type }), 'p.png');
+      fd.append('file', new Blob([new Uint8Array(bytes)], { type }), 'p.png');
       return fetch(`${base}/api/admin/guests/${guest.id}/photo`, { method: 'POST', headers: { Authorization: `Bearer ${deskToken}` }, body: fd });
     };
     assert.equal((await upload(Buffer.from('<html>not an image</html>'), 'image/png')).status, 400);
