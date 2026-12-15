@@ -5,7 +5,10 @@
   "type": "web",
   "main": "index.html",
   "title": "Smart Hotel TV",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
   "resolution": "1920x1080",
   "bgColor": "#0a0a0a",
-  "disableBackHistoryAPI": true
+  "disableBackHistoryAPI": true,
+  "requiredACG": []
 }
