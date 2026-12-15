@@ -358,22 +358,33 @@ try {
   const afterNav = await evaluate('location.href');
   record('EMU-NAV-LOCK', afterNav.startsWith(`http://10.0.2.2:3001/tv/${room.body.id}`), { afterNav });
 
-  // ---- checkout wipe of streaming-app logins (device owner; CI provisions with DEVICE_OWNER=1) ----
+  // ---- checkout wipe of streaming-app logins (device owner; CI asks for it when the image allows it) ----
   // The bridge must return true only when it asked Android to clear at least one installed
   // streaming app, and false when none is installed. Netflix / Prime are not on the emulator
   // image, so a cleared real login is not shown here (BLOCKED: needs a real box and accounts).
   {
-    const owners = adb('shell', 'dpm', 'list-owners').replace(/\r/g, '');
+    const adbOut = (...args) => {
+      try {
+        return adb(...args);
+      } catch (e) {
+        return String(e?.stdout || '');
+      }
+    };
+    const owners = adbOut('shell', 'dpm', 'list-owners').replace(/\r/g, '');
     const deviceOwner = owners.includes(PKG);
-    const adminFeature = adb('shell', 'pm', 'list', 'features').includes('feature:android.software.device_admin');
+    const adminFeature = adbOut('shell', 'pm', 'list', 'features').includes('feature:android.software.device_admin');
     const streaming = ['com.netflix.ninja', 'com.google.android.youtube.tv', 'com.amazon.amazonvideo.livingroom'];
-    const installed = streaming.filter((p) => adb('shell', 'pm', 'path', p).includes('package:'));
+    // `pm path` exits non-zero for a package that is not installed.
+    const isInstalled = (p) => {
+      return adbOut('shell', 'pm', 'path', p).includes('package:');
+    };
+    const installed = streaming.filter(isInstalled);
     adb('logcat', '-c');
     const returned = await evaluate(
       `typeof AndroidBridge?.clearStreamingAppData === 'function' ? AndroidBridge.clearStreamingAppData() : 'missing'`
     );
     await sleep(4000);
-    const callbacks = adb('logcat', '-d', '-s', 'SmartHotelKiosk:*')
+    const callbacks = adbOut('logcat', '-d', '-s', 'SmartHotelKiosk:*')
       .split('\n')
       .filter((l) => l.includes('clearApplicationUserData'));
     const cleared = installed.every((p) => callbacks.some((l) => l.includes(`(${p}) succeeded=true`)));
