@@ -61,6 +61,12 @@ bash android-tv-app/provision.sh app-release.apk
 ```
 It installs the kiosk as the home screen, disables the stock launchers, turns off the screensaver, display timeout and sleep timer, keeps the box awake while powered, exempts the kiosk from battery saving, keeps HDMI-CEC on but stops the box switching itself off when the TV goes to standby, and turns on network time. It then reads every setting back and ends with `== result: PASS` or lists what failed. CI runs it on the Android TV emulator before the kiosk E2E.
 
+**Clearing streaming-app logins at checkout (optional, needs device owner).** If guests may sign in to Netflix, YouTube or Prime Video on the box, the kiosk can clear those apps' data when the room is checked out, but only as Android *device owner* (Android 9+). Android allows that only on a box with **no Google account signed in**, so do it on a freshly reset box, before signing anything in:
+```bash
+DEVICE_OWNER=1 bash android-tv-app/provision.sh app-release.apk
+```
+It then reports `kiosk is device owner`. Device owner is removed only by a factory reset. Without it, provisioning still passes and only prints that checkout will not clear streaming-app logins. CI provisions the emulator this way and checks the bridge (`EMU-DEVICE-OWNER-WIPE`); clearing a real Netflix/Prime login needs a real box (BLOCKED until the pilot).
+
 **On the TV** (hotel/service menu): power-on input = the box's HDMI port, power-on state = on, HDMI-CEC on (Samsung Anynet+, LG SimpLink, Sony Bravia Sync, Hisense/TCL CEC Control). Then pair the room from the dashboard. After pairing, the kiosk reopens its room after any restart (DEC-038).
 
 **By hand on the box:** turn off automatic app updates in the Play Store, so an update does not interrupt a guest.

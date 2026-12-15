@@ -220,7 +220,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           # Set the box up exactly as an installer would (android-tv-app/provision.sh), then run the E2E.
           script: |
-            bash -c 'set -o pipefail; bash android-tv-app/provision.sh "$APK" | tee /tmp/emu/out/provision.log'
+            bash -c 'set -o pipefail; DEVICE_OWNER=1 bash android-tv-app/provision.sh "$APK" | tee /tmp/emu/out/provision.log'
             npm run test:emulator
       - if: always()
         name: Print evidence

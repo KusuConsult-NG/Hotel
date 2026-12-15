@@ -72,4 +72,13 @@ class KioskPolicyTest {
         assertEquals("Escape", KioskPolicy.jsKeyFor(KioskPolicy.KEYCODE_BACK))
         assertNull(KioskPolicy.jsKeyFor(82)) // MENU is left to the system
     }
+
+    @Test
+    fun streamingAppsClearedAtCheckoutAreValidPackageNames() {
+        assertEquals(3, KioskPolicy.STREAMING_APP_PACKAGES.size)
+        for (pkg in KioskPolicy.STREAMING_APP_PACKAGES) {
+            assertTrue(pkg, KioskPolicy.isValidPackageName(pkg))
+        }
+        assertFalse(KioskPolicy.STREAMING_APP_PACKAGES.contains("com.smarthoteltv.kiosk"))
+    }
 }

@@ -358,6 +358,28 @@ try {
   const afterNav = await evaluate('location.href');
   record('EMU-NAV-LOCK', afterNav.startsWith(`http://10.0.2.2:3001/tv/${room.body.id}`), { afterNav });
 
+  // ---- checkout wipe of streaming-app logins (device owner; CI provisions with DEVICE_OWNER=1) ----
+  // The bridge must return true only when it asked Android to clear at least one installed
+  // streaming app, and false when none is installed. Netflix / Prime are not on the emulator
+  // image, so a cleared real login is not shown here (BLOCKED: needs a real box and accounts).
+  {
+    const owners = adb('shell', 'dpm', 'list-owners').replace(/\r/g, '');
+    const deviceOwner = owners.includes(PKG);
+    const streaming = ['com.netflix.ninja', 'com.google.android.youtube.tv', 'com.amazon.amazonvideo.livingroom'];
+    const installed = streaming.filter((p) => adb('shell', 'pm', 'path', p).includes('package:'));
+    adb('logcat', '-c');
+    const returned = await evaluate(
+      `typeof AndroidBridge?.clearStreamingAppData === 'function' ? AndroidBridge.clearStreamingAppData() : 'missing'`
+    );
+    await sleep(4000);
+    const callbacks = adb('logcat', '-d', '-s', 'SmartHotelKiosk:*')
+      .split('\n')
+      .filter((l) => l.includes('clearApplicationUserData'));
+    const cleared = installed.every((p) => callbacks.some((l) => l.includes(`(${p}) succeeded=true`)));
+    const pass = deviceOwner && (installed.length ? returned === true && cleared : returned === false);
+    record('EMU-DEVICE-OWNER-WIPE', pass, { owners: owners.trim(), installed, returned, callbacks });
+  }
+
   // ---- TV is reported online to the server ----
   const health = await api('GET', '/api/health');
   record('EMU-ONLINE', health.body.activeDisplays >= 1, { activeDisplays: health.body.activeDisplays });

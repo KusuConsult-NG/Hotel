@@ -5,10 +5,12 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -31,6 +33,7 @@ class MainActivity : Activity() {
     private var currentUrl: String = ""
     private val prefsName = "smart_hotel_tv"
     private val keyPairedUrl = "paired_room_url"
+    private val logTag = "SmartHotelKiosk"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -138,27 +141,40 @@ class MainActivity : Activity() {
             prefs.edit().remove(keyPairedUrl).apply()
         }
 
-        // Clears guest Netflix/YouTube/Prime logins on checkout when provisioned as Android Device Owner (MDM)
+        /**
+         * Clears the guest's Netflix / YouTube / Prime Video logins at checkout. Works only when the
+         * kiosk is device owner (provision.sh with DEVICE_OWNER=1) on Android 9+. Returns true only
+         * if the clear was requested for at least one installed streaming app; false when the page is
+         * not the configured server, the box is not device owner, or none of the apps is installed.
+         */
         @JavascriptInterface
         fun clearStreamingAppData(): Boolean {
+            if (!isTrusted(currentUrl)) return false
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
             val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return false
             if (!dpm.isDeviceOwnerApp(packageName)) return false
-            val adminComponent = ComponentName(this@MainActivity, MainActivity::class.java)
-            val packages = listOf(
-                "com.netflix.ninja",
-                "com.google.android.youtube.tv",
-                "com.amazon.amazonvideo.livingroom"
-            )
-            packages.forEach { pkg ->
+            val admin = ComponentName(this@MainActivity, KioskAdminReceiver::class.java)
+            var requested = 0
+            for (pkg in KioskPolicy.STREAMING_APP_PACKAGES) {
+                if (!isInstalled(pkg)) continue
                 try {
-                    dpm.clearApplicationUserData(adminComponent, pkg, mainExecutor) { _, _ -> }
-                } catch (_: Exception) {
-                    // Package not installed or admin component not registered as DeviceAdminReceiver
+                    dpm.clearApplicationUserData(admin, pkg, mainExecutor) { cleared, succeeded ->
+                        Log.i(logTag, "clearApplicationUserData($cleared) succeeded=$succeeded")
+                    }
+                    requested++
+                } catch (e: SecurityException) {
+                    Log.w(logTag, "clearApplicationUserData($pkg) refused", e)
                 }
             }
-            return true
+            return requested > 0
         }
+    }
+
+    private fun isInstalled(pkg: String): Boolean = try {
+        packageManager.getPackageInfo(pkg, 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

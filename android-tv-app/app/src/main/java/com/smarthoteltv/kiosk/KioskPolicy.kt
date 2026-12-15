@@ -16,6 +16,13 @@ object KioskPolicy {
     const val KEYCODE_DPAD_CENTER = 23
     const val KEYCODE_ENTER = 66
 
+    /** Streaming apps whose data (the guest's logins) is cleared at checkout on a device-owner box. */
+    val STREAMING_APP_PACKAGES: List<String> = listOf(
+        "com.netflix.ninja", // Netflix (Android TV)
+        "com.google.android.youtube.tv", // YouTube (Android TV)
+        "com.amazon.amazonvideo.livingroom", // Prime Video (Android TV)
+    )
+
     private val packageNamePattern = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
 
     /** scheme://host[:port], lower-case; null for anything that is not an absolute http(s) URL. */

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No legacy device-admin policies are needed: clearing other apps' data is a device-owner power. -->
+<device-admin>
+    <uses-policies />
+</device-admin>
