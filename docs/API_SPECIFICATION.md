@@ -128,3 +128,68 @@ curl -X POST https://<server>/api/integrations/pms/webhook \
 Header `X-Hardware-Secret: <secret>` (the same property secret), body `{ "event": "card_inserted" | "card_removed", "roomId" | "pmsRoomId" }`. `card_inserted` wakes the room's paired screens to the welcome screen, and `card_removed` dims them. Responses: **200** `{ ok, roomId, event, notifiedDisplays }`; **400** unknown event; **401** wrong secret; **404** no such room in this property. Suited to key-card energy switches wired to Home Assistant, a Shelly relay or a lock vendor's webhook.
 
 Tests: `tests/stay_events_contract.test.ts`, `tests/keycard_webhook.test.ts`, `tests/audit/http_audit.test.ts` (secrets and isolation).
+
+## Client channel managers: Hostaway and Guesty (DEC-046, 2026-12-20)
+
+For clients who run Hostaway or Guesty, the app reads those systems' own webhooks directly, so the client needs no bridge. Neither vendor sends "guest checked in" or "guest checked out"; they send **bookings**, often weeks ahead. So:
+
+1. A confirmed booking becomes a reservation (status `created`) in the room whose **PMS room id** equals the vendor listing id. Its `external_booking_id` is `hostaway:<id>` or `guesty:<id>`. Only the guest's **first name** is stored.
+2. On the arrival day (property timezone), it is checked in. If the booking arrives on or after that day, it is checked in at once; otherwise the minute scheduler checks it in. If the room still holds a guest whose checkout time has not passed, check-in waits for the next run.
+3. The existing checkout-deadline pass ends the stay and purges it (REQ-020).
+4. A cancelled booking cancels the reservation and erases the guest. If the guest is already in residence, it checks them out and purges the room.
+5. Repeated deliveries change nothing. An event that arrives after the stay has ended never recreates the guest. A booking that is never checked in (the room stayed occupied) is cancelled once its checkout time passes.
+
+**Mapping a room:** set the room's PMS room id to the Hostaway `listingMapId` or the Guesty listing id. For a Guesty multi-unit listing, use the sub-unit id (`unitTypeId`); the parent `unitId` is tried second.
+
+**Response rule:** anything not handled is answered **200** with `{ ok: true, action: "ignored", reason }` and recorded in the audit log as `CHANNEL_WEBHOOK_IGNORED` or `CHANNEL_BOOKING_IGNORED`. That covers message events, unknown payloads, unconfirmed statuses, listings with no room and past bookings. Both vendors disable an endpoint that keeps failing, and a client may have listings without a TV, so these must not count as failures. Other responses:
+
+- `action` is one of `created`, `updated`, `checked_in`, `cancelled` or `checked_out`.
+- **409** means the booking overlaps another reservation in that room. Hostaway reports it to the client by email; Guesty retries.
+
+### Hostaway — `POST /api/integrations/hostaway/webhook`
+Set this up in Hostaway under Settings → Integrations → Webhooks, as a *unified* webhook:
+
+- **URL:** `https://<server>/api/integrations/hostaway/webhook`
+- **Login:** anything
+- **Password:** the property's PMS webhook secret (Admin → property → rotate PMS secret)
+
+Hostaway sends the login and password as HTTP Basic auth. A missing or wrong password gets **401**, which Hostaway treats as a permanent failure.
+
+| Hostaway `status` | Result |
+|---|---|
+| `new`, `modified` | booked |
+| `cancelled`, `declined`, `expired`, `inquiryDenied`, `inquiryTimedout`, `inquiryNotPossible` | cancelled |
+| anything else (`pending`, `awaitingPayment`, `inquiry`, `inquiryPreapproved`, `ownerStay`, …) | ignored |
+
+Fields read, all from Hostaway's documented Reservation object:
+
+- `id` and `listingMapId`
+- `status`
+- `guestFirstName`, or the first word of `guestName`
+- `arrivalDate` and `departureDate`
+- `checkOutTime`, an hour from 0 to 23, which becomes `HH:00`
+
+**Not documented by Hostaway:** the envelope around the reservation in a unified webhook. The adapter looks for the Reservation object in `data`, then `payload`, `reservation`, `object` and the body itself, and recognises it by its `id`, `listingMapId` and `arrivalDate` fields. If none matches, the request is ignored and the audit log records the payload's top-level key names, not their values. **BLOCKED** until a payload from a real client account is captured.
+
+### Guesty — `POST /api/integrations/guesty/webhook/:propertyId`
+Set this up in two steps:
+
+1. Create the subscription in Guesty (`POST /webhooks`, or the Guesty dashboard) with the URL `https://<server>/api/integrations/guesty/webhook/<propertyId>` and the events `reservation.created.v2` and `reservation.updated.v2`.
+2. Get its signing secret (`GET /webhooks-v2/secret?url=…`, or the dashboard) and save it with `PUT /api/admin/properties/:propertyId/guesty-signing-secret`, body `{ "secret": "whsec_…" }`. This needs a super admin or a manager of that property. The response shows only the secret's last 4 characters. To remove it, use `DELETE` on the same path.
+
+Every request must carry a valid Svix signature (`svix-id`, `svix-timestamp`, `svix-signature`), which is how Guesty signs its webhooks. The signature is HMAC-SHA256 over `id.timestamp.body` with the base64 secret, and the timestamp must be within 5 minutes. Without a saved secret, with a bad signature or with a stale timestamp, the request gets **401**.
+
+| Guesty `status` | Result |
+|---|---|
+| `confirmed` | booked |
+| `canceled`, `declined`, `expired`, `closed` | cancelled |
+| anything else (`inquiry`, `reserved`, `awaiting_payment`, …) | ignored |
+
+Fields read:
+
+- **v2 events:** `data.reservationId`, `data.unitTypeId` and `data.unitId`, `data.status`, `data.checkInDateLocalized` and `data.checkOutDateLocalized`, the checkout time from `data.stay[0].etd`, and `meta.publishedAt`. An event older than the one already applied is skipped, because events can arrive out of order.
+- **Legacy events** (`reservation.new`, `reservation.updated`; Guesty retires these on 2027-03-01): `reservation._id`, `listingId`, `status`, the localized dates and `lastUpdatedAt`.
+
+**Limits:** v2 payloads carry no guest name, so the TV greets "Guest" until staff set the name. Reading the name from Guesty's API would need the client's Guesty API credentials; that is not built, and it is **BLOCKED** without a client account. Live delivery from a real Guesty account is also **BLOCKED** for the same reason.
+
+Tests: `tests/channel_adapters.test.ts` (payloads shaped as the vendors document them, signed the way Svix signs).

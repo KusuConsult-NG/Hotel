@@ -208,6 +208,10 @@ export interface Reservation {
   checkedInAt?: string;
   checkedOutAt?: string;
   createdAt: string;
+  /** Vendor booking id for channel-manager bookings, e.g. "guesty:6a96…" (DEC-046). */
+  externalBookingId?: string;
+  /** Time of the vendor event last applied to this reservation. */
+  externalUpdatedAt?: string;
 }
 
 export interface DeviceRecord {

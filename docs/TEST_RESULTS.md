@@ -425,3 +425,11 @@ Evidence: `docs/audit-evidence/2026-12-13-video/`. The video itself and its fram
 - Defect found while specifying the contract: `check_out` ignored `bookingId`, so a late or repeated checkout for a previous booking checked out and erased the guest who had checked in after it. New test `tests/stay_events_contract.test.ts` failed on the old code (`expected 409, actual 200`). Fix in `server/integrations.ts`: a `bookingId` naming another booking than the current stay is refused with 409 for `check_out`, `update_stay` and `occasion` (previously `update_stay` returned 400). A `check_out` without `bookingId` still ends the stay.
 - After the fix: `tests/stay_events_contract.test.ts` 2/2; `npm run typecheck` exit 0; `npm test` 101/101; `npm run test:audit` exit 0; `npm run build` exit 0.
 - REQ-038 VERIFIED on: live public iCal feed (CI run 49060141676), the Stay Events contract tests, `tests/audit/http_audit.test.ts` (secrets and property isolation), `tests/keycard_webhook.test.ts`. A real key-card controller remains part of the REQ-044 hardware pilot.
+
+## Hostaway and Guesty adapters (DEC-046) — 2026-12-20
+- Sources read: Hostaway API docs (unified webhooks, the Reservation object and its statuses, Basic auth, retries); Guesty Open API docs (reservation webhooks v2 and legacy, the migration guide with `subType`/`changedFields`, the webhooks guide on Svix validation, retries and auto-disable); and the Svix signing rule, taken from the official `standardwebhooks` 1.4.2 package source (`v1,` + base64 HMAC-SHA256 of `id.timestamp.body`, `whsec_` base64 key, 300 s tolerance).
+- New test `tests/channel_adapters.test.ts`: 4/4, covering CH-HOSTAWAY-AUTH, FUTURE, TODAY, CANCEL, IGNORE and ENDED; CH-GUESTY-SIGNATURE, V2, ORDER and CANCEL-INHOUSE; CH-SCHEDULER; CH-ADMIN-SECRET.
+- Defect found while building it: `checkInReservation` built the live stay without the reservation's `external_booking_id`, and saving the stay then set that column to null, so a booking lost its vendor id at check-in. Fixed; CH-GUESTY-CANCEL-INHOUSE depends on it.
+- `npm run typecheck` exit 0; `npm test` 105/105; `npm run test:audit` exit 0; `npm run build` exit 0.
+- **Not verified (BLOCKED, no client account):** a real Hostaway unified-webhook payload (its envelope is undocumented; the tests assume `data`), live delivery from Hostaway or Guesty, and Guesty guest names.
+
