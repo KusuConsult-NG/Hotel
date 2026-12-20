@@ -408,3 +408,8 @@ Evidence: `docs/audit-evidence/2026-12-13-video/`. The video itself and its fram
 - Cause: the test's stay was fixed at 2026-12-12 → 2026-12-16. After 2026-12-16 the stay is over, so the room correctly reads `vacant`. Not an application defect; `main` would fail the same way from that date.
 - Fix: the stay now runs from two days before to three days after the day the test runs. Other tests with fixed dates check overlap and persistence only and do not depend on today.
 - After the fix: `npm run typecheck` exit 0, `npm test` 99/99, `npm run test:audit` exit 0, `npm run build` exit 0.
+
+## Emulator crash-recovery check: wait-loop race fixed — 2026-12-20
+- CI on PR #8 at bbcbeae: Android TV emulator E2E 11/12, `EMU-CRASH-RECOVERY` FAIL (`pidRecovered: null`, recorded 1.2 s after `am crash`, inside a 60 s deadline). The PR changes no Android code.
+- Cause, in `tests/android/emulator-e2e.mjs`: the wait loop read the process id twice per check. Here the first read still saw the old process and the second read came after it died (`null`), so the loop ended the moment the process died and before the system restarted it. It depends on timing, so earlier runs passed. Not a kiosk defect.
+- Fix: read the pid once per check. `node --check` and `npm run typecheck` pass; the emulator itself is not available here, so the CI run on the fix is the verification.
