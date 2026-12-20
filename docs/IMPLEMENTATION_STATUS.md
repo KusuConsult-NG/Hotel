@@ -26,8 +26,8 @@
 
 > **P0 stop-ship remediation — 2026-12-12 (after the audit).** Fixed and re-verified: AUD-001, 002, 003, 004, 005, 010, 012, 013, 014, 018, 021, 022, 023, 024, 025, 028, 035. Also fixed in passing: AUD-006, 007, 008, 011, 039, and the analytics-spoofing and non-constant-time-compare parts of AUD-040. Config-only: AUD-029 (paid Render plan + disk, pending owner approval). Current matrix: **20/45 VERIFIED (44.4 %)**, 5 implemented-not-verified, 15 FAILED, 5 BLOCKED. **The application is not complete:** P1–P3 items remain (see `docs/KNOWN_ISSUES.md` and §6 of the audit report). Evidence: `docs/audit-evidence/2026-12-12-p0-fixes/`.
 
-**Last Updated:** 2026-12-15  
-**Current Phase:** All Phases 0–8 Complete (Release Verified Within Environment Scope)
+**Last Updated:** 2026-12-20 (status table brought in line with the matrix; no new test runs)  
+**Current Phase:** All Phases 0–8 complete within environment scope. **Not complete for go-live:** 2 requirements BLOCKED on owner hardware/credentials (REQ-038, REQ-044).
 
 | Phase | Scope | Status | Gate Result |
 | :--- | :--- | :--- | :--- |
@@ -37,9 +37,9 @@
 | Phase 3 | Full D-Pad Focus Rings + Enter/OK + 120s Inactivity Auto-Return, OLED Pixel-Shift, Android TV Reboot Persistence & Native App Launcher | COMPLETE | PASS (`12/12` tests) |
 | Phase 4 | Display Templates, Scheduled Special Occasions (`start_at`/`end_at`), Time-Limited Screen Overrides, Embedded 16:9 Live TV Preview | COMPLETE | PASS (`15/15` tests) |
 | Phase 5 | Real-Time Admin SSE Stream (`/api/admin/stream`) for instant guest request notifications | COMPLETE | PASS (`15/15` tests) |
-| Phase 6 | Weather/iCal/PMS error handling & offline fallbacks | COMPLETE (Unit) | Live 3P BLOCKED in sandbox |
+| Phase 6 | Weather/iCal/PMS error handling & offline fallbacks | COMPLETE | Live MET Norway weather (REQ-009) and a live public iCal feed verified in CI run 49060141676 (2026-12-13); the property's own Airbnb/Booking.com/PMS feeds BLOCKED (REQ-038) |
 | Phase 7 | Live 1920×1080 Browser E2E & Visual Verification across all TV screens & Admin flows | **COMPLETE** | **PASS (`7/7` browser checks, 0 console errors)** |
-| Phase 8 | Independent Final Audit & Delivery Report | **COMPLETE** | **91.1% Verified (`41/45`), 0 Failed, 3 Blocked** |
+| Phase 8 | Independent Final Audit & Delivery Report | **COMPLETE** | **95.6% Verified (`43/45`), 0 Failed, 2 Blocked** |
 
-**Overall Verified Mandatory Requirements:** `41 / 45` (**91.1%**)  
-*Remaining 4 requirements: 1 `IMPLEMENTED — NOT VERIFIED` (`REQ-045` Docker daemon runtime) and 3 `BLOCKED` by external network/credentials/physical TV hardware (`REQ-009`, `REQ-038` live 3P, `REQ-044`).*
+**Overall Verified Mandatory Requirements:** `43 / 45` (**95.6%**)  
+*Remaining 2 requirements are `BLOCKED`: `REQ-038` (the property's own Airbnb/Booking.com export URLs, PMS credentials, a real door-lock controller) and `REQ-044` (physical TV/Mini PC, IR/Bluetooth remote, HDMI-CEC, Tizen build/sign, Tizen/webOS wrappers on real TVs). Closed since the earlier 41/45 figure: `REQ-009` and `REQ-045` (VERIFIED in GitHub Actions, 2026-12-13) and `REQ-043` (reference video compared, 2026-12-13). Also not yet verified on hardware, though the row is VERIFIED for the server-side erasure: the REQ-020 Android streaming-app login wipe (needs a box that supports device owner).*

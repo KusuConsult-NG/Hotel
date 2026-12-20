@@ -74,12 +74,16 @@ describe('Phase 2 & 3 — Lifecycle Replacement, Restart Recovery, Maintenance &
     const prop = addProperty({ name: 'Maintenance Hotel', type: 'hotel' });
     const room = addRoom(prop.id, 'Room 205', '205')!;
     const guest = createGuest({ propertyId: prop.id, firstName: 'Seyi' });
+    // The room shows 'welcome' only while the stay is current, so the stay must
+    // span today. Fixed dates made this test fail once they were in the past.
+    const isoDay = (offsetDays: number) =>
+      new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
     const res = createReservation({
       propertyId: prop.id,
       roomId: room.id,
       guestId: guest.id,
-      checkInDate: '2026-12-12',
-      checkOutDate: '2026-12-16',
+      checkInDate: isoDay(-2),
+      checkOutDate: isoDay(3),
     });
     checkInReservation(res.id, 'desk');
 

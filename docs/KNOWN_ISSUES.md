@@ -20,6 +20,15 @@
 
 > **P0 stop-ship remediation — 2026-12-12 (after the audit).** Fixed and re-verified: AUD-001, 002, 003, 004, 005, 010, 012, 013, 014, 018, 021, 022, 023, 024, 025, 028, 035. Also fixed in passing: AUD-006, 007, 008, 011, 039, and the analytics-spoofing and non-constant-time-compare parts of AUD-040. Config-only: AUD-029 (paid Render plan + disk, pending owner approval). Current matrix: **20/45 VERIFIED (44.4 %)**, 5 implemented-not-verified, 15 FAILED, 5 BLOCKED. **The application is not complete:** P1–P3 items remain (see `docs/KNOWN_ISSUES.md` and §6 of the audit report). Evidence: `docs/audit-evidence/2026-12-12-p0-fixes/`.
 
+## Current open items (2026-12-20)
+This is the current list. The dated sections below are a history: items they list as blocked or open may since have been closed. In particular REQ-009 (live weather) and REQ-045 (Docker) were VERIFIED in GitHub Actions on 2026-12-13, and the reference video was supplied and compared on 2026-12-13 (REQ-043 VERIFIED). Matrix: **43/45 VERIFIED**, 0 FAILED, 2 BLOCKED (`docs/FEATURE_TRACEABILITY_MATRIX.md`).
+- **Blocked — REQ-038:** the property's own Airbnb/Booking.com export URLs and PMS credentials; no real door-lock controller for the key-card webhook (tested with HTTP requests only).
+- **Blocked — REQ-044:** physical TV / Mini PC, IR/Bluetooth remote, HDMI-CEC; Tizen `.wgt` build/sign (no Tizen Studio or Samsung certificate); Tizen and webOS wrappers not run on real TVs.
+- **Not verified on hardware:** the Android checkout wipe of streaming-app logins (REQ-020 add-on). The CI emulator image cannot have a device owner; check the pilot box with `provision.sh`.
+- **Pilot box checks (deployment guide §4):** kiosk as home screen, remote keys over CEC, box stays awake when the TV is off.
+- **Risk:** TV page CSS needs Chromium 111+; check the owner's TV models on `/tv-check.html`.
+- **Owner decisions / operations:** hosting (DEC-013, Render paid plan + disk); signed release APK (needs the HTTPS address and a CI signing key); backup retention of erased guests; rotate `JWT_SECRET` on the earlier Render deployment; every item in `docs/GO_LIVE_CHECKLIST.md`.
+
 ## Open defects after the P0 remediation (2026-12-12)
 Authoritative list: `docs/INDEPENDENT_AUDIT_2026-12-12.md` §3 and §6. Still open:
 - **S2:** AUD-009 (stay extension not synced to the reservation), AUD-015 (reservation checkout/edit/cancel, guest edit/delete, room delete, schedules endpoints missing), AUD-016 (special_occasions/display_schedules unused), AUD-017 (duplicate room numbers), AUD-019 (upload content sniffing), AUD-020 (Wi-Fi security type/hidden SSID), AUD-027 (60 s mode-change push added but not browser-verified), AUD-030 (device status), AUD-031 (guest photos), AUD-032 (remote default images, no local fallback), AUD-042 (retention policy — owner decision).

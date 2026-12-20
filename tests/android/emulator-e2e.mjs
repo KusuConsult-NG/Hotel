@@ -421,8 +421,15 @@ try {
     adb('shell', 'am', 'crash', PKG);
   }
   const recoverDeadline = Date.now() + 60000;
-  while (Date.now() < recoverDeadline && (!appPid() || appPid() === pidCrash)) await sleep(1000);
-  const pidRecovered = appPid();
+  // Read the pid once per check. `am crash` is asynchronous: reading it twice let
+  // the old pid pass the first test and `null` the second, which ended the wait
+  // the moment the process died, before the system could restart it.
+  let pidNow = appPid();
+  while (Date.now() < recoverDeadline && (!pidNow || pidNow === pidCrash)) {
+    await sleep(1000);
+    pidNow = appPid();
+  }
+  const pidRecovered = pidNow;
   let recovered = false;
   let recoveryError = null;
   if (pidRecovered && pidRecovered !== pidCrash) {
