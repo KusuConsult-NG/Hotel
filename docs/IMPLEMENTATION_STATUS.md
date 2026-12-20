@@ -1,5 +1,7 @@
 # Implementation Status
 
+> **Open integration model — 2026-12-20.** REQ-038 rescoped by the owner (DEC-045) to iCal from any OTA plus documented open Stay Events and key-card formats, and VERIFIED. Fixed while specifying it: a checkout for a previous booking erased the guest who checked in after it. `npm test` 101/101. Matrix **44/45 VERIFIED (97.8%)**, 0 FAILED, 1 BLOCKED (REQ-044 hardware). The app is live on Render's free plan (DEC-044) at https://smart-hotel-tv-odoz.onrender.com: data is wiped on every deploy or restart, so no real guests or TVs yet.
+
 > **Build check and fixes — 2026-12-15.** Checked the last commit (Tizen/webOS wrappers, Android device-owner wipe, smart key-card webhook) and the whole repo: typecheck, build, `npm test` **99/99**, `npm run test:audit` **31/31**, GitHub CI green on e93239d. The build was not broken, but four defects were found and fixed: the key-card webhook counted each TV wake twice and woke admin preview screens; the Android checkout wipe of streaming-app logins could never run (no device-admin receiver, and it reported success anyway); the webOS app could not be packaged (`ares-package`: "icon is required", now packages cleanly); the Tizen config required a portrait phone screen. Matrix unchanged at **43/45 VERIFIED**, 0 FAILED, 2 BLOCKED. Android TV emulator 12/12 after the PR #5 fixes: that image cannot have a device owner (no `android.software.device_admin`), and the wipe correctly reports nothing cleared. Still not verified: the wipe actually clearing a login on a box that supports device owner, Tizen build/sign, both wrappers on real TVs. Evidence: `docs/TEST_RESULTS.md`.
 
 > **⚠ SUPERSEDED by the Independent Audit of 2026-12-12** (`docs/INDEPENDENT_AUDIT_2026-12-12.md`). Audited result: **13/45 VERIFIED (28.9 %)**, 5 implemented-not-verified, 24 FAILED, 3 BLOCKED. The completion figures below were not reproducible and must not be relied on.
@@ -26,8 +28,8 @@
 
 > **P0 stop-ship remediation — 2026-12-12 (after the audit).** Fixed and re-verified: AUD-001, 002, 003, 004, 005, 010, 012, 013, 014, 018, 021, 022, 023, 024, 025, 028, 035. Also fixed in passing: AUD-006, 007, 008, 011, 039, and the analytics-spoofing and non-constant-time-compare parts of AUD-040. Config-only: AUD-029 (paid Render plan + disk, pending owner approval). Current matrix: **20/45 VERIFIED (44.4 %)**, 5 implemented-not-verified, 15 FAILED, 5 BLOCKED. **The application is not complete:** P1–P3 items remain (see `docs/KNOWN_ISSUES.md` and §6 of the audit report). Evidence: `docs/audit-evidence/2026-12-12-p0-fixes/`.
 
-**Last Updated:** 2026-12-20 (status table brought in line with the matrix; no new test runs)  
-**Current Phase:** All Phases 0–8 complete within environment scope. **Not complete for go-live:** 2 requirements BLOCKED on owner hardware/credentials (REQ-038, REQ-044).
+**Last Updated:** 2026-12-20  
+**Current Phase:** All Phases 0–8 complete within environment scope. **Not complete for go-live:** 1 requirement BLOCKED on physical hardware (REQ-044).
 
 | Phase | Scope | Status | Gate Result |
 | :--- | :--- | :--- | :--- |
@@ -37,9 +39,9 @@
 | Phase 3 | Full D-Pad Focus Rings + Enter/OK + 120s Inactivity Auto-Return, OLED Pixel-Shift, Android TV Reboot Persistence & Native App Launcher | COMPLETE | PASS (`12/12` tests) |
 | Phase 4 | Display Templates, Scheduled Special Occasions (`start_at`/`end_at`), Time-Limited Screen Overrides, Embedded 16:9 Live TV Preview | COMPLETE | PASS (`15/15` tests) |
 | Phase 5 | Real-Time Admin SSE Stream (`/api/admin/stream`) for instant guest request notifications | COMPLETE | PASS (`15/15` tests) |
-| Phase 6 | Weather/iCal/PMS error handling & offline fallbacks | COMPLETE | Live MET Norway weather (REQ-009) and a live public iCal feed verified in CI run 49060141676 (2026-12-13); the property's own Airbnb/Booking.com/PMS feeds BLOCKED (REQ-038) |
+| Phase 6 | Weather/iCal/PMS error handling & offline fallbacks | COMPLETE | Live MET Norway weather (REQ-009) and a live public iCal feed verified in CI run 49060141676 (2026-12-13); owner's own feeds no longer required: open integration model (DEC-045), REQ-038 VERIFIED |
 | Phase 7 | Live 1920×1080 Browser E2E & Visual Verification across all TV screens & Admin flows | **COMPLETE** | **PASS (`7/7` browser checks, 0 console errors)** |
-| Phase 8 | Independent Final Audit & Delivery Report | **COMPLETE** | **95.6% Verified (`43/45`), 0 Failed, 2 Blocked** |
+| Phase 8 | Independent Final Audit & Delivery Report | **COMPLETE** | **97.8% Verified (`44/45`), 0 Failed, 1 Blocked** |
 
-**Overall Verified Mandatory Requirements:** `43 / 45` (**95.6%**)  
-*Remaining 2 requirements are `BLOCKED`: `REQ-038` (the property's own Airbnb/Booking.com export URLs, PMS credentials, a real door-lock controller) and `REQ-044` (physical TV/Mini PC, IR/Bluetooth remote, HDMI-CEC, Tizen build/sign, Tizen/webOS wrappers on real TVs). Closed since the earlier 41/45 figure: `REQ-009` and `REQ-045` (VERIFIED in GitHub Actions, 2026-12-13) and `REQ-043` (reference video compared, 2026-12-13). Also not yet verified on hardware, though the row is VERIFIED for the server-side erasure: the REQ-020 Android streaming-app login wipe (needs a box that supports device owner).*
+**Overall Verified Mandatory Requirements:** `44 / 45` (**97.8%**)  
+*Remaining: `REQ-044` `BLOCKED` (physical TV/Mini PC, IR/Bluetooth remote, HDMI-CEC, a real key-card controller, Tizen build/sign, Tizen/webOS wrappers on real TVs). REQ-038 was rescoped and verified on 2026-12-20 (DEC-045). Not yet verified on hardware, though its row is VERIFIED for the server-side erasure: the REQ-020 Android streaming-app login wipe.*

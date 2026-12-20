@@ -3,6 +3,7 @@ import net from 'node:net';
 import {
   checkoutAndPurgeRoom,
   getPropertyById,
+  ConflictError,
   getRoomById,
   getRoomByPmsId,
   logAudit,
@@ -371,7 +372,17 @@ export function processPmsWebhook(
     throw new Error(`Unsupported PMS event "${String(payload.event)}"`);
   }
 
+  const current = room.stay && room.stay.status === 'active' ? room.stay : null;
+  // A bookingId that names another booking than the current stay is refused, so a late or
+  // repeated event for a previous booking can never end or change the next guest's stay.
+  const otherBooking = Boolean(
+    payload.bookingId && current?.externalBookingId && current.externalBookingId !== `pms:${payload.bookingId}`
+  );
+
   if (payload.event === 'check_out') {
+    if (otherBooking) {
+      throw new ConflictError('PMS bookingId does not match the active stay in this room; nothing was checked out');
+    }
     const updated = checkoutAndPurgeRoom(room.id, actor)!;
     return { room: updated, action: 'check_out' };
   }
@@ -412,8 +423,8 @@ export function processPmsWebhook(
     };
   } else {
     // update_stay / occasion: amend the current guest's stay.
-    if (payload.bookingId && existing.externalBookingId && existing.externalBookingId !== `pms:${payload.bookingId}`) {
-      throw new Error('PMS bookingId does not match the active stay in this room');
+    if (otherBooking) {
+      throw new ConflictError('PMS bookingId does not match the active stay in this room');
     }
     const guestName = payload.guestName || existing.guestName;
     nextStay = {

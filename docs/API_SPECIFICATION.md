@@ -87,3 +87,44 @@ All admin routes need a staff JWT and check `canAccessProperty` for the resource
 
 ## Token checks (DEC-033, 2026-12-12)
 Every staff request re-reads the account: a removed or deactivated user gets **401** on the next request, and the role and property used for authorization are the account's current ones (a demoted manager gets 403 on manager-only routes with their old token).
+
+## Open integration formats for client systems (DEC-045, 2026-12-20)
+Clients may run any booking or property management system, or none. Rather than one adapter per vendor, the app publishes two small open formats. A client's system, a no-code bridge (Zapier, Make, n8n) or a key-card controller sends them directly. Per-vendor adapters are written only when a client needs one. Booking calendars from Airbnb, Booking.com and other OTAs need no integration: paste the export (iCal) link into the room's iCal field.
+
+**Credentials.** A manager creates the property's secret in the dashboard (Room → Integrations → *Generate secret*, or `POST /api/admin/properties/:propertyId/pms-secret`). It is shown once and stored hashed. It works only for that property's rooms. Rotating it stops the old one at once.
+
+**Room matching.** Send `roomId` (the app's room id) or `pmsRoomId` (the client's own room code, set on the room in the dashboard). Rooms are looked up only inside the property that owns the secret.
+
+### Stay Events — `POST /api/integrations/pms/webhook`
+Header `X-PMS-Webhook-Secret: <secret>`, body JSON:
+
+| Field | Type | Meaning |
+| :--- | :--- | :--- |
+| `event` | `check_in` \| `update_stay` \| `check_out` \| `occasion` | required |
+| `roomId` / `pmsRoomId` | string | one is required |
+| `bookingId` | string | the client's booking id. Strongly recommended: it tells a new guest from an update to the current one, and protects the current guest from late events for a previous booking |
+| `guestName` | string | name shown on the TV (default "Valued Guest") |
+| `checkIn`, `checkOut` | `YYYY-MM-DD` | stay dates in the property's time zone; checkout after check-in. Default today → tomorrow |
+| `checkoutTime` | `"11:00 AM"` or `"23:15"` | default: the property's checkout time |
+| `customWelcomeNote` | string | optional note on the welcome screen |
+| `occasion` | `{ enabled, type?: birthday\|anniversary\|honeymoon\|vip, headline?, message?, imageUrl? }` | optional greeting |
+| `provider` | string | label only (e.g. `generic`), recorded in the audit log |
+
+Behaviour:
+- `check_in` starts a new stay built only from this event. A different guest already in the room is checked out and erased first. The same `bookingId` again updates that stay instead (safe to resend).
+- `update_stay` / `occasion` change the current stay; fields left out keep their values.
+- `check_out` ends the current stay and erases the guest's personal data (REQ-020).
+- If `bookingId` names a different booking than the room's current stay, `update_stay`, `occasion` and `check_out` are refused with **409** and nothing changes.
+
+Responses: **200** `{ ok: true, roomId, action }`; **400** invalid event, dates or time, or no matching room; **401** missing or wrong secret; **409** another booking is in the room, or the dates overlap another reservation for the room.
+
+```bash
+curl -X POST https://<server>/api/integrations/pms/webhook \
+  -H 'Content-Type: application/json' -H 'X-PMS-Webhook-Secret: <secret>' \
+  -d '{"event":"check_in","pmsRoomId":"204","bookingId":"BK-1001","guestName":"Ada","checkIn":"2027-01-10","checkOut":"2027-01-13"}'
+```
+
+### Key-card events — `POST /api/integrations/keycard/event`
+Header `X-Hardware-Secret: <secret>` (the same property secret), body `{ "event": "card_inserted" | "card_removed", "roomId" | "pmsRoomId" }`. `card_inserted` wakes the room's paired screens to the welcome screen, and `card_removed` dims them. Responses: **200** `{ ok, roomId, event, notifiedDisplays }`; **400** unknown event; **401** wrong secret; **404** no such room in this property. Suited to key-card energy switches wired to Home Assistant, a Shelly relay or a lock vendor's webhook.
+
+Tests: `tests/stay_events_contract.test.ts`, `tests/keycard_webhook.test.ts`, `tests/audit/http_audit.test.ts` (secrets and isolation).
