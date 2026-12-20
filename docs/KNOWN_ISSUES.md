@@ -25,6 +25,7 @@ This is the current list; the dated sections below are history. Matrix: **44/45 
 - **Blocked — REQ-044:** physical TV / Mini PC, IR/Bluetooth remote, HDMI-CEC; a real key-card controller in a room; Tizen `.wgt` build/sign (no Tizen Studio or Samsung certificate); Tizen and webOS wrappers not run on real TVs.
 - **Hosting:** live on Render's **free** plan (DEC-044), https://smart-hotel-tv-odoz.onrender.com. Every deploy, restart and wake-up wipes all data, so no real guests or TVs until the paid plan (`render.yaml`: `plan: starter` + disk). Not yet checked live: sign-in and the `TRUST_PROXY=1` lockout check.
 - **Integrations (DEC-045):** open formats documented; a per-vendor adapter is needed only when a client's system cannot send them.
+- **Hostaway / Guesty adapters (DEC-046):** built and tested on the vendors' documented formats. **Blocked without a client account:** a captured Hostaway unified-webhook payload (its envelope is not documented), live delivery from either vendor, and guest names for Guesty v2 bookings (needs the client's Guesty API credentials).
 - **Not verified on hardware:** the Android checkout wipe of streaming-app logins (REQ-020 add-on); check the pilot box with `provision.sh`.
 - **Pilot box checks (deployment guide §4):** kiosk as home screen, remote keys over CEC, box stays awake when the TV is off.
 - **Risk:** TV page CSS needs Chromium 111+; check the owner's TV models on `/tv-check.html`.

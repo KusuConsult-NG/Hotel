@@ -11,6 +11,7 @@ import {
   isPropertyArchived,
 } from './db.js';
 import { syncRoomIcal } from './integrations.js';
+import { activateDueChannelBookings } from './channel-adapters.js';
 import type { DeviceRecord, ResolvedScreenMode } from './types.js';
 
 type Broadcast = (roomId: string, event?: string) => Promise<void>;
@@ -58,6 +59,12 @@ export async function runCheckoutDeadlineCycle(
   const modeChangedRooms: string[] = [];
   const refreshedCheckoutRooms: string[] = [];
   const graceMs = autoCheckoutGraceMs();
+
+  // Channel-manager bookings (Hostaway, Guesty) whose arrival day has come (DEC-046).
+  for (const roomId of activateDueChannelBookings(now)) {
+    lastResolvedMode.delete(roomId);
+    await broadcastRoomUpdate(roomId, 'update');
+  }
 
   for (const room of listRooms()) {
     const property = getPropertyById(room.propertyId);

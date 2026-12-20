@@ -100,6 +100,10 @@ import {
   resolveIntegrationSecret,
   revokeDevice,
   rotateIntegrationSecret,
+  setProviderSigningKey,
+  deleteProviderSigningKey,
+  getProviderSigningSecret,
+  getProviderSigningKeyInfo,
   saveRoom,
   setRoomMaintenance,
   updateProperty,
@@ -108,6 +112,15 @@ import {
   updateServiceRequestStatus,
 } from './db.js';
 import { processPmsWebhook, syncRoomIcal, type PmsWebhookPayload } from './integrations.js';
+import {
+  applyChannelBooking,
+  basicAuthPassword,
+  isValidSvixSecret,
+  parseGuestyWebhook,
+  parseHostawayWebhook,
+  verifySvixSignature,
+  type ParsedWebhook,
+} from './channel-adapters.js';
 import {
   noteRoomModePushed,
   notifyScheduleChanged,
@@ -198,7 +211,15 @@ export function createApp() {
   // PMS webhook secrets are per property and stored hashed (AUD-003); there is no global secret.
 
   app.use(cors());
-  app.use(express.json({ limit: '10mb' }));
+  app.use(
+    express.json({
+      limit: '10mb',
+      // Guesty signs the exact bytes it sends (Svix), so its webhook keeps the raw body.
+      verify: (req, _res, buf) => {
+        if (req.url?.startsWith('/api/integrations/guesty/')) (req as unknown as { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+      },
+    })
+  );
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     next();
@@ -907,6 +928,70 @@ export function createApp() {
     }
   });
 
+  // ---------- CLIENT CHANNEL MANAGERS: HOSTAWAY, GUESTY (DEC-046) ----------
+
+  const channelResponse = async (res: express.Response, propertyId: string, parsed: ParsedWebhook) => {
+    if ('ignored' in parsed) {
+      logAudit({ actor: 'channel', action: 'CHANNEL_WEBHOOK_IGNORED', propertyId, details: parsed.ignored });
+      // 200 for anything not handled: both vendors expect it, and disable failing endpoints.
+      res.json({ ok: true, action: 'ignored', reason: parsed.ignored });
+      return;
+    }
+    const result = applyChannelBooking(propertyId, parsed.booking);
+    for (const roomId of result.changedRoomIds) await broadcastRoomUpdate(roomId, 'update');
+    res.json({
+      ok: true,
+      action: result.action,
+      ...(result.reason ? { reason: result.reason } : {}),
+      ...(result.reservationId ? { reservationId: result.reservationId } : {}),
+      ...(result.roomId ? { roomId: result.roomId } : {}),
+    });
+  };
+
+  // Hostaway unified webhook. Hostaway sends the login/password set on the webhook as HTTP
+  // Basic auth; the password is the property's PMS webhook secret (the login is not checked).
+  app.post('/api/integrations/hostaway/webhook', async (req, res) => {
+    const propertyId = resolveIntegrationSecret(basicAuthPassword(req.headers.authorization), 'pms_webhook');
+    if (!propertyId) {
+      res.status(401).json({ error: 'Basic auth password must be the property PMS webhook secret' });
+      return;
+    }
+    try {
+      await channelResponse(res, propertyId, parseHostawayWebhook(req.body));
+    } catch (err) {
+      sendError(res, err, 'Hostaway webhook failed');
+    }
+  });
+
+  // Guesty webhook, one URL per property, signed by Guesty (Svix). The signing secret
+  // comes from Guesty and is saved with PUT /api/admin/properties/:id/guesty-signing-secret.
+  app.post('/api/integrations/guesty/webhook/:propertyId', async (req, res) => {
+    const propertyId = req.params.propertyId;
+    const secret = getPropertyById(propertyId) ? getProviderSigningSecret(propertyId, 'guesty') : null;
+    const raw = (req as unknown as { rawBody?: Buffer }).rawBody;
+    const valid =
+      !!secret &&
+      !!raw &&
+      verifySvixSignature(
+        secret,
+        {
+          id: String(req.headers['svix-id'] || ''),
+          timestamp: String(req.headers['svix-timestamp'] || ''),
+          signature: String(req.headers['svix-signature'] || ''),
+        },
+        raw
+      );
+    if (!valid) {
+      res.status(401).json({ error: 'Invalid or missing Guesty (Svix) signature' });
+      return;
+    }
+    try {
+      await channelResponse(res, propertyId, parseGuestyWebhook(req.body));
+    } catch (err) {
+      sendError(res, err, 'Guesty webhook failed');
+    }
+  });
+
   // ---------- SMART KEY-CARD / HOME ASSISTANT / ZIGBEE AUTOMATION WEBHOOK ----------
 
   app.post('/api/integrations/keycard/event', async (req, res) => {
@@ -1165,6 +1250,10 @@ export function createApp() {
           ? Object.fromEntries(
               visibleProps.map((p) => [p.id, getIntegrationSecretInfo(p.id, 'pms_webhook')])
             )
+          : undefined,
+      guestySigningKeys:
+        req.user?.role === 'super_admin' || req.user?.role === 'manager'
+          ? Object.fromEntries(visibleProps.map((p) => [p.id, getProviderSigningKeyInfo(p.id, 'guesty')]))
           : undefined,
     });
   });
@@ -1768,6 +1857,55 @@ export function createApp() {
       });
       res.setHeader('Cache-Control', 'no-store');
       res.status(201).json({ secret, info });
+    }
+  );
+
+  // Guesty webhook signing secret (DEC-046). Guesty issues it; it is stored to check
+  // signatures and never returned (only its last 4 characters).
+  app.put(
+    '/api/admin/properties/:propertyId/guesty-signing-secret',
+    requireAuth(['super_admin', 'manager']),
+    (req: AuthedRequest, res) => {
+      const property = getPropertyById(req.params.propertyId);
+      if (!property || !canAccessProperty(req, property.id)) {
+        res.status(404).json({ error: 'Property not found or unauthorized' });
+        return;
+      }
+      const secret = req.body?.secret;
+      if (!isValidSvixSecret(secret)) {
+        res.status(400).json({ error: 'secret must be the Guesty webhook secret, starting with "whsec_"' });
+        return;
+      }
+      const info = setProviderSigningKey(property.id, 'guesty', secret.trim(), req.user!.email);
+      logAudit({
+        actor: req.user!.email,
+        action: 'SET_GUESTY_SIGNING_SECRET',
+        propertyId: property.id,
+        details: `Saved Guesty webhook signing secret (…${info.last4})`,
+      });
+      res.json({ info, webhookPath: `/api/integrations/guesty/webhook/${property.id}` });
+    }
+  );
+
+  app.delete(
+    '/api/admin/properties/:propertyId/guesty-signing-secret',
+    requireAuth(['super_admin', 'manager']),
+    (req: AuthedRequest, res) => {
+      const property = getPropertyById(req.params.propertyId);
+      if (!property || !canAccessProperty(req, property.id)) {
+        res.status(404).json({ error: 'Property not found or unauthorized' });
+        return;
+      }
+      const removed = deleteProviderSigningKey(property.id, 'guesty');
+      if (removed) {
+        logAudit({
+          actor: req.user!.email,
+          action: 'DELETE_GUESTY_SIGNING_SECRET',
+          propertyId: property.id,
+          details: 'Removed Guesty webhook signing secret',
+        });
+      }
+      res.json({ ok: true, removed });
     }
   );
 

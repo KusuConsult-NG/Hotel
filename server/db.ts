@@ -1590,6 +1590,8 @@ function mapReservationRow(r: Record<string, string | null>): Reservation {
     checkedInAt: r.checked_in_at || undefined,
     checkedOutAt: r.checked_out_at || undefined,
     createdAt: r.created_at!,
+    ...(r.external_booking_id ? { externalBookingId: r.external_booking_id } : {}),
+    ...(r.external_updated_at ? { externalUpdatedAt: r.external_updated_at } : {}),
   };
 }
 
@@ -1601,6 +1603,81 @@ export function getReservationDetails(reservationId: string): Reservation | null
     )
     .get(reservationId) as Record<string, string | null> | undefined;
   return row ? mapReservationRow(row) : null;
+}
+
+// ---------- CHANNEL-MANAGER BOOKINGS (DEC-046) ----------
+
+/** Tag a reservation with its vendor booking id and the time of the vendor event applied. */
+export function setReservationExternal(reservationId: string, externalBookingId: string, externalUpdatedAt?: string): void {
+  getDb()
+    .prepare('UPDATE reservations SET external_booking_id = ?, external_updated_at = ?, updated_at = ? WHERE id = ?')
+    .run(externalBookingId, externalUpdatedAt ?? null, new Date().toISOString(), reservationId);
+}
+
+/** The open reservation for a vendor booking, else the most recent closed one. */
+export function findReservationByExternalId(propertyId: string, externalBookingId: string): Reservation | null {
+  const row = getDb()
+    .prepare(
+      `SELECT r.*, g.first_name, g.last_name FROM reservations r
+       JOIN guests g ON g.id = r.guest_id
+       WHERE r.property_id = ? AND r.external_booking_id = ?
+       ORDER BY CASE WHEN r.status IN ('created', 'checked_in') THEN 0 ELSE 1 END, r.updated_at DESC, r.rowid DESC
+       LIMIT 1`
+    )
+    .get(propertyId, externalBookingId) as Record<string, string | null> | undefined;
+  return row ? mapReservationRow(row) : null;
+}
+
+/** Channel-manager bookings that are not checked in yet. */
+export function listPendingExternalReservations(): Reservation[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT r.*, g.first_name, g.last_name FROM reservations r
+       JOIN guests g ON g.id = r.guest_id
+       WHERE r.status = 'created' AND r.external_booking_id IS NOT NULL
+       ORDER BY r.check_in_date ASC`
+    )
+    .all() as Array<Record<string, string | null>>;
+  return rows.map(mapReservationRow);
+}
+
+export interface ProviderSigningKeyInfo {
+  propertyId: string;
+  provider: 'guesty';
+  last4: string;
+  createdAt: string;
+  createdBy?: string;
+}
+
+export function setProviderSigningKey(propertyId: string, provider: 'guesty', secret: string, actor: string): ProviderSigningKeyInfo {
+  const now = new Date().toISOString();
+  const db = getDb();
+  db.prepare('DELETE FROM provider_signing_keys WHERE property_id = ? AND provider = ?').run(propertyId, provider);
+  db.prepare(
+    `INSERT INTO provider_signing_keys (property_id, provider, secret, last4, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(propertyId, provider, secret, secret.slice(-4), actor, now);
+  return { propertyId, provider, last4: secret.slice(-4), createdAt: now, createdBy: actor };
+}
+
+export function deleteProviderSigningKey(propertyId: string, provider: 'guesty'): boolean {
+  const r = getDb().prepare('DELETE FROM provider_signing_keys WHERE property_id = ? AND provider = ?').run(propertyId, provider);
+  return Number(r.changes) > 0;
+}
+
+/** The plain signing secret: for signature checks only, never returned by any API. */
+export function getProviderSigningSecret(propertyId: string, provider: 'guesty'): string | null {
+  const row = getDb()
+    .prepare('SELECT secret FROM provider_signing_keys WHERE property_id = ? AND provider = ?')
+    .get(propertyId, provider) as { secret: string } | undefined;
+  return row?.secret ?? null;
+}
+
+export function getProviderSigningKeyInfo(propertyId: string, provider: 'guesty'): ProviderSigningKeyInfo | null {
+  const row = getDb()
+    .prepare('SELECT last4, created_by, created_at FROM provider_signing_keys WHERE property_id = ? AND provider = ?')
+    .get(propertyId, provider) as Record<string, string | null> | undefined;
+  if (!row) return null;
+  return { propertyId, provider, last4: row.last4!, createdAt: row.created_at!, createdBy: row.created_by || undefined };
 }
 
 /** Allowed reservation status transitions (plan item 9). */
@@ -1919,6 +1996,8 @@ export function checkInReservation(reservationId: string, actor = 'system'): {
   room.status = 'occupied';
   room.stay = {
     reservationId: row.id!,
+    // Keep the vendor booking id (channel bookings, DEC-046); saving the stay writes it back.
+    ...(row.external_booking_id ? { externalBookingId: row.external_booking_id } : {}),
     guestId: row.guest_id!,
     guestName: guestDisplayName,
     guestToken,
