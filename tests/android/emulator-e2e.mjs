@@ -102,7 +102,10 @@ async function api(method, url, token, body) {
 let cdp = null;
 async function connectWebView(timeoutMs = 90000) {
   const deadline = Date.now() + timeoutMs;
+  // What the last attempt saw, so a timeout says which step never succeeded.
+  let seen = {};
   while (Date.now() < deadline) {
+    seen = {};
     try {
       const sockets = adb('shell', 'cat', '/proc/net/unix')
         .split('\n')
@@ -110,9 +113,11 @@ async function connectWebView(timeoutMs = 90000) {
         .filter(Boolean);
       const pids = adb('shell', 'pidof', PKG).trim().split(/\s+/).filter(Boolean);
       const socket = sockets.find((s) => pids.some((pid) => s.endsWith(`_${pid}`)));
+      seen = { sockets, pids, socket: socket || null, foreground: foreground() };
       if (socket) {
         adb('forward', 'tcp:9222', `localabstract:${socket}`);
         const targets = await (await fetch('http://localhost:9222/json')).json();
+        seen.targets = targets.map((t) => ({ type: t.type, url: t.url, attachable: Boolean(t.webSocketDebuggerUrl) }));
         const page = targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
         if (page) {
           const ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -161,12 +166,12 @@ async function connectWebView(timeoutMs = 90000) {
           return cdp;
         }
       }
-    } catch {
-      // not up yet
+    } catch (e) {
+      seen.error = String(e?.message || e).slice(0, 200); // not up yet
     }
     await sleep(1500);
   }
-  throw new Error('WebView DevTools socket never appeared');
+  throw new Error(`WebView DevTools socket never appeared; last attempt saw ${JSON.stringify(seen)}`);
 }
 /** Every time the kiosk process went away during the run and the harness reattached. */
 const restarts = [];
