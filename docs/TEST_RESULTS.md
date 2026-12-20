@@ -402,3 +402,9 @@ Evidence: `docs/audit-evidence/2026-12-13-video/`. The video itself and its fram
 - Re-check of `main` at 4666285: typecheck, build, `npm test` 99/99, `npm run test:audit` 31/31, `npm audit` 0 vulnerabilities; GitHub CI green on all jobs; every `.mjs`/`.js` script, shell script, JSON, XML and YAML file parses; webOS `ares-package` succeeds. The build was not broken.
 - Gap found: `tsconfig.json` included only `src`, `server` and `scripts`, so the 20 test files and `vite.config.ts` were never type-checked (`tsx` strips types without checking). Checking them found 8 errors, all in tests, none hiding a bug: 3 `formatWifiQrString` calls leaving out the optional security type (deliberately testing the default; now passed as `undefined`), 3 calls typing the TV payload as plain JSON (now `TvPayload`), and 2 uploads passing a Node `Buffer` to `Blob` (now `new Uint8Array(...)`, same bytes).
 - `tests` and `vite.config.ts` added to `include`. `npm run typecheck` exit 0; a deliberately wrong line in a test is now reported (TS2322) and was removed. `npm test` 99/99, `npm run test:audit` 31/31, build exit 0.
+
+## Date-dependent maintenance test fixed — 2026-12-20
+- CI Gates failed on PR #8 (docs only): `tests/phase2_3.test.ts` "REQ-014 & REQ-023: toggles room maintenance mode…" expected `welcome`, got `vacant`. Reproduced locally: `npm test` 98/99.
+- Cause: the test's stay was fixed at 2026-12-12 → 2026-12-16. After 2026-12-16 the stay is over, so the room correctly reads `vacant`. Not an application defect; `main` would fail the same way from that date.
+- Fix: the stay now runs from two days before to three days after the day the test runs. Other tests with fixed dates check overlap and persistence only and do not depend on today.
+- After the fix: `npm run typecheck` exit 0, `npm test` 99/99, `npm run test:audit` exit 0, `npm run build` exit 0.
