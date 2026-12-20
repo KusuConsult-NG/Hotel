@@ -413,3 +413,9 @@ Evidence: `docs/audit-evidence/2026-12-13-video/`. The video itself and its fram
 - CI on PR #8 at bbcbeae: Android TV emulator E2E 11/12, `EMU-CRASH-RECOVERY` FAIL (`pidRecovered: null`, recorded 1.2 s after `am crash`, inside a 60 s deadline). The PR changes no Android code.
 - Cause, in `tests/android/emulator-e2e.mjs`: the wait loop read the process id twice per check. Here the first read still saw the old process and the second read came after it died (`null`), so the loop ended the moment the process died and before the system restarted it. It depends on timing, so earlier runs passed. Not a kiosk defect.
 - Fix: read the pid once per check. `node --check` and `npm run typecheck` pass; the emulator itself is not available here, so the CI run on the fix is the verification.
+
+## First Render deployment (free plan, DEC-044) — 2026-12-20
+- Blueprint `smart-hotel-tv` (`render.yaml` at 26b1985) created service `smart-hotel-tv-odoz` (`srv-dcjqttbncjis73at69j0`), free plan, Frankfurt, Docker, app built from `main` at 5a63466. Deploy `dep-dcjqttrncjis73at6abg` live at 10:34:27 UTC after Render's `/api/health` check passed. URL: https://smart-hotel-tv-odoz.onrender.com
+- Start-up log: one-time super admin created for `DEFAULT_ADMIN_EMAIL`; server listening on Render's `PORT` (10000); no `[config]` warnings (`TRUST_PROXY`, `WEATHER_USER_AGENT` set) and no `X-Forwarded-For` warning.
+- Not yet checked: sign-in and the live `TRUST_PROXY=1` lockout check (runbook step 4). This session's network does not allow `onrender.com`, so it was not opened from here. Restart persistence is not applicable on the free plan: data is wiped by design.
+- An earlier demo service, `smart-hotel-tv-demo-ivk8` (Blueprint `smart-hotel-tv-demo`), was created first and then replaced at the owner's request. It is still running until the owner deletes it in the dashboard.

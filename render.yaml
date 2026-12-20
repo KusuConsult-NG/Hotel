@@ -1,19 +1,25 @@
 # Render Blueprint.
-# Persistence: the SQLite database and uploaded guest media live under /app/data, so a
-# persistent disk is REQUIRED. Render disks need a paid instance type (free instances have
-# an ephemeral filesystem that is wiped on every deploy/restart). See docs/DEPLOYMENT_GUIDE.md.
+# FREE PLAN FOR NOW (owner's decision 2026-12-20, DEC-044). The free plan has no persistent
+# disk: the SQLite database and uploaded guest media under /app/data are WIPED on every
+# deploy, every restart, and every time the free service wakes up after going to sleep when
+# idle. Each time, all properties, rooms, staff accounts, guests and TV pairings are gone.
+#
+# TO MOVE TO THE PAID SETUP (DEC-013) without changing the service's web address: change
+# `plan: free` to `plan: starter` and uncomment the `disk:` block below, then let the
+# Blueprint sync. See docs/DEPLOYMENT_GUIDE.md §2b.
 services:
   - type: web
     name: smart-hotel-tv
     runtime: docker
-    plan: starter
+    plan: free
     region: frankfurt
     branch: main
     healthCheckPath: /api/health
-    disk:
-      name: smart-hotel-tv-data
-      mountPath: /app/data
-      sizeGB: 1
+    # Paid setup only (free instances cannot have a disk):
+    # disk:
+    #   name: smart-hotel-tv-data
+    #   mountPath: /app/data
+    #   sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
@@ -22,7 +28,8 @@ services:
       - key: DEFAULT_ADMIN_EMAIL
         sync: false
       # Set in the Render dashboard (>= 12 chars, not a published default). If left unset, a
-      # random one-time password is generated on first boot and printed once in the service log.
+      # random one-time password is printed in the service log on every empty start, which on
+      # the free plan means after every wipe.
       - key: DEFAULT_ADMIN_PASSWORD
         sync: false
       # Render's load balancer is in front of the service: count failed logins per visitor, not
