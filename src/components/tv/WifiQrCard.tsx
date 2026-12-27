@@ -22,52 +22,44 @@ export function WifiQrCard({ ssid, password, security, hidden = false }: WifiQrC
   const sec: WifiSecurity = security || (password ? 'WPA' : 'nopass');
 
   return (
-    <div className="w-full rounded-2xl border border-white/15 bg-black/30 p-5 backdrop-blur-xl shadow-2xl">
-      <div className="mb-3.5 flex items-center gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-white">
-          <Wifi className="h-4 w-4" />
-        </div>
-        <div className="min-w-0">
-          <h3 className="text-lg font-semibold leading-tight text-white">Connect to Wi-Fi</h3>
-          <p className="text-xs text-white/75">Scan the QR code with your phone</p>
-        </div>
-      </div>
+    <div className="w-full rounded-2xl bg-black/35 p-6">
+      <h3 className="text-[1.75rem] font-semibold leading-tight text-white">Connect to Wi-Fi</h3>
+      <p className="mt-1 text-[1.25rem] text-white/70">Scan with your phone camera</p>
 
-      {/* Full-width aligned QR container matching card edges cleanly */}
-      <div className="my-3.5 flex w-full items-center justify-center rounded-2xl bg-white p-4 shadow-lg">
+      {/* White quiet zone around the code so phone cameras lock on from the bed or sofa */}
+      <div className="mt-5 flex w-full items-center justify-center rounded-2xl bg-white p-5">
         <QRCodeSVG
           value={qrValue}
           size={240}
           level="M"
           bgColor="#ffffff"
           fgColor="#0f172a"
-          className="h-auto w-full max-w-[240px]"
+          className="h-auto w-full max-w-[12.5rem]"
         />
       </div>
 
-      <div className="mt-3.5 space-y-2 rounded-xl border border-white/10 bg-white/[0.06] px-4 py-3 text-sm">
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex shrink-0 items-center gap-1.5 text-white/70">
-            <Wifi className="h-4 w-4" /> Network
-          </span>
-          <span className="truncate font-semibold text-white" data-testid="wifi-ssid">
+      <dl className="mt-5 space-y-4 text-[1.25rem]">
+        <div>
+          <dt className="flex items-center gap-2 text-white/65">
+            <Wifi className="h-5 w-5" aria-hidden="true" /> Network
+          </dt>
+          <dd className="mt-1 break-words text-[1.5rem] font-semibold leading-tight text-white" data-testid="wifi-ssid">
             {ssid}
-            {hidden ? <span className="ml-1.5 text-xs font-normal text-white/60">(hidden)</span> : null}
-          </span>
+            {hidden ? <span className="ml-2 text-[1.125rem] font-normal text-white/60">(hidden)</span> : null}
+          </dd>
         </div>
-        <div className="h-px bg-white/10" />
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex shrink-0 items-center gap-1.5 text-white/70">
-            <Lock className="h-4 w-4" /> Password
-          </span>
-          <span className="truncate font-mono font-semibold text-white">{sec === 'nopass' ? 'Open' : password}</span>
+        <div>
+          <dt className="flex items-center justify-between gap-4 text-white/65">
+            <span className="flex items-center gap-2">
+              <Lock className="h-5 w-5" aria-hidden="true" /> Password
+            </span>
+            <span data-testid="wifi-security">{SECURITY_LABEL[sec]}</span>
+          </dt>
+          <dd className="mt-1 break-words font-mono text-[1.5rem] font-semibold leading-tight text-white">
+            {sec === 'nopass' ? 'Open' : password}
+          </dd>
         </div>
-        <div className="h-px bg-white/10" />
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-white/60">Security</span>
-          <span className="font-semibold text-white/85" data-testid="wifi-security">{SECURITY_LABEL[sec]}</span>
-        </div>
-      </div>
+      </dl>
     </div>
   );
 }
