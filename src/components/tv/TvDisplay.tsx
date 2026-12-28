@@ -3,7 +3,6 @@ import { tvKey } from '../../lib/tvKeys';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Ban,
-  Calendar,
   Car,
   ChevronDown,
   CigaretteOff,
@@ -40,7 +39,7 @@ import { WeatherCard } from './WeatherCard';
 import { WifiQrCard } from './WifiQrCard';
 
 function AmenityIcon({ icon }: { icon: AmenityItem['icon'] }) {
-  const cls = 'h-6 w-6 text-white/95';
+  const cls = 'h-9 w-9 text-white/90';
   switch (icon) {
     case 'wifi':
       return <Wifi className={cls} />;
@@ -62,7 +61,7 @@ function AmenityIcon({ icon }: { icon: AmenityItem['icon'] }) {
 }
 
 function RuleIcon({ icon }: { icon: HouseRuleItem['icon'] }) {
-  const cls = 'h-3.5 w-3.5 text-rose-300';
+  const cls = 'h-6 w-6 shrink-0 text-rose-300';
   switch (icon) {
     case 'no-smoking':
       return <CigaretteOff className={cls} />;
@@ -73,9 +72,9 @@ function RuleIcon({ icon }: { icon: HouseRuleItem['icon'] }) {
     case 'quiet':
       return <VolumeX className={cls} />;
     case 'moon':
-      return <Moon className="h-3.5 w-3.5 text-amber-200" />;
+      return <Moon className="h-6 w-6 shrink-0 text-amber-200" />;
     default:
-      return <Info className="h-3.5 w-3.5 text-white/80" />;
+      return <Info className="h-6 w-6 shrink-0 text-white/80" />;
   }
 }
 
@@ -95,6 +94,13 @@ function calcNights(checkIn: string, checkOut: string): number {
   const b = new Date(`${checkOut}T00:00:00Z`).getTime();
   const diff = Math.round((b - a) / (1000 * 60 * 60 * 24));
   return Math.max(1, diff || 1);
+}
+
+/** Mix two #rrggbb colours; `t` is the share of `a`. */
+function mixHex(a: string, b: string, t: number): string {
+  const ch = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  const out = [0, 1, 2].map((i) => Math.round(ch(a, i) * t + ch(b, i) * (1 - t)));
+  return `#${out.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
 
 const TV_APP_VERSION = '2.2.0';
@@ -124,6 +130,12 @@ export function TvDisplay() {
   const [hdmiOverlayKey, setHdmiOverlayKey] = useState<number>(
     searchParams.get('wake') === '1' ? 1 : 0
   );
+
+  // Scale the 1920 x 1080 composition to the TV browser's width while this page is mounted.
+  useEffect(() => {
+    document.documentElement.classList.add('tv-stage');
+    return () => document.documentElement.classList.remove('tv-stage');
+  }, []);
 
   // Live clock tick every second + gentle OLED burn-in pixel shift every 15 minutes
   useEffect(() => {
@@ -301,11 +313,10 @@ export function TvDisplay() {
         timeZone: tz,
       })
         .format(now)
-        .replace(',', '')
-        .toUpperCase();
+        .replace(',', '');
       return { timeStr, dateStr };
     } catch {
-      return { timeStr: now.toLocaleTimeString(), dateStr: now.toDateString().toUpperCase() };
+      return { timeStr: now.toLocaleTimeString(), dateStr: now.toDateString() };
     }
   }, [now, payload?.property.timezone]);
 
@@ -360,18 +371,17 @@ export function TvDisplay() {
 
   if (resolvedMode === 'maintenance') {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center bg-neutral-950 p-10 text-center text-white">
-        <div className="max-w-xl rounded-3xl border border-amber-400/25 bg-white/[0.04] p-12 backdrop-blur-xl">
-          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-xl font-bold">
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-neutral-950 p-14 text-center text-white">
+        <div className="max-w-[48rem]">
+          <div className="mx-auto mb-8 flex h-20 w-20 items-center justify-center rounded-2xl bg-white/10 text-[2rem] font-bold">
             {property.logoText}
           </div>
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-amber-300">
+          <p className="text-[1.5rem] text-white/70">
             {property.name} · Room {room.roomNumber}
           </p>
-          <h1 className="mt-3 text-3xl font-bold">Display Under Maintenance</h1>
-          <p className="mt-2 text-sm text-white/70">
-            Our hospitality team is preparing this room display. Please contact reception for
-            assistance.
+          <h1 className="mt-4 text-[4rem] font-bold leading-tight">Display under maintenance</h1>
+          <p className="mt-5 text-[1.625rem] leading-[1.45] text-white/80">
+            Our team is preparing this room display. Please contact reception for help.
           </p>
         </div>
       </div>
@@ -390,24 +400,36 @@ export function TvDisplay() {
         : property.defaultWelcomeImage;
 
   const isPortraitHero = resolvedMode === 'occasion' && Boolean(stay?.occasion?.imageUrl);
-  const accent = property.accentColor || '#9f1239';
+  const accent = /^#[0-9a-f]{6}$/i.test(property.accentColor || '') ? property.accentColor! : '#9f1239';
+  // Ground colours are mixed here, not with CSS color-mix(), which older TV browsers lack.
+  const groundMid = mixHex(accent, '#0b080c', 0.42);
+  const groundFar = mixHex(accent, '#0b080c', 0.22);
+
+  const headline =
+    resolvedMode === 'checkout' && stay
+      ? null
+      : resolvedMode === 'occasion' && stay?.occasion?.headline
+        ? stay.occasion.headline
+        : resolvedMode === 'welcome' && stay?.guestName
+          ? `Welcome, ${stay.guestName}`
+          : `Welcome to ${property.name}`;
+  const headlineSize = (headline?.length ?? 0) > 26 ? 'text-[4rem]' : 'text-[4.75rem]';
+  const nights = stay ? calcNights(stay.checkIn, stay.checkOut) : 0;
+  const checkoutTime = stay?.checkoutTime || property.defaultCheckoutTime;
 
   return (
     <div
       className="relative h-screen w-screen overflow-hidden select-none text-white"
-      style={{
-        background: `radial-gradient(circle at 65% 25%, ${accent}cc 0%, #1c0c13 55%, #0b080c 100%)`,
-      }}
+      style={{ background: `linear-gradient(100deg, #0b080c 0%, ${groundMid} 48%, ${groundFar} 100%)` }}
     >
-      {/* Left Full-Bleed Atmospheric Image with seamless alpha mask (zero vertical seam). As in the
-          reference video, it has faded out completely before the text column starts at ~35% of the
-          width, so nothing in the picture runs behind the headline or the cards. */}
+      {/* Left picture. It has faded out completely before the text column starts at 42rem
+          (672 px at 1920), so nothing in it runs behind the headline (VIDEO-HERO-CLEAR-OF-TEXT). */}
       <div
         data-testid="tv-hero"
         className="pointer-events-none absolute inset-y-0 left-0 w-[34%] overflow-hidden"
         style={{
-          WebkitMaskImage: 'linear-gradient(90deg, black 0%, black 62%, transparent 100%)',
-          maskImage: 'linear-gradient(90deg, black 0%, black 62%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(90deg, black 0%, black 58%, transparent 100%)',
+          maskImage: 'linear-gradient(90deg, black 0%, black 58%, transparent 100%)',
         }}
       >
         {heroImage && !failedImages.has(heroImage) ? (
@@ -426,227 +448,186 @@ export function TvDisplay() {
             data-testid="tv-hero-fallback"
             aria-hidden="true"
             className="h-full w-full"
-            style={{ background: `linear-gradient(160deg, ${accent} 0%, #2a1520 55%, #0b080c 100%)` }}
+            style={{ background: `linear-gradient(165deg, ${accent} 0%, ${groundMid} 60%, #0b080c 100%)` }}
           />
         )}
-        {/* Bottom legibility vignette for clock */}
-        <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+        {/* Shade under the clock */}
+        <div className="absolute inset-x-0 bottom-0 h-[26rem] bg-gradient-to-t from-black/90 via-black/55 to-transparent" />
       </div>
 
-      {/* Subtle ambient glow overlay */}
-      <div
-        className="pointer-events-none absolute -top-24 right-1/4 h-96 w-96 rounded-full blur-[130px] opacity-35"
-        style={{ backgroundColor: accent }}
-      />
-
-      {/* Wake notice (AUD-038). The web page cannot know the TV's HDMI input or signal, so it
-          no longer imitates the TV's own on-screen display; it only acknowledges the wake. */}
+      {/* Wake notice (AUD-038). The page cannot know the TV's HDMI input, so it only acknowledges the wake. */}
       {hdmiOverlayKey > 0 && (
         <div
           key={hdmiOverlayKey}
           data-testid="tv-wake-notice"
-          className="pointer-events-none absolute left-8 top-8 z-40 rounded-xl border border-white/25 bg-black/75 px-5 py-3 backdrop-blur-md animate-hdmi-banner"
+          className="pointer-events-none absolute left-14 top-10 z-40 rounded-2xl bg-black/80 px-7 py-4 animate-hdmi-banner"
         >
-          <p className="text-lg font-semibold tracking-wide text-white">Welcome</p>
-          <p className="text-xs text-white/75">Display ready</p>
+          <p className="text-[1.75rem] font-semibold leading-tight text-white">Welcome</p>
+          <p className="text-[1.25rem] text-white/75">Display ready</p>
         </div>
       )}
 
-      {/* Main 16:9 TV Content Layer (with subtle OLED burn-in pixel shift) */}
+      {/* 1920 x 1080 content layer inside the TV safe area, with the OLED pixel shift */}
       <div
-        className="relative z-10 flex h-full flex-col justify-between px-10 py-8 transition-transform duration-1000 lg:px-14 lg:py-10"
+        className="relative z-10 flex h-full flex-col transition-transform duration-1000"
         style={{ transform: `translate3d(${pixelShift.x}px, ${pixelShift.y}px, 0)` }}
       >
-        {/* Top + Middle 3-Column Layout — Center & Right columns share the exact same top alignment */}
-        <div className="grid flex-1 grid-cols-12 items-center gap-10">
-          {/* Left Column Spacer (Clock sits at bottom-left over the hero photo) */}
-          <div className="col-span-4 flex h-full flex-col justify-end pb-4">
-            <div>
-              <div className="text-5xl font-light tracking-tight text-white drop-shadow-md lg:text-6xl">
-                {timeFormatted.timeStr}
-              </div>
-              <div className="mt-1 text-sm font-semibold tracking-[0.2em] text-white/80">
-                {timeFormatted.dateStr}
-              </div>
+        <div className="grid min-h-0 flex-1 grid-cols-[35rem_minmax(0,1fr)_25rem] grid-rows-[minmax(0,1fr)] gap-x-14 px-14 pb-10 pt-16">
+          {/* Left: clock and date over the picture */}
+          <div className="flex flex-col justify-end">
+            <div data-testid="tv-clock" className="text-[6rem] font-light leading-none tracking-tight text-white [text-shadow:0_2px_28px_rgba(0,0,0,0.6)]">
+              {timeFormatted.timeStr}
             </div>
+            <div className="mt-3 text-[1.625rem] font-medium text-white/85 [text-shadow:0_1px_16px_rgba(0,0,0,0.6)]">{timeFormatted.dateStr}</div>
           </div>
 
-          {/* Center + Right Columns aligned on the exact same top baseline */}
-          <div className="col-span-8 grid grid-cols-8 items-start gap-8">
-            {/* Center Column: Brand, Greeting, Stay Dates or Checkout Checklist, Amenities */}
-            <div className="col-span-5 flex flex-col justify-start pr-2">
-              {/* Property Header */}
-              <div className="mb-6">
-                <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-lg font-bold tracking-tight text-white backdrop-blur-md">
-                  {property.logoUrl && !failedImages.has(property.logoUrl) ? (
-                    <img
-                      data-testid="tv-property-logo"
-                      src={property.logoUrl}
-                      alt=""
-                      onError={() => markImageFailed(property.logoUrl!)}
-                      className="h-8 w-8 rounded object-contain"
-                    />
-                  ) : (
-                    property.logoText
-                  )}
-                </div>
-                <h2 className="text-xl font-semibold tracking-tight text-white/95">
-                  {property.name}
-                </h2>
-                <p className="mt-0.5 text-xs font-semibold uppercase tracking-[0.22em] text-white/70">
-                  {property.subtitle} · {property.locationLabel}
+          {/* Centre: property, headline, message, stay or checklist, amenities */}
+          <div className="flex min-w-0 flex-col">
+            <div className="flex items-center gap-5">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/12 text-[1.5rem] font-bold tracking-tight text-white">
+                {property.logoUrl && !failedImages.has(property.logoUrl) ? (
+                  <img
+                    data-testid="tv-property-logo"
+                    src={property.logoUrl}
+                    alt=""
+                    onError={() => markImageFailed(property.logoUrl!)}
+                    className="h-10 w-10 rounded-lg object-contain"
+                  />
+                ) : (
+                  property.logoText
+                )}
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-[1.75rem] font-semibold leading-tight text-white">{property.name}</h2>
+                <p className="text-[1.375rem] leading-snug text-white/70">
+                  {[property.subtitle, property.locationLabel].filter(Boolean).join(' · ')}
                 </p>
               </div>
+            </div>
 
-              {/* Dynamic Mode Content */}
-              {resolvedMode === 'checkout' && stay ? (
-                <div key="checkout" className="animate-tv-fade">
-                  <h1 className="text-4xl font-bold tracking-tight text-white lg:text-5xl">
-                    Checkout today by{' '}
-                    <span className="text-amber-200">{stay.checkoutTime || property.defaultCheckoutTime}</span>
-                  </h1>
-                  <p className="mt-3 text-base leading-relaxed text-white/85">
-                    Thank you for staying with us, <span className="font-semibold text-white">{stay.guestName}</span>!
-                    We hope you enjoyed your stay.
-                  </p>
+            {resolvedMode === 'checkout' && stay ? (
+              <div key="checkout" className="mt-14 animate-tv-fade">
+                <h1 className="text-[4.25rem] font-bold leading-[1.05] tracking-tight text-white">
+                  Checkout today by <span className="text-amber-200">{checkoutTime}</span>
+                </h1>
+                <p className="mt-6 max-w-[40rem] text-[1.625rem] leading-[1.45] text-white/85">
+                  Thank you for staying with us, <span className="font-semibold text-white">{stay.guestName}</span>.
+                  We hope you enjoyed your stay.
+                </p>
 
-                  {/* Before You Leave Checklist Card */}
-                  <div className="mt-6 rounded-2xl border border-white/20 bg-white/[0.08] p-6 backdrop-blur-xl">
-                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200/95">
-                      Before you leave
-                    </p>
-                    <ol className="mt-4 space-y-3.5">
-                      {property.checkoutChecklist.map((step, idx) => (
-                        <li key={idx} className="flex items-center gap-3.5 text-base text-white/95">
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-300/95 text-xs font-bold text-neutral-950">
-                            {idx + 1}
-                          </span>
-                          <span className="leading-snug">{step}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                </div>
-              ) : (
-                <div key={resolvedMode} className="animate-tv-fade">
-                  <h1 className="text-4xl font-bold tracking-tight text-white lg:text-[3.1rem] lg:leading-[1.1]">
-                    {resolvedMode === 'occasion' && stay?.occasion?.headline
-                      ? stay.occasion.headline
-                      : resolvedMode === 'welcome' && stay?.guestName
-                        ? `Welcome, ${stay.guestName}`
-                        : `Welcome to ${property.name}`}
-                  </h1>
+                <h3 className="mt-12 text-[1.5rem] font-semibold text-white">Before you leave</h3>
+                <ol className="mt-5 space-y-5">
+                  {property.checkoutChecklist.map((step, idx) => (
+                    <li key={idx} className="flex items-start gap-5 text-[1.625rem] leading-snug text-white/95">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[1.25rem] font-bold text-neutral-950">
+                        {idx + 1}
+                      </span>
+                      <span className="pt-0.5">{step}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : (
+              <div key={resolvedMode} className="mt-14 animate-tv-fade">
+                <h1 className={`${headlineSize} font-bold leading-[1.04] tracking-tight text-white`}>{headline}</h1>
 
-                  <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/80 lg:text-base">
-                    {resolvedMode === 'occasion' && stay?.occasion?.message
-                      ? stay.occasion.message
-                      : (resolvedMode !== 'vacant' && stay?.customWelcomeNote) || property.defaultWelcomeNote}
-                  </p>
+                <p className="mt-6 line-clamp-3 max-w-[40rem] text-[1.625rem] leading-[1.45] text-white/85">
+                  {resolvedMode === 'occasion' && stay?.occasion?.message
+                    ? stay.occasion.message
+                    : (resolvedMode !== 'vacant' && stay?.customWelcomeNote) || property.defaultWelcomeNote}
+                </p>
 
-                  {/* Stay Dates Glass Pill */}
-                  {stay && resolvedMode !== 'vacant' && (
-                    <div className="mt-6 grid grid-cols-12 items-center rounded-2xl border border-white/20 bg-white/[0.1] px-5 py-4 backdrop-blur-xl">
-                      <div className="col-span-7 flex items-center gap-3.5 border-r border-white/15 pr-4">
-                        <Calendar className="h-5 w-5 shrink-0 text-white/85" />
-                        <div>
-                          <p className="text-xs font-medium text-white/70">Your stay</p>
-                          <p className="text-base font-semibold text-white">
-                            {formatShortDate(stay.checkIn)} → {formatShortDate(stay.checkOut)}
-                          </p>
-                          <p className="text-xs text-white/70">
-                            {calcNights(stay.checkIn, stay.checkOut)}{' '}
-                            {calcNights(stay.checkIn, stay.checkOut) === 1 ? 'night' : 'nights'}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="col-span-5 flex items-center gap-3 pl-4">
-                        <Calendar className="h-5 w-5 shrink-0 text-white/85" />
-                        <div>
-                          <p className="text-xs font-medium text-white/70">Checkout</p>
-                          <p className="text-base font-semibold text-white">
-                            {formatShortDate(stay.checkOut)}, {stay.checkoutTime || property.defaultCheckoutTime}
-                          </p>
-                        </div>
-                      </div>
+                {stay && resolvedMode !== 'vacant' && (
+                  <dl className="mt-12 grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-x-12">
+                    <div>
+                      <dt className="text-[1.25rem] text-white/65">
+                        Your stay · {nights} {nights === 1 ? 'night' : 'nights'}
+                      </dt>
+                      <dd className="mt-1 text-[1.875rem] font-semibold leading-tight text-white">
+                        {formatShortDate(stay.checkIn)} – {formatShortDate(stay.checkOut)}
+                      </dd>
                     </div>
-                  )}
+                    <div>
+                      <dt className="text-[1.25rem] text-white/65">Checkout</dt>
+                      <dd className="mt-1 text-[1.875rem] font-semibold leading-tight text-white">
+                        {formatShortDate(stay.checkOut)}, {checkoutTime}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
 
-                  {/* Amenities Row */}
-                  <div className="mt-7 grid grid-cols-5 gap-3">
+                {property.amenities.length > 0 && (
+                  <ul className="mt-16 grid grid-cols-5 gap-x-5">
                     {property.amenities.slice(0, 5).map((item) => (
-                      <div key={item.id} className="flex flex-col items-start">
-                        <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.08]">
-                          <AmenityIcon icon={item.icon} />
-                        </div>
-                        <span className="text-sm font-semibold text-white">{item.title}</span>
-                        <span className="text-xs leading-tight text-white/70">
-                          {item.subtitle}
-                        </span>
-                      </div>
+                      <li key={item.id} className="min-w-0">
+                        <AmenityIcon icon={item.icon} />
+                        <p className="mt-4 text-[1.375rem] font-semibold leading-tight text-white">{item.title}</p>
+                        <p className="mt-1 text-[1.25rem] leading-snug text-white/65">{item.subtitle}</p>
+                      </li>
                     ))}
-                  </div>
-                </div>
-              )}
-            </div>
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
 
-            {/* Right Column: Wi-Fi QR + MET Norway Weather */}
-            <div className="col-span-3 flex flex-col gap-4">
-              <WifiQrCard
-                ssid={effectiveWifi.ssid}
-                password={effectiveWifi.password}
-                security={effectiveWifi.security}
-                hidden={effectiveWifi.hidden}
-              />
-              <WeatherCard weather={weather} />
-            </div>
+          {/* Right: Wi-Fi QR above MET Norway weather, top-aligned with the centre column */}
+          <div className="flex min-w-0 flex-col gap-6">
+            <WifiQrCard
+              ssid={effectiveWifi.ssid}
+              password={effectiveWifi.password}
+              security={effectiveWifi.security}
+              hidden={effectiveWifi.hidden}
+            />
+            <WeatherCard weather={weather} />
           </div>
         </div>
 
-        {/* Bottom Status / Rules / Farewell Bar */}
-        <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-white/15 bg-black/45 px-5 py-3 backdrop-blur-xl">
+        {/* Bottom band: rules and the guide key, or the farewell; contact and connection on the right */}
+        <div className="flex items-center gap-10 bg-black/45 px-14 py-5">
           {resolvedMode === 'checkout' ? (
-            <div className="flex flex-1 items-center gap-3">
-              <Sparkles className="h-4 w-4 shrink-0 text-amber-300" />
-              <p className="text-sm font-medium text-white/90">{property.farewellMessage}</p>
-            </div>
+            <p className="min-w-0 flex-1 text-[1.5rem] leading-snug text-white/90">{property.farewellMessage}</p>
           ) : (
-            <div className="flex flex-1 flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-white/85">
-              {property.houseRules.map((rule) => (
-                <span key={rule.id} className="flex items-center gap-1.5">
-                  <RuleIcon icon={rule.icon} />
-                  <span>{rule.label}</span>
-                </span>
-              ))}
-              <span className="flex items-center gap-1.5 text-white/75">
-                <Moon className="h-3.5 w-3.5 text-amber-200" />
-                Quiet hours {property.quietHours}
-              </span>
+            <>
+              <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-x-8 gap-y-2 text-[1.25rem] text-white/85">
+                {property.houseRules.map((rule) => (
+                  <li key={rule.id} className="flex items-center gap-2.5">
+                    <RuleIcon icon={rule.icon} />
+                    <span>{rule.label}</span>
+                  </li>
+                ))}
+                <li className="flex items-center gap-2.5">
+                  <Moon className="h-6 w-6 text-amber-200" aria-hidden="true" />
+                  <span>Quiet hours {property.quietHours}</span>
+                </li>
+              </ul>
               <button
+                type="button"
+                aria-label="Press down for the guest guide"
                 onClick={() => setGuideOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white transition hover:bg-white/20"
+                className="flex shrink-0 items-center gap-4 rounded-full bg-white/10 py-2 pl-2 pr-6 text-[1.375rem] font-semibold text-white outline-none hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-amber-300"
               >
-                <Info className="h-3.5 w-3.5" />
-                <span>Press</span>
-                <ChevronDown className="h-3.5 w-3.5 text-amber-300" />
-                <span>for the guest guide</span>
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-neutral-950" aria-hidden="true">
+                  <ChevronDown className="h-7 w-7" strokeWidth={2.5} />
+                </span>
+                <span>Guest guide</span>
               </button>
-            </div>
+            </>
           )}
 
-          {/* Right Concierge / Offline indicator */}
-          <div className="flex shrink-0 items-center gap-4 border-l border-white/15 pl-4">
+          <div className="flex shrink-0 items-center gap-5">
             {property.whatsappContact && (
-              <div className="flex items-center gap-2.5 text-sm">
-                <MessageSquare className="h-4 w-4 text-emerald-300" />
+              <div className="flex items-center gap-3">
+                <MessageSquare className="h-7 w-7 text-emerald-300" aria-hidden="true" />
                 <div className="leading-tight">
-                  <p className="font-semibold text-white">WhatsApp {property.whatsappContact}</p>
-                  <p className="text-xs text-white/65">Front Desk & Concierge</p>
+                  <p className="text-[1.375rem] font-semibold text-white">WhatsApp {property.whatsappContact}</p>
+                  <p className="text-[1.125rem] text-white/65">Front desk and concierge</p>
                 </div>
               </div>
             )}
             <span
               title={isOnline ? 'Connected to Hotel Cloud' : 'Offline Cache Mode'}
-              className={`h-2 w-2 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-amber-400'}`}
+              className={`h-3 w-3 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-amber-400'}`}
             />
           </div>
         </div>

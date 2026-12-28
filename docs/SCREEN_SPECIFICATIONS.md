@@ -1,12 +1,15 @@
 # Screen Specifications (1920 × 1080 TV & Admin Interfaces)
 
 ## 1. Smart Television Display (16:9 Landscape, 1920 × 1080)
-- **TV Safe Area:** Minimum 40px–56px horizontal padding and 32px–40px vertical padding so no text clips on overscanning hotel TVs.
-- **3-Column Grid Layout:**
-  - **Left Column (~37%):** Full-bleed hero image (`object-cover`; `object-top` for guest portraits) with smooth right-edge gradient feather into property accent backdrop + bottom vignette for live Clock (`60px` light) and Date (`14px` tracked uppercase).
-  - **Center Column (~40%):** Property logo badge (`44×44`), property name & wing/city subtitle, primary headline (`48–52px` bold), greeting/message (`16px`), frosted stay dates card OR numbered checkout checklist card, and 5-column amenities strip.
-  - **Right Column (~23%):** Frosted `Connect to Wi-Fi` card (minimum `156×156` high-contrast QR on white background + SSID/Password) stacked above frosted `Weather` card (current temp, location, 3-day high/low forecast, `MET Norway` attribution).
-  - **Bottom Bar (Full Width):** Frosted dark bar displaying house rules + quiet hours + `Press ▼ for the guest guide` (or farewell message in Checkout Mode) + concierge contact + subtle online/offline dot.
+- **Scale:** Composed at 1920 × 1080 with `1rem = 16px`. While a TV page is open the root font size is `100vw / 120`, so a 1280 px or 960 px TV browser shows the same composition, smaller, instead of reflowing (DEC-047). Sizes below are at 1920.
+- **Reading size:** Read from about 3 m. Nothing a guest needs to read is smaller than 20 px; body text 26 px; weather provenance line 16 px.
+- **TV Safe Area:** 56px horizontal padding; 64px top and 40px bottom above the bottom band, so no text clips on overscanning hotel TVs.
+- **3-Column Grid Layout** (columns `560px | flexible | 400px`, 56px gaps; one fixed row, so the bottom band can never push the columns down):
+  - **Left Column:** Full-bleed hero image across 34% of the width (`object-cover`; `object-top` for guest portraits), feathered out before the text column starts at 672px (`VIDEO-HERO-CLEAR-OF-TEXT`), with a bottom shade for the live Clock (`96px` light, soft shadow) and Date (`26px`, sentence case, e.g. `Sun 27 Dec`).
+  - **Center Column:** Property logo badge (`56×56`) beside the property name (`28px`) and wing · city line (`22px`); primary headline (`76px` bold, `64px` when longer than 26 characters); greeting/message (`26px`, at most 3 lines); stay dates as two label/value pairs (`20px` / `30px`, no card) OR the numbered checkout checklist (`26px` items); 5-column amenities strip (`36px` one-colour icon, `22px` title, `20px` subtitle). Content starts at the top, aligned with the right column.
+  - **Right Column:** `Connect to Wi-Fi` panel (QR at least `156×156`, `200×200` at 1920, on a white quiet zone; network and password each on their own line at `24px`, the password in a monospace face; security type on the password label row) above the `Weather` panel (current temperature `56px`, location, today + 2 days at `20px`, `MET Norway` attribution).
+  - **Bottom Band (Full Width):** Dark band with house rules and quiet hours (`20px`, wrapping to a second line when a property has many), the guide key (`▼` on a white circle + `Guest guide`, `22px`; accessible name "Press down for the guest guide"), or the farewell message (`24px`) in Checkout Mode; concierge contact and the online/offline dot on the right.
+- **No decoration:** no glow, no uppercase tracked labels, no frosted card around the stay dates or amenity icons. Ground colours are mixed from the property accent in script, not with CSS `color-mix()`.
 
 ### Required TV States (Deterministic Priority Order)
 1. **Unpaired / Initial Setup (`/pair`):** Centered 6-character pairing code (`XXX-XXX`), pairing instructions, auto-redirect upon claim.

@@ -9,6 +9,28 @@
   }
 }
 
+/* TV screens are composed at 1920 x 1080 where 1rem = 16px. While a TV page is mounted the root
+   size follows the viewport width, so a 1280 px or 960 px TV browser shows the same composition
+   instead of a reflowed one. */
+html.tv-stage {
+  font-size: calc(100vw / 120);
+}
+
+/* Reduced motion: content appears in place; the wake notice still shows and fades, without moving. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-tv-fade {
+    animation: none;
+  }
+  .animate-hdmi-banner {
+    animation-name: hdmiBannerStill;
+  }
+}
+
+@keyframes hdmiBannerStill {
+  0%, 100% { opacity: 0; }
+  12%, 80% { opacity: 1; }
+}
+
 /* Smooth TV transitions & animations */
 @keyframes tvFadeIn {
   from {

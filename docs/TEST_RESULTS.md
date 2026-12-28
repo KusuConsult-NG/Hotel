@@ -433,3 +433,16 @@ Evidence: `docs/audit-evidence/2026-12-13-video/`. The video itself and its fram
 - `npm run typecheck` exit 0; `npm test` 105/105; `npm run test:audit` exit 0; `npm run build` exit 0.
 - **Not verified (BLOCKED, no client account):** a real Hostaway unified-webhook payload (its envelope is undocumented; the tests assume `data`), live delivery from Hostaway or Guesty, and Guesty guest names.
 
+## TV home screen redesign (DEC-047) — 2026-12-27
+Evidence: `docs/audit-evidence/2026-12-27-tv-home-redesign/` (before/after at 1920×1080 on the dev seed; after only for checkout, live weather, a stress case, 1280×720 and maintenance).
+
+| Check | Result |
+| :--- | :--- |
+| `npm run typecheck` / `npm test` / `npm run test:audit` / `npm run build` | exit 0 / **105/105** / **31/31** / exit 0 |
+| Browser suites on a fresh dev seed (local, CI order) | erase 2/2, verify 5/5, final 6/6, audit 24/24 (incl. `TV-WELCOME-LAYOUT`, `TV-WIFI-QR-DECODE`, `TV-MAINTENANCE-LIVE-SSE`), P1 7/7, P2 7/7, admin flows 2/2, P3 4/4, **TV compat 3/3** (`VIDEO-HERO-CLEAR-OF-TEXT`: picture ends at 653 px, text starts at 672 px on welcome, birthday and checkout) |
+| Extra layout checks (local script, not in CI): no page overflow and no clipped text at 1920×1080, 1280×720 and 960×540; picture clear of the text at all three sizes (1280: 435 ≤ 448; 960: 326 ≤ 336) | PASS |
+| Stress case: 26-character guest name, 3-line note, 39-character network name, 33-character password, 7 house rules, live weather | Everything fits above the band; network name and password wrap, never truncate |
+
+- Defects found during the redesign and fixed before commit: (1) with live weather the taller right column pushed the clock and the weather under the bottom band (shown only because the screenshots substituted weather data; this sandbox cannot reach MET Norway); (2) the Wi-Fi network name and password broke mid-word in a two-column row; (3) a screen-reader-only label would have counted as clipped text in `TV-WELCOME-LAYOUT`.
+- Live weather and the stress case were rendered by replacing the TV payload in the browser (stream blocked so the server copy did not overwrite it). Live MET Norway data itself stays covered by the CI live job (REQ-009).
+- Not checked: a real TV at viewing distance (REQ-044, BLOCKED); the guest guide overlay was not redesigned and still uses its smaller text.
