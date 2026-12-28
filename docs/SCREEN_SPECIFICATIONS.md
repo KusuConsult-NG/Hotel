@@ -21,6 +21,16 @@
 7. **Unoccupied / Vacant Mode (Priority 6):** Generic branded property welcome with zero guest PII.
 8. **Offline Mode:** Displays cached non-expired state with subtle offline indicator; **must suppress guest name/photo if current local clock exceeds cached reservation checkout deadline**.
 
+### Guest Guide Overlay (DEC-048)
+- **Frame:** Covers the whole screen (near-opaque dark ground over the home screen), inside the same safe area as the home screen (56px sides, 64px top, 40px bottom). Same rem scale as § 1.
+- **Header:** `Guest guide` (`48px` bold) with the property name below (`22px`); on the right a `Back to return` button (`20px`).
+- **Tabs:** `Everything`, `In-Room`, `Dining`, `Concierge`, `Apps & Cast` as pills (`22px`, one-colour icon); the selected tab is white, and while focus is on the tab row it also carries the amber ring. A key hint line (`20px`) under the tabs changes with the layer: tab row, card grid, or open card.
+- **Guide cards:** Two columns beside a `400px` concierge column (the same column as the home screen's Wi-Fi panel). Each card: plain category in sentence case (`In the room`, `Dining`, `Concierge`, `Nearby`) with the highlight in amber (`20px`), title (`28px`), description (`22px`, at most 3 lines), `Press OK for details` on the focused card.
+- **Open card:** Replaces the grid in the same column: category and position (`3 of 3`, `20px`), title (`52px`), highlight (`26px` amber), full description (`26px`), `Back to guide`.
+- **Mobile concierge:** Title (`26px`), one line on what it is for, the stay's QR at `200×200` on white, `This code works only for your stay`. Without an active stay the QR box is not drawn; the panel says `Available after check-in`.
+- **Apps & Cast:** Four tiles in a row (`30px` name, `20px` subtitle; the focused tile reads `Press OK to open`). Launch messages appear in an amber line above the tiles (`22px`).
+- **No decoration:** no uppercase eyebrow or category badges, no glow, no scaling of focused items; focus is the amber ring alone.
+
 ### TV Remote Navigation & Focus Rules
 - `ArrowDown`: Opens Interactive Guest Guide overlay from main display.
 - `ArrowLeft` / `ArrowRight` / `ArrowUp` / `ArrowDown`: Moves clearly visible high-contrast focus ring (`ring-2 ring-amber-300`) across tabs and interactive cards.

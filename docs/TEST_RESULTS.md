@@ -445,4 +445,16 @@ Evidence: `docs/audit-evidence/2026-12-27-tv-home-redesign/` (before/after at 19
 
 - Defects found during the redesign and fixed before commit: (1) with live weather the taller right column pushed the clock and the weather under the bottom band (shown only because the screenshots substituted weather data; this sandbox cannot reach MET Norway); (2) the Wi-Fi network name and password broke mid-word in a two-column row; (3) a screen-reader-only label would have counted as clipped text in `TV-WELCOME-LAYOUT`.
 - Live weather and the stress case were rendered by replacing the TV payload in the browser (stream blocked so the server copy did not overwrite it). Live MET Norway data itself stays covered by the CI live job (REQ-009).
-- Not checked: a real TV at viewing distance (REQ-044, BLOCKED); the guest guide overlay was not redesigned and still uses its smaller text.
+- Not checked: a real TV at viewing distance (REQ-044, BLOCKED); the guest guide overlay was not redesigned and still uses its smaller text (done on 2026-12-28, DEC-048, below).
+
+## Guest guide overlay redesign (DEC-048) — 2026-12-28
+Evidence: `docs/audit-evidence/2026-12-28-guide-redesign/` (before, and after at 1920×1080 on the dev seed: tab row focused, card focused, open card, Apps & Cast with the launch message, a room without a stay, the second property, and 1280×720).
+
+| Check | Result |
+| :--- | :--- |
+| `npm run typecheck` / `npm test` / `npm run test:audit` / `npm run build` | exit 0 / **105/105** / **31/31** / exit 0 |
+| Browser suites on a fresh dev seed (local, CI order) | erase 2/2, verify 5/5, **final 6/6** (`FINAL-TV-GUIDE-ENTER-DETAIL`, `FINAL-TV-GUIDE-APP-NO-POPUP`, `FINAL-TV-GUIDE-ANDROID-BRIDGE`), **audit 24/24** (`TV-DPAD-GUIDE`: focused tab "Everything" → "In-Room", card ring after ▼, Escape closes; `TV-BACK-KEY`; `TV-INACTIVITY-AUTORETURN`), P1 7/7 (guide closes after the configured inactivity), P2 7/7, admin flows 2/2, P3 4/4, **TV compat 3/3**, SSE reconnect 1/1 |
+| Extra layout checks (local script, not in CI): no page overflow and no clipped text inside the overlay in all eight states at 1920×1080 and at 1280×720; exactly one amber ring in every state | PASS |
+
+- Changed during the redesign after looking at the screenshots: the focused app tile grew and its ring was cut off at the screen edge (scaling removed); an open card spread across the concierge column (it now stays in the card column); a room without a stay showed an empty white QR box (now a line of text).
+- Not checked: a real TV at viewing distance and a physical remote (REQ-044, BLOCKED).

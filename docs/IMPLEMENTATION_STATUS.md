@@ -47,3 +47,5 @@
 *Remaining: `REQ-044` `BLOCKED` (physical TV/Mini PC, IR/Bluetooth remote, HDMI-CEC, a real key-card controller, Tizen build/sign, Tizen/webOS wrappers on real TVs). REQ-038 was rescoped and verified on 2026-12-20 (DEC-045). Not yet verified on hardware, though its row is VERIFIED for the server-side erasure: the REQ-020 Android streaming-app login wipe.*
 
 *2026-12-27: TV home screen redesigned for 10-foot reading within the video layout (DEC-047); all gates and browser suites re-run and passing (TEST_RESULTS). No requirement status changed.*
+
+*2026-12-28: Guest guide overlay redesigned to the same 10-foot rules (DEC-048); all gates and browser suites re-run and passing (TEST_RESULTS). No requirement status changed.*
