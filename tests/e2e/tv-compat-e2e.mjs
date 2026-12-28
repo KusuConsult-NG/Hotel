@@ -3,9 +3,10 @@
  *  - TVCOMPAT-REMOTE-KEYS: the TV screen obeys the keys Samsung Tizen and LG webOS remotes send:
  *    Back as keyCode 10009 (XF86Back) and 461 (GoBack / unnamed), and old-style arrow names
  *    (`Down`). Sent as real DOM key events with those codes; no physical TV is involved.
- *  - VIDEO-HERO-CLEAR-OF-TEXT: on the welcome, birthday and checkout screens the left picture has
- *    faded out before the text column starts, as in the reference video (REQ-043). Before the fix
- *    the dev placeholder pictures ran behind the headline and cards.
+ *  - VIDEO-HERO-CLEAR-OF-TEXT: on the welcome, birthday and checkout screens the picture never runs
+ *    behind the headline (REQ-043). Before the 2026-12-13 fix the dev placeholder pictures ran behind
+ *    the headline and cards. Since the 2026-12-28 layout (DEC-049) the picture is a panel to the right
+ *    of the text, so the check is that the picture and the headline's box do not overlap sideways.
  *  - TVCOMPAT-CHECK-PAGE: /tv-check.html loads with no script errors, reports this Chromium as
  *    supported, and reports "looks wrong" when the CSS features Tailwind 4 needs are missing
  *    (simulated by hiding CSS.supports and @layer before the page runs).
@@ -130,10 +131,16 @@ try {
         const hero = document.querySelector('[data-testid="tv-hero"]')?.getBoundingClientRect();
         const h1 = document.querySelector('h1');
         const r = h1?.getBoundingClientRect();
-        return { heroRight: hero ? Math.round(hero.right) : null, textLeft: r ? Math.round(r.left) : null, headline: h1?.textContent?.trim() };
+        return {
+          heroLeft: hero ? Math.round(hero.left) : null,
+          heroRight: hero ? Math.round(hero.right) : null,
+          textLeft: r ? Math.round(r.left) : null,
+          textRight: r ? Math.round(r.right) : null,
+          headline: h1?.textContent?.trim(),
+        };
       });
       await page.screenshot({ path: path.join(OUT, `video-compare-${name}.png`) });
-      detail.push({ screen: name, ...m, clear: m.heroRight !== null && m.textLeft !== null && m.heroRight <= m.textLeft });
+      detail.push({ screen: name, ...m, clear: m.heroLeft !== null && m.textLeft !== null && (m.heroRight <= m.textLeft || m.heroLeft >= m.textRight) });
       await ctx.close();
       if (override) await api('DELETE', `/api/admin/overrides/${roomId}`, admin);
     }

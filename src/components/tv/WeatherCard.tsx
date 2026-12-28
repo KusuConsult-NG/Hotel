@@ -40,60 +40,43 @@ function formatUpdated(iso: string | null, timeZone?: string): string | null {
  * says so, and stale data is labelled with the time it was actually fetched.
  */
 export function WeatherCard({ weather }: { weather: WeatherForecast }) {
+  // Sits right-aligned under the clock: now, then the next days, then where it came from.
   if (weather.status === 'unavailable' || weather.currentTemp === null) {
     return (
-      <div
-        data-testid="weather-card"
-        data-weather-status="unavailable"
-        className="w-full rounded-2xl bg-black/35 px-7 py-6"
-      >
-        <div className="flex items-center gap-4">
-          <Cloud className="h-10 w-10 shrink-0 text-slate-300/70" aria-hidden="true" />
-          <div>
-            <p className="text-[1.5rem] font-medium leading-tight text-white/90">Weather unavailable</p>
-            <p className="text-[1.25rem] text-white/60">{weather.locationLabel}</p>
-          </div>
-        </div>
+      <div data-testid="weather-card" data-weather-status="unavailable" className="text-right">
+        <p className="flex items-center justify-end gap-3 text-[1.375rem] text-white/75">
+          <Cloud className="h-7 w-7 shrink-0 text-white/55" aria-hidden="true" />
+          Weather unavailable
+        </p>
+        <p className="mt-1 text-[1.25rem] text-white/55">{weather.locationLabel}</p>
       </div>
     );
   }
 
   const updated = formatUpdated(weather.updatedAt, weather.timeZone);
   return (
-    <div
-      data-testid="weather-card"
-      data-weather-status={weather.status}
-      className="w-full rounded-2xl bg-black/35 px-7 py-6"
-    >
-      <div className="flex items-center gap-4">
-        <WeatherIcon condition={weather.condition ?? 'cloudy'} className="h-12 w-12 shrink-0" />
-        <span className="text-[3.5rem] font-light leading-none tracking-tight text-white">{weather.currentTemp}°</span>
-        <p className="min-w-0 text-[1.25rem] leading-snug text-white/80">Now · {weather.locationLabel}</p>
-      </div>
-
+    <div data-testid="weather-card" data-weather-status={weather.status} className="text-right">
+      <p className="flex items-center justify-end gap-3">
+        <span className="text-[1.25rem] text-white/70">{weather.locationLabel}</span>
+        <WeatherIcon condition={weather.condition ?? 'cloudy'} className="h-9 w-9 shrink-0" />
+        <span className="text-[2.25rem] font-semibold leading-none text-white">{weather.currentTemp}°</span>
+      </p>
       {weather.days.length > 0 && (
-        <div className="mt-5 grid grid-cols-3 gap-3">
+        <p className="mt-3 flex flex-wrap justify-end gap-x-6 gap-y-1 text-[1.25rem]">
           {weather.days.map((day) => (
-            <div key={day.date || day.label}>
-              <span className="text-[1.25rem] text-white/80">{day.label}</span>
-              <div className="mt-1 flex items-center gap-2 text-[1.25rem]">
-                <WeatherIcon condition={day.condition} className="h-7 w-7 shrink-0" />
-                <span>
-                  <span className="font-semibold text-white">{day.high}°</span>{' '}
-                  <span className="text-white/65">{day.low}°</span>
-                </span>
-              </div>
-            </div>
+            <span key={day.date || day.label} className="flex items-center gap-2">
+              <span className="text-white/70">{day.label}</span>
+              <WeatherIcon condition={day.condition} className="h-6 w-6 shrink-0" />
+              <span className="font-semibold text-white">{day.high}°</span>
+              <span className="text-white/60">{day.low}°</span>
+            </span>
           ))}
-        </div>
+        </p>
       )}
-
-      <div className="mt-4 flex justify-between gap-3 text-[1rem]">
-        <span className={weather.status === 'stale' ? 'text-amber-200/90' : 'text-white/55'}>
-          {updated ? `${weather.status === 'stale' ? 'Last updated' : 'Updated'} ${updated}` : ''}
-        </span>
-        <span className="text-white/55">{weather.provider}</span>
-      </div>
+      <p className={`mt-2 text-[1rem] ${weather.status === 'stale' ? 'text-amber-200/90' : 'text-white/55'}`}>
+        {updated ? `${weather.status === 'stale' ? 'Last updated' : 'Updated'} ${updated} · ` : ''}
+        {weather.provider}
+      </p>
     </div>
   );
 }
