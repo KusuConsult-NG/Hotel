@@ -276,7 +276,7 @@ export function GuestGuideModal({
       className="fixed inset-0 z-50 bg-neutral-950/95 backdrop-blur-md animate-tv-fade"
       onClick={onClose}
     >
-      {/* Same safe area and columns as the home screen: content left, concierge where the Wi-Fi panel is */}
+      {/* TV safe area: guide content on the left, the stay's concierge QR in a fixed column on the right */}
       <div className="flex h-full flex-col px-14 pb-10 pt-16" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-10">
           <div className="min-w-0">
