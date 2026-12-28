@@ -413,48 +413,15 @@ export function TvDisplay() {
         : resolvedMode === 'welcome' && stay?.guestName
           ? `Welcome, ${stay.guestName}`
           : `Welcome to ${property.name}`;
-  const headlineSize = (headline?.length ?? 0) > 26 ? 'text-[4rem]' : 'text-[4.75rem]';
+  const headlineSize = (headline?.length ?? 0) > 26 ? 'text-[4.5rem]' : 'text-[5.5rem]';
   const nights = stay ? calcNights(stay.checkIn, stay.checkOut) : 0;
   const checkoutTime = stay?.checkoutTime || property.defaultCheckoutTime;
 
   return (
     <div
       className="relative h-screen w-screen overflow-hidden select-none text-white"
-      style={{ background: `linear-gradient(100deg, #0b080c 0%, ${groundMid} 48%, ${groundFar} 100%)` }}
+      style={{ background: `linear-gradient(160deg, ${groundMid} 0%, ${groundFar} 45%, #0b080c 100%)` }}
     >
-      {/* Left picture. It has faded out completely before the text column starts at 42rem
-          (672 px at 1920), so nothing in it runs behind the headline (VIDEO-HERO-CLEAR-OF-TEXT). */}
-      <div
-        data-testid="tv-hero"
-        className="pointer-events-none absolute inset-y-0 left-0 w-[34%] overflow-hidden"
-        style={{
-          WebkitMaskImage: 'linear-gradient(90deg, black 0%, black 58%, transparent 100%)',
-          maskImage: 'linear-gradient(90deg, black 0%, black 58%, transparent 100%)',
-        }}
-      >
-        {heroImage && !failedImages.has(heroImage) ? (
-          <img
-            key={heroImage}
-            src={heroImage}
-            alt=""
-            data-testid="tv-hero-image"
-            onError={() => markImageFailed(heroImage)}
-            className={`h-full w-full object-cover animate-tv-fade ${
-              isPortraitHero ? 'object-top' : 'object-center'
-            }`}
-          />
-        ) : (
-          <div
-            data-testid="tv-hero-fallback"
-            aria-hidden="true"
-            className="h-full w-full"
-            style={{ background: `linear-gradient(165deg, ${accent} 0%, ${groundMid} 60%, #0b080c 100%)` }}
-          />
-        )}
-        {/* Shade under the clock */}
-        <div className="absolute inset-x-0 bottom-0 h-[26rem] bg-gradient-to-t from-black/90 via-black/55 to-transparent" />
-      </div>
-
       {/* Wake notice (AUD-038). The page cannot know the TV's HDMI input, so it only acknowledges the wake. */}
       {hdmiOverlayKey > 0 && (
         <div
@@ -472,51 +439,67 @@ export function TvDisplay() {
         className="relative z-10 flex h-full flex-col transition-transform duration-1000"
         style={{ transform: `translate3d(${pixelShift.x}px, ${pixelShift.y}px, 0)` }}
       >
-        <div className="grid min-h-0 flex-1 grid-cols-[35rem_minmax(0,1fr)_25rem] grid-rows-[minmax(0,1fr)] gap-x-14 px-14 pb-10 pt-16">
-          {/* Left: clock and date over the picture */}
-          <div className="flex flex-col justify-end">
-            <div data-testid="tv-clock" className="text-[6rem] font-light leading-none tracking-tight text-white [text-shadow:0_2px_28px_rgba(0,0,0,0.6)]">
-              {timeFormatted.timeStr}
-            </div>
-            <div className="mt-3 text-[1.625rem] font-medium text-white/85 [text-shadow:0_1px_16px_rgba(0,0,0,0.6)]">{timeFormatted.dateStr}</div>
-          </div>
-
-          {/* Centre: property, headline, message, stay or checklist, amenities */}
-          <div className="flex min-w-0 flex-col">
-            <div className="flex items-center gap-5">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/12 text-[1.5rem] font-bold tracking-tight text-white">
-                {property.logoUrl && !failedImages.has(property.logoUrl) ? (
-                  <img
-                    data-testid="tv-property-logo"
-                    src={property.logoUrl}
-                    alt=""
-                    onError={() => markImageFailed(property.logoUrl!)}
-                    className="h-10 w-10 rounded-lg object-contain"
-                  />
-                ) : (
-                  property.logoText
-                )}
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_42rem] grid-rows-[minmax(0,1fr)] gap-x-16 px-14 pb-10 pt-12">
+          {/* Left: who and when on top, the message in the middle, facts at the bottom */}
+          <div className="flex min-w-0 flex-col justify-between">
+            <div className="flex items-start justify-between gap-10">
+              <div className="flex min-w-0 items-center gap-5">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/12 text-[1.625rem] font-bold tracking-tight text-white">
+                  {property.logoUrl && !failedImages.has(property.logoUrl) ? (
+                    <img
+                      data-testid="tv-property-logo"
+                      src={property.logoUrl}
+                      alt=""
+                      onError={() => markImageFailed(property.logoUrl!)}
+                      className="h-11 w-11 rounded-lg object-contain"
+                    />
+                  ) : (
+                    property.logoText
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-[1.75rem] font-semibold leading-tight text-white">{property.name}</h2>
+                  <p className="text-[1.375rem] leading-snug text-white/70">
+                    {[property.subtitle, property.locationLabel].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h2 className="text-[1.75rem] font-semibold leading-tight text-white">{property.name}</h2>
-                <p className="text-[1.375rem] leading-snug text-white/70">
-                  {[property.subtitle, property.locationLabel].filter(Boolean).join(' · ')}
-                </p>
+              <div className="shrink-0 text-right">
+                <div data-testid="tv-clock" className="text-[4.5rem] font-light leading-none tracking-tight text-white">
+                  {timeFormatted.timeStr}
+                </div>
+                <div className="mt-2 text-[1.5rem] text-white/75">{timeFormatted.dateStr}</div>
+                <div className="mt-6 flex justify-end">
+                  <WeatherCard weather={weather} />
+                </div>
               </div>
             </div>
 
             {resolvedMode === 'checkout' && stay ? (
-              <div key="checkout" className="mt-14 animate-tv-fade">
-                <h1 className="text-[4.25rem] font-bold leading-[1.05] tracking-tight text-white">
+              <div key="checkout" className="animate-tv-fade">
+                <h1 className="text-[5rem] font-bold leading-[1.02] tracking-tight text-white">
                   Checkout today by <span className="text-amber-200">{checkoutTime}</span>
                 </h1>
-                <p className="mt-6 max-w-[40rem] text-[1.625rem] leading-[1.45] text-white/85">
+                <p className="mt-6 max-w-[46rem] text-[1.75rem] leading-[1.45] text-white/85">
                   Thank you for staying with us, <span className="font-semibold text-white">{stay.guestName}</span>.
                   We hope you enjoyed your stay.
                 </p>
+              </div>
+            ) : (
+              <div key={resolvedMode} className="animate-tv-fade">
+                <h1 className={`${headlineSize} font-bold leading-[1.02] tracking-tight text-white`}>{headline}</h1>
+                <p className="mt-7 line-clamp-3 max-w-[46rem] text-[1.75rem] leading-[1.45] text-white/85 [text-wrap:pretty]">
+                  {resolvedMode === 'occasion' && stay?.occasion?.message
+                    ? stay.occasion.message
+                    : (resolvedMode !== 'vacant' && stay?.customWelcomeNote) || property.defaultWelcomeNote}
+                </p>
+              </div>
+            )}
 
-                <h3 className="mt-12 text-[1.5rem] font-semibold text-white">Before you leave</h3>
-                <ol className="mt-5 space-y-5">
+            {resolvedMode === 'checkout' && stay ? (
+              <div className="animate-tv-fade">
+                <h3 className="text-[1.625rem] font-semibold text-white">Before you leave</h3>
+                <ol className="mt-5 space-y-4">
                   {property.checkoutChecklist.map((step, idx) => (
                     <li key={idx} className="flex items-start gap-5 text-[1.625rem] leading-snug text-white/95">
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[1.25rem] font-bold text-neutral-950">
@@ -528,58 +511,72 @@ export function TvDisplay() {
                 </ol>
               </div>
             ) : (
-              <div key={resolvedMode} className="mt-14 animate-tv-fade">
-                <h1 className={`${headlineSize} font-bold leading-[1.04] tracking-tight text-white`}>{headline}</h1>
-
-                <p className="mt-6 line-clamp-3 max-w-[40rem] text-[1.625rem] leading-[1.45] text-white/85">
-                  {resolvedMode === 'occasion' && stay?.occasion?.message
-                    ? stay.occasion.message
-                    : (resolvedMode !== 'vacant' && stay?.customWelcomeNote) || property.defaultWelcomeNote}
-                </p>
-
-                {stay && resolvedMode !== 'vacant' && (
-                  <dl className="mt-12 grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-x-12">
+            <div>
+              {/* Facts: the stay and checkout */}
+              {stay && resolvedMode !== 'vacant' && (
+                  <dl className="flex gap-x-20">
                     <div>
                       <dt className="text-[1.25rem] text-white/65">
                         Your stay · {nights} {nights === 1 ? 'night' : 'nights'}
                       </dt>
-                      <dd className="mt-1 text-[1.875rem] font-semibold leading-tight text-white">
+                      <dd className="mt-1 text-[1.75rem] font-semibold leading-tight text-white">
                         {formatShortDate(stay.checkIn)} – {formatShortDate(stay.checkOut)}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-[1.25rem] text-white/65">Checkout</dt>
-                      <dd className="mt-1 text-[1.875rem] font-semibold leading-tight text-white">
+                      <dd className="mt-1 text-[1.75rem] font-semibold leading-tight text-white">
                         {formatShortDate(stay.checkOut)}, {checkoutTime}
                       </dd>
                     </div>
                   </dl>
-                )}
+              )}
 
-                {property.amenities.length > 0 && (
-                  <ul className="mt-16 grid grid-cols-5 gap-x-5">
-                    {property.amenities.slice(0, 5).map((item) => (
-                      <li key={item.id} className="min-w-0">
-                        <AmenityIcon icon={item.icon} />
-                        <p className="mt-4 text-[1.375rem] font-semibold leading-tight text-white">{item.title}</p>
-                        <p className="mt-1 text-[1.25rem] leading-snug text-white/65">{item.subtitle}</p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              {property.amenities.length > 0 && (
+                <ul className="mt-14 grid grid-cols-5 gap-x-8">
+                  {property.amenities.slice(0, 5).map((item) => (
+                    <li key={item.id} className="min-w-0">
+                      <AmenityIcon icon={item.icon} />
+                      <p className="mt-4 text-[1.375rem] font-semibold leading-tight text-white">{item.title}</p>
+                      <p className="mt-1 text-[1.25rem] leading-snug text-white/65">{item.subtitle}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             )}
           </div>
 
-          {/* Right: Wi-Fi QR above MET Norway weather, top-aligned with the centre column */}
-          <div className="flex min-w-0 flex-col gap-6">
-            <WifiQrCard
-              ssid={effectiveWifi.ssid}
-              password={effectiveWifi.password}
-              security={effectiveWifi.security}
-              hidden={effectiveWifi.hidden}
-            />
-            <WeatherCard weather={weather} />
+          {/* Right: the property's picture (or the guest's photo) as a framed panel, Wi-Fi card on it */}
+          <div data-testid="tv-hero" className="relative min-h-0 overflow-hidden rounded-[2rem]">
+            {heroImage && !failedImages.has(heroImage) ? (
+              <img
+                key={heroImage}
+                src={heroImage}
+                alt=""
+                data-testid="tv-hero-image"
+                onError={() => markImageFailed(heroImage)}
+                className={`absolute inset-0 h-full w-full object-cover animate-tv-fade ${
+                  isPortraitHero ? 'object-top' : 'object-center'
+                }`}
+              />
+            ) : (
+              <div
+                data-testid="tv-hero-fallback"
+                aria-hidden="true"
+                className="absolute inset-0"
+                style={{ background: `linear-gradient(165deg, ${accent} 0%, ${groundMid} 60%, #0b080c 100%)` }}
+              />
+            )}
+            <div className="absolute inset-x-0 bottom-0 h-[16rem] bg-gradient-to-t from-black/50 to-transparent" />
+            <div className="absolute inset-x-6 bottom-6">
+              <WifiQrCard
+                ssid={effectiveWifi.ssid}
+                password={effectiveWifi.password}
+                security={effectiveWifi.security}
+                hidden={effectiveWifi.hidden}
+              />
+            </div>
           </div>
         </div>
 

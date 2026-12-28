@@ -445,4 +445,32 @@ Evidence: `docs/audit-evidence/2026-12-27-tv-home-redesign/` (before/after at 19
 
 - Defects found during the redesign and fixed before commit: (1) with live weather the taller right column pushed the clock and the weather under the bottom band (shown only because the screenshots substituted weather data; this sandbox cannot reach MET Norway); (2) the Wi-Fi network name and password broke mid-word in a two-column row; (3) a screen-reader-only label would have counted as clipped text in `TV-WELCOME-LAYOUT`.
 - Live weather and the stress case were rendered by replacing the TV payload in the browser (stream blocked so the server copy did not overwrite it). Live MET Norway data itself stays covered by the CI live job (REQ-009).
-- Not checked: a real TV at viewing distance (REQ-044, BLOCKED); the guest guide overlay was not redesigned and still uses its smaller text.
+- Not checked: a real TV at viewing distance (REQ-044, BLOCKED); the guest guide overlay was not redesigned and still uses its smaller text (done on 2026-12-28, DEC-048, below).
+
+## Guest guide overlay redesign (DEC-048) — 2026-12-28
+Evidence: `docs/audit-evidence/2026-12-28-guide-redesign/` (before, and after at 1920×1080 on the dev seed: tab row focused, card focused, open card, Apps & Cast with the launch message, a room without a stay, the second property, and 1280×720).
+
+| Check | Result |
+| :--- | :--- |
+| `npm run typecheck` / `npm test` / `npm run test:audit` / `npm run build` | exit 0 / **105/105** / **31/31** / exit 0 |
+| Browser suites on a fresh dev seed (local, CI order) | erase 2/2, verify 5/5, **final 6/6** (`FINAL-TV-GUIDE-ENTER-DETAIL`, `FINAL-TV-GUIDE-APP-NO-POPUP`, `FINAL-TV-GUIDE-ANDROID-BRIDGE`), **audit 24/24** (`TV-DPAD-GUIDE`: focused tab "Everything" → "In-Room", card ring after ▼, Escape closes; `TV-BACK-KEY`; `TV-INACTIVITY-AUTORETURN`), P1 7/7 (guide closes after the configured inactivity), P2 7/7, admin flows 2/2, P3 4/4, **TV compat 3/3**, SSE reconnect 1/1 |
+| Extra layout checks (local script, not in CI): no page overflow and no clipped text inside the overlay in all eight states at 1920×1080 and at 1280×720; exactly one amber ring in every state | PASS |
+
+- Changed during the redesign after looking at the screenshots: the focused app tile grew and its ring was cut off at the screen edge (scaling removed); an open card spread across the concierge column (it now stays in the card column); a room without a stay showed an empty white QR box (now a line of text).
+- Not checked: a real TV at viewing distance and a physical remote (REQ-044, BLOCKED).
+
+## TV home screen new layout (DEC-049) — 2026-12-28
+Evidence: `docs/audit-evidence/2026-12-28-tv-home-layout/` (after, at 1920×1080 on the dev seed: welcome, birthday, vacant, second property, checkout, live and stale weather, a stress case and maintenance; welcome at 1280×720 and 960×540). Before: `docs/audit-evidence/2026-12-27-tv-home-redesign/after-*.jpg`.
+
+| Check | Result |
+| :--- | :--- |
+| `npm run typecheck` / `npm test` / `npm run test:audit` / `npm run build` | exit 0 / **105/105** / **31/31** / exit 0 |
+| Browser suites on a fresh dev seed (local, CI order) | erase 2/2, verify 5/5, final 6/6, **audit 24/24** (`TV-WELCOME-LAYOUT`, `TV-WIFI-QR-DECODE` decodes `WIFI:T:WPA;S:DemoApartments_5G;P:dev-wifi-password;;` from the white card, `TV-WEATHER-PROVENANCE`), P1 7/7 (incl. `wifi-security` label), P2 7/7, admin flows 2/2, P3 4/4, **TV compat 3/3**, SSE reconnect 1/1 |
+| `VIDEO-HERO-CLEAR-OF-TEXT` (changed to a no-overlap check, `tests/e2e/tv-compat-e2e.mjs`) | PASS on welcome, birthday and checkout: picture 1192–1864 px, headline 56–1128 px |
+| Extra layout checks (local script, not in CI): no page overflow and no clipped text in all states listed above, at 1920×1080, 1280×720 and 960×540 | PASS |
+| Stress case: 26-character guest name (headline on two lines), 3-line note, 39-character network name, 33-character password, 7 house rules, live weather | Fits; network name and password wrap inside the Wi-Fi card, never truncate |
+
+- Changed during the work after looking at the screenshots: the three-day forecast first sat in the facts row and wrapped onto ragged lines (moved under the clock); the checkout checklist floated mid-column (anchored at the bottom).
+- Live weather and the stress case were rendered by replacing the TV payload in the browser, as on 2026-12-27; live MET Norway data stays covered by the CI live job (REQ-009).
+- Not checked: a real TV at viewing distance (REQ-044, BLOCKED).
+

@@ -35,3 +35,11 @@ The owner supplied the video on 2026-12-13 (151.5 s, 576×1024 portrait phone re
 | Clock "8:04 PM", "WED 9 DEC" | Same time format, property time zone. Since DEC-047 the date is in sentence case ("Wed 9 Dec") and both are larger | Match; date in sentence case |
 
 Not compared: the room photos themselves (owner uploads them), and how the real TV behaves at power-on (REQ-044).
+
+### Layout change on 2026-12-28 (DEC-049)
+The owner asked for the home screen to be redesigned entirely, so it **no longer follows the video's layout**. What changed against the table above:
+- The picture is now a framed panel on the right instead of a strip on the left fading into the background; the guest's portrait in Special Occasion Mode fills that panel.
+- The clock and date are at the top right of the text column instead of over the picture; the weather sits under them.
+- The Wi-Fi QR, network and password are a white card on the lower edge of the picture instead of a panel in a right-hand column.
+- Stay dates, checkout and the five amenities stay in the text column, below the welcome message, as in the video.
+Unchanged: every piece of content and its wording (greeting, DO NOT DISTURB note, stay and checkout facts, amenities, Wi-Fi, three-day MET Norway weather, rules and quiet hours, guide key, WhatsApp contact), the birthday and checkout screens' content, and the rule that the picture never runs behind the headline (`VIDEO-HERO-CLEAR-OF-TEXT`, now a no-overlap check). Screenshots: `docs/audit-evidence/2026-12-28-tv-home-layout/`.

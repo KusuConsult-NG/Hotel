@@ -35,7 +35,7 @@ interface GuestGuideModalProps {
 }
 
 const TABS = [
-  { id: 'all', label: 'All Guides', icon: Sparkles },
+  { id: 'all', label: 'Everything', icon: Sparkles },
   { id: 'room', label: 'In-Room', icon: BedDouble },
   { id: 'dining', label: 'Dining', icon: Utensils },
   { id: 'services', label: 'Concierge', icon: Compass },
@@ -43,6 +43,16 @@ const TABS = [
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
+
+const CATEGORY_LABEL: Record<string, string> = {
+  room: 'In the room',
+  dining: 'Dining',
+  services: 'Concierge',
+  local: 'Nearby',
+};
+function categoryLabel(category: string): string {
+  return CATEGORY_LABEL[category] ?? category.charAt(0).toUpperCase() + category.slice(1);
+}
 
 /** Grid columns at TV resolution; used for ▲/▼ row navigation. */
 const GUIDE_COLUMNS = 2;
@@ -52,25 +62,25 @@ const STREAMING_APPS = [
   {
     name: 'Netflix',
     subtitle: '4K HDR Streaming',
-    color: 'from-red-600/80 to-red-900/80',
+    color: 'from-red-700/70 to-neutral-900',
     androidPackage: 'com.netflix.ninja',
   },
   {
     name: 'YouTube',
     subtitle: 'Music, News & Videos',
-    color: 'from-rose-600/80 to-neutral-900/80',
+    color: 'from-rose-700/60 to-neutral-900',
     androidPackage: 'com.google.android.youtube.tv',
   },
   {
     name: 'Prime Video',
     subtitle: 'Movies & Originals',
-    color: 'from-sky-600/80 to-blue-950/80',
+    color: 'from-sky-700/60 to-neutral-900',
     androidPackage: 'com.amazon.amazonvideo.livingroom',
   },
   {
     name: 'Screen Cast',
     subtitle: 'AirPlay & Chromecast Ready',
-    color: 'from-emerald-600/80 to-teal-950/80',
+    color: 'from-emerald-700/60 to-neutral-900',
     androidPackage: '',
   },
 ];
@@ -256,38 +266,35 @@ export function GuestGuideModal({
 
   if (!open) return null;
 
+  const focusRing = 'ring-2 ring-amber-300 ring-offset-4 ring-offset-neutral-950';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Guest Guide"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-6 backdrop-blur-md animate-tv-fade"
+      className="fixed inset-0 z-50 bg-neutral-950/95 backdrop-blur-md animate-tv-fade"
       onClick={onClose}
     >
-      <div
-        className="w-full max-w-6xl rounded-3xl border border-white/15 bg-neutral-950/95 p-7 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-5">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300/90">
-              {property.name} · Interactive Guest Guide
-            </p>
-            <h2 className="mt-1 text-2xl font-bold text-white">
-              Everything you need for a comfortable stay
-            </h2>
+      {/* TV safe area: guide content on the left, the stay's concierge QR in a fixed column on the right */}
+      <div className="flex h-full flex-col px-14 pb-10 pt-16" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-10">
+          <div className="min-w-0">
+            <h2 className="text-[3rem] font-bold leading-tight tracking-tight text-white">Guest guide</h2>
+            <p className="mt-1 text-[1.375rem] text-white/70">{property.name}</p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-medium text-white transition hover:bg-white/20"
+            className="flex shrink-0 items-center gap-3 rounded-full bg-white/10 py-3 pl-6 pr-5 text-[1.25rem] text-white outline-none hover:bg-white/20"
           >
-            <span>Press ▲ or Back to return</span>
-            <X className="h-4 w-4" />
+            <span>Back to return</span>
+            <X className="h-6 w-6" aria-hidden="true" />
           </button>
         </div>
 
-        {/* D-Pad Tab Bar with Visible Focus Rings */}
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+        {/* Tabs: the focused one carries the amber ring (spec: ring-2 ring-amber-300) */}
+        <div className="mt-10 flex items-center gap-4">
           {TABS.map((tab, idx) => {
             const Icon = tab.icon;
             const isSelected = idx === activeTabIdx;
@@ -295,71 +302,45 @@ export function GuestGuideModal({
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => {
                   setActiveTabIdx(idx);
                   setFocusZone('tabs');
                   setFocusedItemIdx(0);
                 }}
-                className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition outline-none ${
-                  isSelected
-                    ? 'bg-white text-neutral-950 shadow-lg'
-                    : 'bg-white/8 text-white/75 hover:bg-white/15'
-                } ${isFocused ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950' : ''}`}
+                className={`flex items-center gap-3 rounded-full px-7 py-3.5 text-[1.375rem] font-semibold outline-none transition ${
+                  isSelected ? 'bg-white text-neutral-950' : 'bg-white/10 text-white/80 hover:bg-white/15'
+                } ${isFocused ? focusRing : ''}`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-6 w-6" aria-hidden="true" />
                 {tab.label}
               </button>
             );
           })}
-          <span className="ml-auto text-xs text-white/50">
-            {detailItem ? '◀ ▶ Previous / next · OK or Back Return' : '◀ ▶ ▲ ▼ Move · OK Open · Back Close'}
-          </span>
         </div>
+
+        <p className="mt-6 text-[1.25rem] text-white/60">
+          {detailItem
+            ? '◀ ▶ previous or next · OK or Back returns to the guide'
+            : focusZone === 'tabs'
+              ? '◀ ▶ change section · ▼ choose · ▲ or Back closes'
+              : '◀ ▶ ▲ ▼ move · OK opens · Back closes'}
+        </p>
 
         {launchFeedback && (
           <div
             data-testid="guide-launch-feedback"
             role="status"
-            className="mt-4 rounded-xl border border-amber-400/35 bg-amber-400/15 px-4 py-2 text-xs font-medium text-amber-200"
+            className="mt-5 rounded-2xl bg-amber-300/15 px-6 py-4 text-[1.375rem] font-medium text-amber-100"
           >
             {launchFeedback}
           </div>
         )}
 
-        {/* Content Grid */}
-        <div className="mt-6 max-h-[52vh] overflow-y-auto no-scrollbar p-1">
-          {detailItem ? (
-            <div
-              data-testid="guide-detail"
-              role="region"
-              aria-label={detailItem.title}
-              className="rounded-2xl border border-amber-300/60 bg-white/[0.06] p-8 ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-200">
-                  {detailItem.category}
-                </span>
-                <span className="text-xs text-white/50">
-                  {(detailIdx ?? 0) + 1} / {itemCount}
-                </span>
-              </div>
-              <h3 className="mt-4 text-3xl font-bold text-white">{detailItem.title}</h3>
-              {detailItem.highlight && (
-                <p className="mt-2 text-base font-medium text-amber-200/90">{detailItem.highlight}</p>
-              )}
-              <p className="mt-5 max-w-4xl whitespace-pre-line text-lg leading-relaxed text-white/85">
-                {detailItem.description}
-              </p>
-              <button
-                type="button"
-                onClick={() => setDetailIdx(null)}
-                className="mt-8 rounded-full border border-white/20 bg-white/10 px-5 py-2 text-sm font-medium text-white hover:bg-white/20"
-              >
-                Back to guide
-              </button>
-            </div>
-          ) : activeTab === 'apps' ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Content: scrolls inside the screen; the focused card is kept in view */}
+        <div className="mt-8 min-h-0 flex-1 overflow-y-auto no-scrollbar p-2">
+          {activeTab === 'apps' && !detailItem ? (
+            <div className="grid grid-cols-4 gap-8">
               {STREAMING_APPS.map((app, idx) => {
                 const isFocused = focusZone === 'items' && focusedItemIdx === idx;
                 return (
@@ -376,99 +357,111 @@ export function GuestGuideModal({
                       setFocusedItemIdx(idx);
                       activateStreamingApp(app);
                     }}
-                    className={`group flex flex-col justify-between rounded-2xl border bg-gradient-to-br text-left ${app.color} p-5 transition outline-none ${
-                      isFocused
-                        ? 'scale-[1.03] border-amber-300 ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950'
-                        : 'border-white/15 hover:scale-[1.02] hover:border-white/40'
+                    className={`flex min-h-[15rem] flex-col justify-between rounded-3xl bg-gradient-to-br ${app.color} p-8 text-left outline-none transition ${
+                      isFocused ? focusRing : 'hover:brightness-110'
                     }`}
                   >
-                    <div className="flex w-full items-center justify-between">
-                      {app.name === 'Screen Cast' ? (
-                        <Cast className="h-7 w-7 text-white" />
-                      ) : (
-                        <PlaySquare className="h-7 w-7 text-white" />
-                      )}
-                      <span className="rounded-full bg-black/30 px-2.5 py-0.5 text-[10px] font-medium text-white/80">
-                        {isFocused ? 'Press OK' : 'Ready'}
-                      </span>
-                    </div>
-                    <div className="mt-6">
-                      <h3 className="text-lg font-bold text-white">{app.name}</h3>
-                      <p className="mt-0.5 text-xs text-white/75">{app.subtitle}</p>
+                    {app.name === 'Screen Cast' ? (
+                      <Cast className="h-11 w-11 text-white" aria-hidden="true" />
+                    ) : (
+                      <PlaySquare className="h-11 w-11 text-white" aria-hidden="true" />
+                    )}
+                    <div>
+                      <h3 className="text-[1.875rem] font-bold leading-tight text-white">{app.name}</h3>
+                      <p className="mt-1 text-[1.25rem] text-white/80">{isFocused ? 'Press OK to open' : app.subtitle}</p>
                     </div>
                   </button>
                 );
               })}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-9">
-                {filteredItems.map((item, idx) => {
-                  const isFocused = focusZone === 'items' && focusedItemIdx === idx;
-                  return (
-                    <div
-                      key={item.id}
-                      ref={(el) => {
-                        itemRefs.current[idx] = el;
-                      }}
-                      data-testid={`guide-card-${idx}`}
-                      data-focused={isFocused ? 'true' : undefined}
-                      onClick={() => {
-                        setFocusZone('items');
-                        setFocusedItemIdx(idx);
-                        setDetailIdx(idx);
-                      }}
-                      className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
-                        isFocused
-                          ? 'border-amber-300 bg-white/[0.1] ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950'
-                          : 'border-white/10 bg-white/[0.04]'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-200">
-                            {item.category}
-                          </span>
-                          {item.highlight && (
-                            <span className="text-xs font-medium text-white/60">
-                              {item.highlight}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="mt-3 text-base font-semibold text-white">{item.title}</h3>
-                        <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-white/70">
-                          {item.description}
-                        </p>
-                      </div>
-                      {isFocused && (
-                        <p className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-                          Press OK for details
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Scannable Tokenized Mobile Concierge QR Card */}
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-amber-400/25 bg-amber-500/[0.06] p-5 text-center lg:col-span-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
-                  <Smartphone className="h-4 w-4" />
-                  <span>Mobile Concierge</span>
-                </div>
-                <p className="mt-1 text-[11px] text-white/70">
-                  Scan to order room service, towels, or housekeeping
-                </p>
-                <div className="my-4 rounded-2xl bg-white p-3 shadow-lg">
-                  {conciergeUrl ? (
-                    <QRCodeSVG value={conciergeUrl} size={136} level="M" />
-                  ) : (
-                    <div className="flex h-[136px] w-[136px] items-center justify-center text-center text-xs text-neutral-600">
-                      Available after guest check-in
-                    </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_25rem] items-start gap-x-14">
+              {detailItem ? (
+                <div
+                  data-testid="guide-detail"
+                  role="region"
+                  aria-label={detailItem.title}
+                  className={`rounded-3xl bg-white/[0.07] p-10 ${focusRing}`}
+                >
+                  <p className="text-[1.25rem] text-white/60">
+                    {categoryLabel(detailItem.category)} · {(detailIdx ?? 0) + 1} of {itemCount}
+                  </p>
+                  <h3 className="mt-3 text-[3.25rem] font-bold leading-tight tracking-tight text-white">{detailItem.title}</h3>
+                  {detailItem.highlight && (
+                    <p className="mt-3 text-[1.625rem] font-medium text-amber-200">{detailItem.highlight}</p>
                   )}
+                  <p className="mt-8 max-w-[56rem] whitespace-pre-line text-[1.625rem] leading-[1.5] text-white/90">
+                    {detailItem.description}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setDetailIdx(null)}
+                    className="mt-10 rounded-full bg-white/10 px-7 py-3 text-[1.25rem] font-medium text-white outline-none hover:bg-white/20"
+                  >
+                    Back to guide
+                  </button>
                 </div>
-                <p className="text-[10px] text-white/50">Private Stay Session QR</p>
+              ) : filteredItems.length > 0 ? (
+                <div className="grid grid-cols-2 gap-8">
+                  {filteredItems.map((item, idx) => {
+                    const isFocused = focusZone === 'items' && focusedItemIdx === idx;
+                    return (
+                      <div
+                        key={item.id}
+                        ref={(el) => {
+                          itemRefs.current[idx] = el;
+                        }}
+                        data-testid={`guide-card-${idx}`}
+                        data-focused={isFocused ? 'true' : undefined}
+                        onClick={() => {
+                          setFocusZone('items');
+                          setFocusedItemIdx(idx);
+                          setDetailIdx(idx);
+                        }}
+                        className={`flex min-h-[14rem] flex-col rounded-3xl p-8 transition ${
+                          isFocused ? `bg-white/[0.12] ${focusRing}` : 'bg-white/[0.05]'
+                        }`}
+                      >
+                        <p className="text-[1.25rem] text-white/60">
+                          {categoryLabel(item.category)}
+                          {item.highlight ? <span className="text-amber-200"> · {item.highlight}</span> : null}
+                        </p>
+                        <h3 className="mt-2 text-[1.75rem] font-semibold leading-tight text-white">{item.title}</h3>
+                        <p className="mt-3 line-clamp-3 text-[1.375rem] leading-[1.45] text-white/80">{item.description}</p>
+                        {isFocused && (
+                          <p className="mt-auto pt-4 text-[1.25rem] font-semibold text-amber-200">Press OK for details</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[1.5rem] text-white/70">Nothing in this section yet. Ask the front desk.</p>
+              )}
+
+              {/* Private mobile concierge for this stay */}
+              <div className="rounded-2xl bg-black/35 p-6">
+                <h3 className="flex items-center gap-3 text-[1.625rem] font-semibold leading-tight text-white">
+                  <Smartphone className="h-7 w-7 shrink-0 text-amber-200" aria-hidden="true" />
+                  Mobile concierge
+                </h3>
+                <p className="mt-2 text-[1.25rem] leading-snug text-white/75">
+                  {conciergeUrl
+                    ? 'Scan to ask for room service, towels or housekeeping'
+                    : 'Ask for room service, towels or housekeeping from your phone'}
+                </p>
+                {conciergeUrl ? (
+                  <>
+                    <div className="mt-5 flex items-center justify-center rounded-2xl bg-white p-5">
+                      <QRCodeSVG value={conciergeUrl} size={200} level="M" className="h-auto w-full max-w-[12.5rem]" />
+                    </div>
+                    <p className="mt-4 text-[1.25rem] text-white/60">This code works only for your stay</p>
+                  </>
+                ) : (
+                  <p className="mt-5 rounded-2xl bg-white/[0.06] px-5 py-6 text-[1.375rem] text-white/80">
+                    Available after check-in
+                  </p>
+                )}
               </div>
             </div>
           )}
